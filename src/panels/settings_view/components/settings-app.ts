@@ -170,6 +170,7 @@ export class SettingsApp extends ZephyrLitElement {
       {
         title: panelText("Workspace & Tooling"),
         settings: this._settings.filter(s => [
+          "zephyr-ide.checkEnvironmentOnStartup",
           "zephyr-ide.suppressWorkspaceWarning",
           "zephyr-ide.disableZephyrBaseInjection",
           "zephyr-ide.useClangd",
@@ -203,6 +204,9 @@ export class SettingsApp extends ZephyrLitElement {
             <p class="page-subtitle">${panelText("Manage extension defaults and workspace overrides.")}</p>
           </div>
           <div class="page-actions">
+            <vscode-button appearance="secondary" @click=${() => this.postCommand("checkWindowsEnvironment")}>
+              Check Windows Environment
+            </vscode-button>
             <vscode-button appearance="secondary" @click=${() => this.postCommand("openVsCodeSettings")}>
               ${panelText("Open in VS Code Settings")}
             </vscode-button>
