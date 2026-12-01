@@ -25,9 +25,9 @@ suite("Localization catalogs", () => {
     assert.deepStrictEqual(links(chinese["welcome.contents"]), links(english["welcome.contents"]));
   });
 
-  test("literal runtime messages have a Simplified Chinese translation", () => {
+  test("literal runtime messages match the Simplified Chinese catalog", () => {
     const messages = read("l10n/bundle.l10n.zh-cn.json");
-    const missing = new Set<string>();
+    const used = new Set<string>();
     const files = ts.sys.readDirectory(path.join(root, "src"), [".ts"], ["**/test/**"]);
     for (const file of files) {
       const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
@@ -45,15 +45,18 @@ suite("Localization catalogs", () => {
           const name = node.expression.getText(source);
           const arg = node.arguments[0];
           if ((panelFunctions.has(name) || /(?:^|\.)l10n\.t$/.test(name)) &&
-              arg && ts.isStringLiteralLike(arg) && !messages[arg.text]) {
-            missing.add(arg.text);
+              arg && ts.isStringLiteralLike(arg)) {
+            used.add(arg.text);
           }
         }
         ts.forEachChild(node, visit);
       }
       visit(source);
     }
-    assert.deepStrictEqual([...missing].sort(), []);
+    const missing = [...used].filter(message => !messages[message]).sort();
+    const unused = Object.keys(messages).filter(message => !used.has(message)).sort();
+    assert.deepStrictEqual(missing, [], "messages without a translation");
+    assert.deepStrictEqual(unused, [], "translations no longer referenced by code");
   });
 
   test("runtime translations reference only arguments supplied by the source message", () => {
