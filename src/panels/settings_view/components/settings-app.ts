@@ -15,7 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { panelText } from "../../webview_shared/panel-text";
+import { panelParts, panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
@@ -213,13 +213,12 @@ export class SettingsApp extends ZephyrLitElement {
           <p>${panelText("Configure Zephyr IDE extension settings. Changes are saved automatically. Use the scope selector to choose whether a setting applies to this workspace only or to all workspaces (User).")}</p>
         </div>
 
-        <h2>Build Output Logging</h2>
+        <h2>${panelText("Build Output Logging")}</h2>
         <div class="info-box">
-          <p><code>saveBuildLog</code> and <code>buildLogDir</code> are per-build settings in
-          <code>zephyr-ide.json</code>, not User or Workspace extension preferences.
-          Select a build in the Project Build panel and expand Build Output Logging to edit them.</p>
+          <p>${panelParts(panelText("{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them."),
+            html`<code>saveBuildLog</code>`, html`<code>buildLogDir</code>`, html`<code>zephyr-ide.json</code>`)}</p>
           <vscode-button appearance="secondary" @click=${() => this.postCommand("openBuildSettings")}>
-            Configure Build Logging
+            ${panelText("Configure Build Logging")}
           </vscode-button>
         </div>
 

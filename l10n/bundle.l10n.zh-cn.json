@@ -1364,5 +1364,13 @@
   "(default)": "（默认）",
   "Failed to start {0}: \"{1}\"\nWorkspace folder: {2}\nCheck the Debug Console and Output panel for more details.": "无法启动{0}：“{1}”\n工作区文件夹：{2}\n请在调试控制台和输出面板中查看详情。",
   "1 change": "1 项更改",
-  "{0} changes": "{0} 项更改"
+  "{0} changes": "{0} 项更改",
+  "Build Output Logging": "构建输出日志",
+  "Enabled": "已启用",
+  "Disabled": "已禁用",
+  "Save build output to a log file": "将构建输出保存到日志文件",
+  "Log directory": "日志目录",
+  "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "保存在此构建的 zephyr-ide.json 配置中。每次构建都会将 stdout 和 stderr 写入带时间戳的文件，同时保留终端输出。目录默认为 logs，相对于工作区根目录；也支持绝对路径。请将日志保存在构建目录之外，以免全新构建（pristine）时删除日志。",
+  "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} 和 {1} 是 {2} 中的单个构建设置，而不是用户或工作区扩展首选项。请在“项目构建”面板中选择一个构建，并展开“构建输出日志”进行编辑。",
+  "Configure Build Logging": "配置构建日志"
 }
