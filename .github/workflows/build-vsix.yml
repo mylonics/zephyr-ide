@@ -25,7 +25,8 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: "22.x"
-          cache: "npm"
+          # No npm cache: this workflow builds an arbitrary branch, and caching
+          # its dependencies would let untrusted code poison the shared cache.
 
       - name: Install Dependencies
         run: npm ci
