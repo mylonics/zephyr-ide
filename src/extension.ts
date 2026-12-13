@@ -172,6 +172,7 @@ import {
 } from "./setup_utilities/zephyr_ide_install";
 import { getZephyrIdeSampleProjects } from "./setup_utilities/zephyr_ide_json";
 import { isZephyrIdeJsonBeingWrittenByExtension } from "./setup_utilities/zephyr-ide-json-write-guard";
+import { stopLoggedBuilds } from "./utilities/build-log";
 import { checkWindowsEnvironment, checkWindowsEnvironmentAutomatically } from "./setup_utilities/environment-check";
 import {
   installPackageManagerHeadless,
@@ -2610,4 +2611,6 @@ async function printWorkspaceStructure(rootPath: string): Promise<string> {
   }
 }
 
-export function deactivate() { }
+export function deactivate() {
+  stopLoggedBuilds();
+}
