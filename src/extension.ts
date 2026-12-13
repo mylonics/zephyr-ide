@@ -18,6 +18,7 @@ limitations under the License.
 import * as vscode from "vscode";
 import * as path from "upath";
 import * as fs from "fs";
+import { findWestTopDir } from "./setup_utilities/west-config-parser";
 
 import { ActiveProjectView } from "./tree_views/ActiveProjectView";
 import { ProjectTreeView } from "./tree_views/ProjectTreeView";
@@ -105,6 +106,7 @@ import {
   loadProjectsFromFile,
   getToolchainDir,
   getToolchainPath,
+  getUseClangd,
   migrateSettingKeys,
   setWorkspaceSettings,
   getSetupState,
@@ -214,6 +216,22 @@ async function markWorkspaceSetupComplete(
         await vscode.commands.executeCommand("zephyr-ide.add-sample-projects-from-file");
       }
     }
+  }
+}
+
+/**
+ * True when the open folder is a Zephyr workspace or looks like one: it is
+ * registered with Zephyr IDE, has a `.vscode/zephyr-ide.json`, or sits inside a
+ * west workspace. Used to keep startup prompts out of unrelated windows.
+ */
+function isZephyrRelatedFolder(wsConfig: WorkspaceConfig): boolean {
+  if (wsConfig.activeSetupState) { return true; }
+  if (!wsConfig.rootPath) { return false; }
+  try {
+    return fs.existsSync(path.join(wsConfig.rootPath, ".vscode", "zephyr-ide.json"))
+      || findWestTopDir(wsConfig.rootPath) !== null;
+  } catch {
+    return false;
   }
 }
 
@@ -547,34 +565,9 @@ export async function activate(context: vscode.ExtensionContext) {
     // Migrate deprecated setting keys to camelCase equivalents
     await migrateSettingKeys();
 
-    // Auto-enable clangd mode when the clangd extension is installed and the
-    // user has not yet explicitly configured zephyr-ide.useClangd (i.e. it is
-    // still at its default value of false across all configuration scopes).
-    {
-      const cfg = vscode.workspace.getConfiguration();
-      const clangdInspect = cfg.inspect<boolean>("zephyr-ide.useClangd");
-      const isExplicitlySet = [
-        clangdInspect?.globalValue,
-        clangdInspect?.workspaceValue,
-        clangdInspect?.workspaceFolderValue,
-      ].some((v) => v !== undefined);
-
-      if (
-        !isExplicitlySet &&
-        vscode.extensions.getExtension("llvm-vs-code-extensions.vscode-clangd") &&
-        !vscode.extensions.getExtension("ms-vscode.cpptools")
-      ) {
-        await cfg.update("zephyr-ide.useClangd", true, vscode.ConfigurationTarget.Global)
-          .then(
-            () => {
-              outputInfo("Startup", "Auto-enabled clangd IntelliSense: clangd extension present, cpptools absent, zephyr-ide.useClangd not set.");
-            },
-            (err: unknown) => {
-              const detail = err instanceof Error ? err.message : String(err);
-              outputInfo("Startup", `Auto-enable clangd: could not write useClangd setting: ${detail}`);
-            });
-      }
-    }
+    // clangd mode is chosen by default when the clangd extension is installed
+    // and cpptools is not; see getUseClangd(). It is resolved when read rather
+    // than written to user settings here, so activation changes no settings.
 
     wsConfig = await loadWorkspaceState(context);
     globalConfig = await loadGlobalState(context);
@@ -603,11 +596,14 @@ export async function activate(context: vscode.ExtensionContext) {
     }
 
     if (wsConfig.activeSetupState) {
+      // Reload only: workspace files and settings were written when the
+      // workspace was set up, and are refreshed when relevant settings change.
       await setSetupState(
         context,
         wsConfig,
         globalConfig,
-        wsConfig.activeSetupState.setupPath
+        wsConfig.activeSetupState.setupPath,
+        { applyWorkspaceFiles: false }
       );
     }
 
@@ -2172,7 +2168,7 @@ export async function activate(context: vscode.ExtensionContext) {
       } else if (e.affectsConfiguration("zephyr-ide.toolchainDirectory")) {
         // If toolchainDirectory changes while clangd is active, the --query-driver glob
         // needs to be refreshed to point at the new SDK location.
-        const useClangd: boolean = vscode.workspace.getConfiguration().get("zephyr-ide.useClangd") ?? false;
+        const useClangd = getUseClangd();
         if (useClangd) {
           await setWorkspaceSettings(false);
         }
@@ -2250,7 +2246,7 @@ export async function activate(context: vscode.ExtensionContext) {
       // the newly installed SDK (the install does not write zephyr-ide.toolchainDirectory,
       // so the onDidChangeConfiguration listener would not fire on its own).
       if (ret) {
-        const useClangd: boolean = vscode.workspace.getConfiguration().get("zephyr-ide.useClangd") ?? false;
+        const useClangd = getUseClangd();
         if (useClangd) {
           await setWorkspaceSettings(false);
         }
@@ -2470,7 +2466,8 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("zephyr-ide.check-windows-environment", () => checkWindowsEnvironment(true))
   );
   // Once host tools are confirmed, a startup check only adds noise; detection failures rerun it.
-  if (!globalConfig.toolsAvailable) {
+  // Only check in windows that are Zephyr workspaces, not in every VS Code window.
+  if (!globalConfig.toolsAvailable && isZephyrRelatedFolder(wsConfig)) {
     checkWindowsEnvironmentAutomatically();
   }
 
