@@ -35,6 +35,7 @@ import {
   getKconfigHelperPath,
   resolveDotConfig,
   resolveKconfigRoot,
+  resolveKconfigSrctree,
   resolveVenvPython,
 } from "./build_data/kconfig-session";
 import { SettingsPanel } from "./panels/settings_view/SettingsPanel";
@@ -2029,6 +2030,7 @@ export async function activate(context: vscode.ExtensionContext) {
             kconfigRoot,
             env,
             dotConfig: resolveDotConfig(buildFolder),
+            srctree: resolveKconfigSrctree(env),
           }).then(() => session, (err) => {
             // Init failed - tear down the spawned process before propagating.
             session.dispose();
