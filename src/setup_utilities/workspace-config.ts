@@ -335,6 +335,23 @@ export async function setDefaultTerminal(configuration: vscode.WorkspaceConfigur
   }
 }
 
+/**
+ * Effective value of `zephyr-ide.useClangd`. When the user has not set it in
+ * any scope, clangd mode is used if the clangd extension is installed and the
+ * Microsoft C/C++ extension is not. Computed on each call instead of being
+ * written to user settings, so opening a window never changes settings.
+ */
+export function getUseClangd(): boolean {
+  const configuration = vscode.workspace.getConfiguration();
+  const inspected = configuration.inspect<boolean>("zephyr-ide.useClangd");
+  const explicit = inspected?.workspaceFolderValue ?? inspected?.workspaceValue ?? inspected?.globalValue;
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  return !!vscode.extensions.getExtension("llvm-vs-code-extensions.vscode-clangd")
+    && !vscode.extensions.getExtension("ms-vscode.cpptools");
+}
+
 export async function setWorkspaceSettings(force = false) {
   // Skip workspace-scoped settings when no workspace folder is open to avoid
   // unhandled promise rejections from ConfigurationTarget.Workspace updates.
@@ -354,7 +371,7 @@ export async function setWorkspaceSettings(force = false) {
     await setDefaultTerminal(configuration, target, "osx", force);
   }
 
-  const useClangd: boolean = configuration.get("zephyr-ide.useClangd") ?? false;
+  const useClangd = getUseClangd();
 
   const cpptoolsInstalled = !!vscode.extensions.getExtension("ms-vscode.cpptools");
   const clangdInstalled = !!vscode.extensions.getExtension("llvm-vs-code-extensions.vscode-clangd");

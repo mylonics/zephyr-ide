@@ -747,11 +747,21 @@ export async function clearSetupState(context: vscode.ExtensionContext, wsConfig
   reloadEnvironmentVariables(context, wsConfig.activeSetupState);
 }
 
-export async function setSetupState(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, ext_path: string = "") {
+/**
+ * Bind the open folder to the workspace at `ext_path`.
+ *
+ * @param options.applyWorkspaceFiles write `.gitignore`, `.vscode/extensions.json`
+ *   and the workspace settings (default terminal, IntelliSense, CMake). True
+ *   for setup flows; startup passes false so that merely opening a folder does
+ *   not rewrite files or settings.
+ */
+export async function setSetupState(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, ext_path: string = "", options: { applyWorkspaceFiles?: boolean } = {}) {
 
-  await generateGitIgnore(context, wsConfig); // Try to generate a .gitignore each time this is run
-  await generateExtensionsRecommendations(context, wsConfig); // Try to generate a extensions.json each time this is run
-  await setWorkspaceSettings();
+  if (options.applyWorkspaceFiles ?? true) {
+    await generateGitIgnore(context, wsConfig); // Only creates the file if it is missing
+    await generateExtensionsRecommendations(context, wsConfig); // Only creates the file if it is missing
+    await setWorkspaceSettings();
+  }
 
   wsConfig.activeSetupState = await loadExternalSetupState(context, globalConfig, ext_path);
   syncActiveRunnerDiscoveryKey(wsConfig.activeSetupState);
