@@ -58,6 +58,8 @@ import { MultiStepInput } from "../utilities/multistepQuickPick";
 import { westSelector, WestLocation } from "./west_selector";
 import { WorkspaceConfig, GlobalConfig, formatZephyrVersion } from "./types";
 import { setSetupState, loadExternalSetupState, setWorkspaceState, setGlobalState, setExternalSetupState } from "./state-management";
+import { findWestTopDir } from "./west-config-parser";
+import { detectExistingWorkspace, adoptExistingWorkspace, markDirectoryAsSetup, offerDetectedWorkspace } from "./auto-setup";
 import { postWorkspaceSetup, } from "./west-operations";
 import { getToolsDir, loadProjectsFromFile } from "./workspace-config";
 import { SetupProgressTracker } from "./setup-progress";
@@ -292,6 +294,20 @@ async function discoverWestConfiguration(baseDir: string): Promise<WestDiscovery
   }
 
   return { hasWestFolder: false, westYmlFiles };
+}
+
+/**
+ * Resolve a caller-supplied west.yml location (the file or the folder holding
+ * it, absolute or relative to `baseDir`) to the folder holding west.yml.
+ */
+function resolveWestYmlFolder(baseDir: string, westYmlPath: string): string | undefined {
+  const resolved = path.resolve(baseDir, westYmlPath);
+  const folder = path.basename(resolved) === "west.yml" ? path.dirname(resolved) : resolved;
+  if (!fs.pathExistsSync(path.join(folder, "west.yml"))) {
+    notifyError("West Configuration", vscode.l10n.t("No west.yml found at {0}.", folder));
+    return undefined;
+  }
+  return folder;
 }
 
 async function selectWestConfiguration(baseDir: string, westYmlFiles: string[]) {
@@ -584,10 +600,75 @@ async function handleExternalInstallation(
   return true;
 }
 
-export async function workspaceSetupFromCurrentDirectory(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, giveExternalInstallOption: boolean, installDir?: string, progressTracker?: SetupProgressTracker) {
+/**
+ * Arguments accepted by the `zephyr-ide.workspace-setup-from-current-directory`
+ * and `zephyr-ide.workspace-setup-from-external-directory` commands, so that
+ * scripts, tasks, other extensions and CI can run a setup without prompts:
+ *
+ *     vscode.commands.executeCommand(
+ *       "zephyr-ide.workspace-setup-from-current-directory",
+ *       { option: "detect" });
+ */
+export interface WorkspaceSetupCommandOptions {
+  /**
+   * The west configuration to use instead of asking:
+   * - "detect": use the west workspace found in the directory or a parent
+   *   directory as it is; nothing is installed or updated.
+   * - "use-west-folder" / "use-parent-west-folder" / "use-west-yml": as in the
+   *   quick-pick, followed by the normal environment setup.
+   * - "mark-as-setup": register the directory without checking it.
+   */
+  option?: PreselectableWestConfigOption | "detect";
+  /** Workspace directory, absolute or relative to the open folder. */
+  path?: string;
+  /** With "use-west-yml": the west.yml file, or the folder holding it. */
+  westYml?: string;
+}
+
+const WORKSPACE_SETUP_COMMAND_OPTIONS = new Set<string>([
+  "detect", "use-west-folder", "use-parent-west-folder", "use-west-yml", "mark-as-setup",
+]);
+
+/**
+ * Validate command arguments. Returns `{}` (no `options`) when the command was
+ * run without arguments, `{ options }` when valid, `{ error }` otherwise.
+ */
+export function parseWorkspaceSetupCommandOptions(raw: unknown):
+  { options?: WorkspaceSetupCommandOptions; error?: string } {
+  if (raw === undefined || raw === null) { return {}; }
+  if (typeof raw !== "object" || Array.isArray(raw) || raw instanceof vscode.Uri) {
+    return { error: vscode.l10n.t("Workspace setup command arguments must be an object such as {0}.", '{ "option": "detect" }') };
+  }
+  const input = raw as Record<string, unknown>;
+  const options: WorkspaceSetupCommandOptions = {};
+  if (input.option !== undefined) {
+    if (typeof input.option !== "string" || !WORKSPACE_SETUP_COMMAND_OPTIONS.has(input.option)) {
+      return { error: vscode.l10n.t("Unknown workspace setup option \"{0}\". Use one of: {1}.", String(input.option), [...WORKSPACE_SETUP_COMMAND_OPTIONS].join(", ")) };
+    }
+    options.option = input.option as WorkspaceSetupCommandOptions["option"];
+  }
+  for (const key of ["path", "westYml"] as const) {
+    if (input[key] !== undefined) {
+      if (typeof input[key] !== "string" || !(input[key] as string).trim()) {
+        return { error: vscode.l10n.t("Workspace setup argument \"{0}\" must be a non-empty string.", key) };
+      }
+      options[key] = (input[key] as string).trim();
+    }
+  }
+  return { options };
+}
+
+function resolveCommandPath(rootPath: string, target: string): string {
+  return path.normalize(path.isAbsolute(target) ? target : path.join(rootPath || process.cwd(), target));
+}
+
+export async function workspaceSetupFromCurrentDirectory(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, giveExternalInstallOption: boolean, installDir?: string, progressTracker?: SetupProgressTracker, commandOptions?: WorkspaceSetupCommandOptions) {
   // Clear all context flags at start
   await clearWorkspaceSetupContextFlags(context, wsConfig, globalConfig);
 
+  if (commandOptions?.path) {
+    installDir = resolveCommandPath(wsConfig.rootPath, commandOptions.path);
+  }
   if (!installDir) {
     // Prefer the currently active workspace path over rootPath so that
     // re-initializing after a reset targets the same workspace directory.
@@ -613,18 +694,45 @@ export async function workspaceSetupFromCurrentDirectory(context: vscode.Extensi
 
   outputInfo("Directory Setup", "Workspace type selected: Current Directory");
 
+  if (commandOptions?.option === "detect") {
+    const info = await detectExistingWorkspace(installDir);
+    if (!info.topDir) {
+      notifyError("Directory Setup",
+        vscode.l10n.t("No west workspace (.west/config) was found in {0} or its parent folders.", installDir)
+      );
+      return false;
+    }
+    return await adoptExistingWorkspace(context, wsConfig, globalConfig, info, "Directory Setup");
+  }
+
+  // Interactive setup: when a complete workspace already exists here (or in
+  // a parent folder), offer to use it as it is before asking anything else.
+  if (!commandOptions?.option) {
+    const offer = await offerDetectedWorkspace(context, wsConfig, globalConfig, installDir);
+    if (offer === "adopted") { return true; }
+    if (offer === "cancel") { return false; }
+  }
+
   // Use westConfig to handle configuration selection
   const configOptions: WestConfigOptions = {
     showUseWestFolder: true,
     showUseWestYml: true,
     showCreateNewWestYml: true,
-    showUseExternalInstallation: giveExternalInstallOption
+    showUseExternalInstallation: giveExternalInstallOption,
+    preselectedOption: commandOptions?.option,
+    westYmlPath: commandOptions?.westYml,
   };
 
   const westConfigResult = await westConfig(context, wsConfig, globalConfig, configOptions, installDir);
 
   if (westConfigResult.cancelled) {
     return false;
+  }
+
+  // The west topdir is a parent of the directory: set up that workspace.
+  if (westConfigResult.option === 'use-parent-west-folder' && westConfigResult.parentTopDir) {
+    installDir = westConfigResult.parentTopDir;
+    outputInfo("Directory Setup", `Using west workspace in parent directory: ${installDir}`);
   }
 
   // Handle mark-as-setup: create a setup state for the install directory and return
@@ -651,7 +759,7 @@ export async function workspaceSetupFromCurrentDirectory(context: vscode.Extensi
   // structurally initialized regardless of whether west-update later succeeds.
   // Mark it now so transient readiness failures (e.g. network issues during
   // `west update`) don't bounce the user back to the Initial Setup page.
-  if (westConfigResult.option === 'use-west-folder' && wsConfig.activeSetupState) {
+  if ((westConfigResult.option === 'use-west-folder' || westConfigResult.option === 'use-parent-west-folder') && wsConfig.activeSetupState) {
     wsConfig.activeSetupState.initialized = true;
     await setExternalSetupState(context, globalConfig, wsConfig.activeSetupState.setupPath, wsConfig.activeSetupState);
   }
@@ -932,22 +1040,49 @@ export async function showWorkspaceSetupPicker(context: vscode.ExtensionContext,
  * Opens a folder picker, then runs westConfig() on the selected directory
  * (showing .west, west.yml, create new west.yml, and mark-as-setup options).
  */
-export async function workspaceSetupFromExternalDirectory(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig) {
+export async function workspaceSetupFromExternalDirectory(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, commandOptions?: WorkspaceSetupCommandOptions) {
   showOutput();
 
-  const folderUris = await vscode.window.showOpenDialog({
-    openLabel: vscode.l10n.t("Select Folder for Zephyr Installation"),
-    canSelectFiles: false,
-    canSelectFolders: true,
-    canSelectMany: false,
-    defaultUri: vscode.Uri.file(getToolsDir()),
-  });
-  if (!folderUris || folderUris.length === 0) {
-    return false;
+  let chosenPath: string;
+  if (commandOptions?.path) {
+    chosenPath = resolveCommandPath(wsConfig.rootPath, commandOptions.path);
+    if (!fs.pathExistsSync(chosenPath)) {
+      notifyError("External Directory Setup", vscode.l10n.t("Directory does not exist: {0}", chosenPath));
+      return false;
+    }
+  } else {
+    const folderUris = await vscode.window.showOpenDialog({
+      openLabel: vscode.l10n.t("Select Folder for Zephyr Installation"),
+      canSelectFiles: false,
+      canSelectFolders: true,
+      canSelectMany: false,
+      defaultUri: vscode.Uri.file(getToolsDir()),
+    });
+    if (!folderUris || folderUris.length === 0) {
+      return false;
+    }
+    chosenPath = folderUris[0].fsPath;
   }
-
-  const chosenPath = folderUris[0].fsPath;
   outputInfo("External Directory Setup", `Selected directory: ${chosenPath}`);
+
+  if (commandOptions?.option === "detect") {
+    const info = await detectExistingWorkspace(chosenPath, chosenPath);
+    if (!info.topDir) {
+      notifyError("External Directory Setup",
+        vscode.l10n.t("No west workspace (.west/config) was found in {0}.", chosenPath)
+      );
+      return false;
+    }
+    return await adoptExistingWorkspace(context, wsConfig, globalConfig, info, "External Directory Setup");
+  }
+  if (commandOptions?.option === "mark-as-setup") {
+    return await markDirectoryAsSetup(context, wsConfig, globalConfig, chosenPath, "External Directory Setup");
+  }
+  if (!commandOptions?.option) {
+    const offer = await offerDetectedWorkspace(context, wsConfig, globalConfig, chosenPath);
+    if (offer === "adopted") { return true; }
+    if (offer === "cancel") { return false; }
+  }
 
   // Register and activate the chosen path
   await setSetupState(context, wsConfig, globalConfig, chosenPath);
@@ -958,6 +1093,8 @@ export async function workspaceSetupFromExternalDirectory(context: vscode.Extens
     showUseWestYml: true,
     showCreateNewWestYml: true,
     showUseExternalInstallation: false,
+    preselectedOption: commandOptions?.option,
+    westYmlPath: commandOptions?.westYml,
   };
 
   const westConfigResult = await westConfig(context, wsConfig, globalConfig, configOptions, chosenPath);
@@ -968,6 +1105,12 @@ export async function workspaceSetupFromExternalDirectory(context: vscode.Extens
 
   if (westConfigResult.option === 'mark-as-setup') {
     return true;
+  }
+
+  if (westConfigResult.option === 'use-parent-west-folder' && westConfigResult.parentTopDir) {
+    chosenPath = westConfigResult.parentTopDir;
+    outputInfo("External Directory Setup", `Using west workspace in parent directory: ${chosenPath}`);
+    await setSetupState(context, wsConfig, globalConfig, chosenPath);
   }
 
   return await postWorkspaceSetup(context, wsConfig, globalConfig, chosenPath, westConfigResult.westSelection);
@@ -1090,7 +1233,7 @@ export async function showCreateWorkspaceMenu(context: vscode.ExtensionContext, 
 
 /** A QuickPickItem extended with an `id` field for internal option tracking. */
 interface SetupOptionItem extends vscode.QuickPickItem {
-  id: 'use-west-folder' | 'use-west-yml' | 'create-new-west-yml' | 'use-external-installation' | 'mark-as-setup';
+  id: NonNullable<WestConfigResult['option']>;
 }
 
 export interface WestConfigOptions {
@@ -1098,11 +1241,24 @@ export interface WestConfigOptions {
   showUseWestYml: boolean;
   showCreateNewWestYml: boolean;
   showUseExternalInstallation: boolean;
+  /**
+   * Skip the quick-pick and apply this choice directly (non-interactive use).
+   * The choice must be available for the directory, otherwise westConfig
+   * reports an error and cancels.
+   */
+  preselectedOption?: PreselectableWestConfigOption;
+  /** With `preselectedOption: 'use-west-yml'`: the folder holding the west.yml to use. */
+  westYmlPath?: string;
 }
+
+/** West configuration choices that can be made without a prompt. */
+export type PreselectableWestConfigOption = 'use-west-folder' | 'use-parent-west-folder' | 'use-west-yml' | 'mark-as-setup';
 
 export interface WestConfigResult {
   cancelled: boolean;
-  option: 'use-west-folder' | 'use-west-yml' | 'create-new-west-yml' | 'use-external-installation' | 'mark-as-setup' | null;
+  option: 'use-west-folder' | 'use-parent-west-folder' | 'use-west-yml' | 'create-new-west-yml' | 'use-external-installation' | 'mark-as-setup' | null;
+  /** With 'use-parent-west-folder': the west topdir found above the analysed directory. */
+  parentTopDir?: string;
   selectedWestPath?: string;
   westSelection?: WestLocation;
   externalInstallPath?: string;
@@ -1162,6 +1318,18 @@ export async function westConfig(
     });
   }
 
+  // Option 1b: the directory sits inside a west workspace whose .west folder
+  // is in a parent directory (e.g. a devcontainer that opens the manifest
+  // repo, with the west topdir one level up).
+  const parentTopDir = westDiscovery.hasWestFolder ? undefined : (findWestTopDir(baseDir) ?? undefined);
+  if (parentTopDir && configOptions.showUseWestFolder) {
+    setupOptions.push({
+      label: vscode.l10n.t("$(folder) Use west workspace in parent folder (Recommended)"),
+      description: vscode.l10n.t("Found .west folder in {0}", parentTopDir),
+      id: "use-parent-west-folder",
+    });
+  }
+
   // Option 2: Use west.yml file (if files found and option is enabled)
   if (westDiscovery.westYmlFiles.length > 0 && configOptions.showUseWestYml) {
     const fileCount = westDiscovery.westYmlFiles.length;
@@ -1209,18 +1377,31 @@ export async function westConfig(
     return { cancelled: true, option: null };
   }
 
-  // Show options to user
-  const selectedOption = await vscode.window.showQuickPick(setupOptions, {
-    placeHolder: vscode.l10n.t("How would you like to configure west for this workspace?"),
-    ignoreFocusOut: true,
-  });
+  let optionId: SetupOptionItem['id'];
+  if (configOptions.preselectedOption) {
+    optionId = configOptions.preselectedOption;
+    const explicitWestYml = optionId === 'use-west-yml' && !!configOptions.westYmlPath;
+    if (!explicitWestYml && !setupOptions.some(o => o.id === optionId)) {
+      notifyError("West Configuration",
+        vscode.l10n.t("The west configuration option \"{0}\" is not available for {1}.", optionId, baseDir)
+      );
+      return { cancelled: true, option: null };
+    }
+    outputInfo("West Configuration", `Preselected option: ${optionId}`);
+  } else {
+    // Show options to user
+    const selectedOption = await vscode.window.showQuickPick(setupOptions, {
+      placeHolder: vscode.l10n.t("How would you like to configure west for this workspace?"),
+      ignoreFocusOut: true,
+    });
 
-  if (!selectedOption) {
-    return { cancelled: true, option: null };
+    if (!selectedOption) {
+      return { cancelled: true, option: null };
+    }
+
+    optionId = selectedOption.id;
+    outputInfo("West Configuration", `User selected: ${optionId}`);
   }
-
-  const optionId = selectedOption.id;
-  outputInfo("West Configuration", `User selected: ${optionId}`);
 
   // Handle the selected option
   const result: WestConfigResult = { cancelled: false, option: optionId };
@@ -1233,9 +1414,18 @@ export async function westConfig(
       outputInfo("West Configuration", `Using existing .west folder`);
       break;
 
+    case 'use-parent-west-folder':
+      result.option = 'use-parent-west-folder';
+      result.parentTopDir = parentTopDir;
+      result.westSelection = undefined;
+      outputInfo("West Configuration", `Using existing .west folder in parent directory: ${parentTopDir}`);
+      break;
+
     case 'use-west-yml':
       // Select from available west.yml files
-      const selectedWestPath = await selectWestConfiguration(baseDir, westDiscovery.westYmlFiles);
+      const selectedWestPath = configOptions.westYmlPath
+        ? resolveWestYmlFolder(baseDir, configOptions.westYmlPath)
+        : await selectWestConfiguration(baseDir, westDiscovery.westYmlFiles);
       if (!selectedWestPath) {
         return { cancelled: true, option: null };
       }
