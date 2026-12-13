@@ -31,6 +31,57 @@ export function getBuildLogPath(rootPath: string, projectName: string, build: Pi
   return path.join(path.resolve(rootPath, build.buildLogDir || "logs"), filename);
 }
 
+// Matches complete CSI (colour, cursor) and OSC (title, hyperlink) escape sequences.
+const ANSI_SEQUENCE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\^_]/g;
+// An escape sequence that has started but not yet terminated at the end of a chunk.
+const PARTIAL_ANSI_SEQUENCE = /\x1b(?:\[[0-?]*[ -/]*|\][^\x07\x1b]*(?:\x1b)?)?$/;
+
+/**
+ * Removes ANSI escape sequences from a stream of text chunks. A sequence split
+ * across chunks is held back until its remainder arrives, so no fragment of it
+ * reaches the log.
+ */
+export class AnsiStripper {
+  private pending = "";
+
+  push(chunk: string): string {
+    const text = this.pending + chunk;
+    const partial = PARTIAL_ANSI_SEQUENCE.exec(text);
+    // Bound the carry so a stray ESC cannot hold back output indefinitely.
+    const carry = partial && text.length - partial.index <= 256 ? partial.index : text.length;
+    this.pending = text.slice(carry);
+    return text.slice(0, carry).replace(ANSI_SEQUENCE, "");
+  }
+
+  flush(): string {
+    // Anything still pending is an unterminated sequence; drop it.
+    const rest = this.pending.replace(ANSI_SEQUENCE, "").replace(PARTIAL_ANSI_SEQUENCE, "");
+    this.pending = "";
+    return rest;
+  }
+}
+
+/** Builds still running in a logging terminal, so they can be stopped on deactivate. */
+const activeTerminals = new Set<LoggedTaskTerminal>();
+
+/** Stop every logged build. Their process groups are detached, so they would otherwise outlive the extension host. */
+export function stopLoggedBuilds(): void {
+  for (const terminal of activeTerminals) {
+    terminal.close();
+  }
+}
+
+/**
+ * Colour is normally lost because output goes to a pipe rather than a TTY; in
+ * particular Ninja strips the compiler's colour codes. Force it on for the
+ * terminal (the log copy is stripped) unless the user has expressed a preference.
+ */
+export function withForcedColor(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const has = (name: string) => Object.keys(env).some(key => key.toUpperCase() === name);
+  if (has("NO_COLOR") || has("CLICOLOR_FORCE")) { return env; }
+  return { ...env, CLICOLOR_FORCE: "1" };
+}
+
 /** A build task that streams output to both the terminal and disk without buffering the whole build. */
 export class LoggedTaskTerminal implements vscode.Pseudoterminal {
   private readonly writeEmitter = new vscode.EventEmitter<string>();
@@ -80,7 +131,7 @@ export class LoggedTaskTerminal implements vscode.Pseudoterminal {
 
     outputInfo("Build Log", `Saving build output to ${this.logFile}`);
     this.writeEmitter.fire(`Build log: ${this.logFile}\r\n${this.command}\r\n`);
-    const env: NodeJS.ProcessEnv = { ...process.env, ...this.env, PYTHONUNBUFFERED: "1" };
+    const env = withForcedColor({ ...process.env, ...this.env, PYTHONUNBUFFERED: "1" });
     if (process.platform === "win32") {
       const pathKey = Object.keys(this.env ?? {}).find(key => key.toLowerCase() === "path");
       const value = (pathKey ? this.env?.[pathKey] : undefined) ?? process.env.Path ?? process.env.PATH;
@@ -100,22 +151,32 @@ export class LoggedTaskTerminal implements vscode.Pseudoterminal {
       detached: !windows,
       stdio: ["pipe", "pipe", "pipe"],
     });
-    const write = (data: string) => {
-      this.writeEmitter.fire(data.replace(/\r?\n/g, "\r\n"));
-      if (!logFailed && !log.write(data)) {
+    activeTerminals.add(this);
+    const writeLog = (text: string) => {
+      if (!logFailed && text && !log.write(text)) {
         child.stdout?.pause();
         child.stderr?.pause();
       }
     };
+    // Separate strippers: stdout and stderr chunks interleave, and a sequence
+    // split in one stream must not be completed by text from the other.
+    const strippers = [new AnsiStripper(), new AnsiStripper()];
+    const writer = (stripper: AnsiStripper) => (data: string) => {
+      this.writeEmitter.fire(data.replace(/\r?\n/g, "\r\n"));
+      writeLog(stripper.push(data));
+    };
+    const write = writer(strippers[0]);
     log.on("drain", () => {
       child.stdout?.resume();
       child.stderr?.resume();
     });
     child.stdout?.setEncoding("utf8").on("data", write);
-    child.stderr?.setEncoding("utf8").on("data", write);
+    child.stderr?.setEncoding("utf8").on("data", writer(strippers[1]));
     child.on("error", error => write(`Build process failed: ${error.message}\n`));
     const exitCode = await new Promise<number>(resolve => child.once("close", code => resolve(code ?? 1)));
+    activeTerminals.delete(this);
     this.child = undefined;
+    for (const stripper of strippers) { writeLog(stripper.flush()); }
     log.end();
     await logClosed;
     this.closeEmitter.fire(this.cancelled ? 1 : exitCode);

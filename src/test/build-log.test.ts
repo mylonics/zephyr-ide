@@ -19,7 +19,7 @@ import * as assert from "assert";
 import * as fs from "fs-extra";
 import * as os from "os";
 import * as path from "path";
-import { getBuildLogPath, LoggedTaskTerminal } from "../utilities/build-log";
+import { AnsiStripper, getBuildLogPath, LoggedTaskTerminal, stopLoggedBuilds, withForcedColor } from "../utilities/build-log";
 import { executeTaskHelper } from "../utilities/utils";
 import { ProjectBuildPanel } from "../panels/project_build_view/ProjectBuildPanel";
 import { getBuildDetails } from "../project_utilities/project_info";
@@ -182,6 +182,52 @@ suite("Build logging", () => {
     const log = await fs.readFile(result.logFile, "utf8");
     assert.ok(log.includes("injected build environment"));
     assert.ok(log.includes(root));
+  });
+
+  test("strips colour and OSC sequences from the log, including ones split across chunks", () => {
+    const stripper = new AnsiStripper();
+    const red = "\x1b[1;31m";
+    const link = "\x1b]8;;file:///a.c\x07a.c\x1b]8;;\x07";
+    const text = `${red}error:\x1b[0m bad ${link} done\x1b[K\n`;
+    // Feed the text one character at a time so every sequence is split.
+    let out = "";
+    for (const ch of text) { out += stripper.push(ch); }
+    out += stripper.flush();
+    assert.strictEqual(out, "error: bad a.c done\n");
+    assert.strictEqual(new AnsiStripper().push("plain é text\n"), "plain é text\n");
+  });
+
+  test("an unterminated escape at the end of output is dropped without losing text", () => {
+    const stripper = new AnsiStripper();
+    assert.strictEqual(stripper.push("tail\x1b"), "tail");
+    assert.strictEqual(stripper.flush(), "");
+    const long = new AnsiStripper();
+    // An unterminated OSC longer than the carry bound is released rather than held forever.
+    assert.ok(long.push("\x1b]" + "x".repeat(300)).length > 0);
+  });
+
+  test("forces colour unless the user has set a colour preference", () => {
+    assert.strictEqual(withForcedColor({}).CLICOLOR_FORCE, "1");
+    assert.deepStrictEqual(withForcedColor({ NO_COLOR: "1" }), { NO_COLOR: "1" });
+    assert.deepStrictEqual(withForcedColor({ CLICOLOR_FORCE: "0" }), { CLICOLOR_FORCE: "0" });
+  });
+
+  test("keeps colour in the terminal but writes plain text to the log", async () => {
+    const result = run("process.stdout.write('\\x1b[31m' + process.env.CLICOLOR_FORCE + '\\x1b[0m'); process.stderr.write('\\x1b[33mwarn\\x1b[0m')");
+    assert.strictEqual(await result.done, 0);
+    const log = await fs.readFile(result.logFile, "utf8");
+    assert.ok(!log.includes("\x1b"), JSON.stringify(log));
+    assert.ok(log.includes("1") && log.includes("warn"), log);
+    assert.ok(result.output().includes("\x1b[31m1\x1b[0m"), JSON.stringify(result.output()));
+  });
+
+  test("stopLoggedBuilds terminates running builds", async () => {
+    const result = run("console.log('long build'); setInterval(() => {}, 1000)");
+    await new Promise<void>(resolve => result.terminal.onDidWrite(data => {
+      if (data.includes("long build") && !data.includes(" -e ")) { resolve(); }
+    }));
+    stopLoggedBuilds();
+    assert.notStrictEqual(await result.done, 0);
   });
 
   test("cancellation stops the process and retains partial output", async () => {
