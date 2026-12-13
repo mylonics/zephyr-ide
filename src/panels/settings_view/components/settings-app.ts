@@ -45,6 +45,8 @@ function formatValue(value: boolean | string | null): string {
 @customElement("settings-app")
 export class SettingsApp extends ZephyrLitElement {
   @state() private _settings: SettingState[] = [];
+  /** The Windows environment check only applies when the extension host runs on Windows */
+  @state() private _isWindows = false;
   /** Track which scope the user has selected per-key */
   private _targetScopes: Record<string, string> = {};
 
@@ -64,6 +66,7 @@ export class SettingsApp extends ZephyrLitElement {
     switch (msg.command) {
       case "updateSettings":
         this._settings = msg.settings;
+        this._isWindows = msg.isWindows === true;
         break;
       case "folderSelected":
         this._handleFolderSelected(msg.key, msg.path);
@@ -170,6 +173,7 @@ export class SettingsApp extends ZephyrLitElement {
       {
         title: panelText("Workspace & Tooling"),
         settings: this._settings.filter(s => [
+          ...(this._isWindows ? ["zephyr-ide.checkEnvironmentOnStartup"] : []),
           "zephyr-ide.suppressWorkspaceWarning",
           "zephyr-ide.disableZephyrBaseInjection",
           "zephyr-ide.useClangd",
@@ -203,6 +207,11 @@ export class SettingsApp extends ZephyrLitElement {
             <p class="page-subtitle">${panelText("Manage extension defaults and workspace overrides.")}</p>
           </div>
           <div class="page-actions">
+            ${this._isWindows ? html`
+              <vscode-button appearance="secondary" @click=${() => this.postCommand("checkWindowsEnvironment")}>
+                ${panelText("Check Windows Environment")}
+              </vscode-button>
+            ` : nothing}
             <vscode-button appearance="secondary" @click=${() => this.postCommand("openVsCodeSettings")}>
               ${panelText("Open in VS Code Settings")}
             </vscode-button>

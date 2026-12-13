@@ -10,6 +10,10 @@ on:
       - pre-release
       - main
 
+# GitHub releases are created with PAT_GITHUB, so the default token only needs read access.
+permissions:
+  contents: read
+
 jobs:
   release:
     # Set the runner environment.
