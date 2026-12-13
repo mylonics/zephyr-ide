@@ -276,7 +276,7 @@ export class RunnerProfilePanel {
       validateInput: (v) => {
         const trimmed = v.trim();
         if (!trimmed) { return vscode.l10n.t("Profile name cannot be empty."); }
-        if (sameScopeNames.has(trimmed)) { return `A profile named "${trimmed}" already exists in this scope.`; }
+        if (sameScopeNames.has(trimmed)) { return vscode.l10n.t("A profile named \"{0}\" already exists in this scope.", trimmed); }
         return undefined;
       },
     });
@@ -353,12 +353,12 @@ export class RunnerProfilePanel {
     // Find builds that currently reference this profile name (committed or
     // local override) so the user sees the consequence of deleting it.
     const refs = this.findProfileReferences(name);
-    const affected = refs.map(r => `${r.projectName} / ${r.buildName}${r.scope === "local" ? " (local)" : ""}`);
+    const affected = refs.map(r => `${r.projectName} / ${r.buildName}${r.scope === "local" ? ` ${vscode.l10n.t("(local)")}` : ""}`);
     const detail = affected.length > 0
-      ? `These builds will fall back to runners.yaml defaults (unless a same-named profile still exists in the other scope):\n  - ${affected.join("\n  - ")}`
+      ? `${vscode.l10n.t("These builds will fall back to runners.yaml defaults (unless a same-named profile still exists in the other scope):")}\n  - ${affected.join("\n  - ")}`
       : undefined;
     const answer = await vscode.window.showWarningMessage(
-      vscode.l10n.t("Delete Runner Profile \"{0}\" from {1} scope?", name, scope),
+      vscode.l10n.t("Delete Runner Profile \"{0}\" from {1} scope?", name, scope === "user" ? vscode.l10n.t("User") : vscode.l10n.t("Workspace")),
       { modal: true, detail },
       vscode.l10n.t("Delete"),
     );
@@ -399,7 +399,7 @@ export class RunnerProfilePanel {
     const list = scope === "user" ? existing.user : existing.workspace;
     const source = list.find(p => p.name === sourceName);
     if (!source) {
-      notifyError("Runner Profile", vscode.l10n.t("Source profile not found in {0} scope: \"{1}\"", scope, sourceName));
+      notifyError("Runner Profile", vscode.l10n.t("Source profile not found in {0} scope: \"{1}\"", scope === "user" ? vscode.l10n.t("User") : vscode.l10n.t("Workspace"), sourceName));
       return;
     }
     const newName = suggestProfileName(this._wsConfig, `${source.name} copy`);

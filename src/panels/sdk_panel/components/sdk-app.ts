@@ -423,7 +423,9 @@ export class SDKApp extends ZephyrLitElement {
       <div class="sdk-summary">
         <span class="sdk-summary-item">
           <span class="codicon codicon-package"></span>
-          <strong>${versions.length}</strong> ${versions.length === 1 ? panelText("SDK version installed") : panelText("SDK versions installed")}
+          ${versions.length === 1
+            ? panelParts(panelText("{0} SDK version installed"), html`<strong>1</strong>`)
+            : panelParts(panelText("{0} SDK versions installed"), html`<strong>${versions.length}</strong>`)}
         </span>
         <span class="sdk-summary-sep">·</span>
         <span class="sdk-summary-item">
@@ -478,7 +480,7 @@ export class SDKApp extends ZephyrLitElement {
               </vscode-button>
             ` : nothing}
             <span class="sdk-toolchain-count ${installed.length > 0 ? "has-toolchains" : ""}">
-              ${installed.length} / ${total} ${panelText("toolchains")}
+              ${panelText("{0} / {1} toolchains", installed.length, total)}
             </span>
             ${version.path
         ? html`

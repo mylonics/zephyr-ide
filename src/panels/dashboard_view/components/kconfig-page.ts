@@ -1679,7 +1679,7 @@ export class KconfigPage extends ZephyrLitElement {
   private _renderChoiceNode(node: KconfigNode, depth: number): TemplateResult {
     const options = (node.children ?? []).filter((c) => c.is_symbol);
     const selected = options.find((o) => o.value === "y");
-    const choiceLabel = node.prompt || node.name || "(choice)";
+    const choiceLabel = node.prompt || node.name || panelText("(choice)");
     const locked = !node.visible;
     const modified = options.some((o) => this._isModified(o.name));
     const isSelected = this._selectedChoiceNode?.id === node.id;
@@ -2096,7 +2096,7 @@ export class KconfigPage extends ZephyrLitElement {
       <h1>
         ${panelText("Kconfig")}
         <span style="font-weight:400;font-size:0.75em;opacity:0.7">
-          (${entries.length} ${panelText("symbols")}${dirtyCount > 0 ? `, ${dirtyCount} edited` : ""})
+          (${dirtyCount > 0 ? panelText("{0} symbols, {1} edited", entries.length, dirtyCount) : panelText("{0} symbols", entries.length)})
         </span>
       </h1>
       ${this._treeError

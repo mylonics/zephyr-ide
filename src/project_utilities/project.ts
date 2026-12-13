@@ -934,7 +934,7 @@ async function confirmAndRemoveItem(
 ): Promise<boolean | undefined> {
   if (!(itemName in configDict)) { return; }
   const selection = await vscode.window.showWarningMessage(
-    'Are you sure you want to remove ' + itemName + '?', vscode.l10n.t("Yes"), vscode.l10n.t("Cancel"));
+    vscode.l10n.t("Are you sure you want to remove \"{0}\"?", itemName), vscode.l10n.t("Yes"), vscode.l10n.t("Cancel"));
   if (selection !== vscode.l10n.t("Yes")) { return; }
   delete configDict[itemName];
   delete stateDict[itemName];

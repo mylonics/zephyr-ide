@@ -81,7 +81,7 @@ export async function configSelector(wsConfig: WorkspaceConfig, isKConfigSelecto
     return undefined;
   }
 
-  const fileType = isKConfigSelector ? "KConfig" : "Devicetree Overlay";
+  const fileType = isKConfigSelector ? "Kconfig" : vscode.l10n.t("Devicetree overlay");
   type ConfigTypePick = QuickPickItem & { isExtra: boolean };
   const confFileOption: ConfigTypePick[] = [
     { label: vscode.l10n.t("Overridden {0} File", fileType), isExtra: false },
