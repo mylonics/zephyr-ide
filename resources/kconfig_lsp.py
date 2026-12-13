@@ -817,7 +817,8 @@ def run_prebuild(ctx: Dict[str, Any], regenerate: bool) -> Optional[Dict[str, An
     the mode (no hardware model v2 scripts), in which case the root Kconfig
     is parsed as is.
     """
-    zephyr_base = (ctx.get("env") or {}).get("ZEPHYR_BASE") or os.path.dirname(ctx["kconfigRoot"])
+    zephyr_base = ((ctx.get("env") or {}).get("ZEPHYR_BASE") or ctx.get("srctree")
+                   or os.path.dirname(ctx["kconfigRoot"]))
     cmd = [sys.executable, PREBUILD_SCRIPT, zephyr_base, ctx["workDir"]]
     if ctx.get("westTopdir"):
         cmd += ["--west-topdir", ctx["westTopdir"]]
@@ -924,7 +925,10 @@ class Server:
                         notes = pre.get("warnings") or []
                 session = helper.Session()
                 session.init({"kconfig_root": kconfig_root, "env": env,
-                              "dot_config": ctx.get("dotConfig")})
+                              "dot_config": ctx.get("dotConfig"),
+                              # Zephyr parses with srctree=ZEPHYR_BASE even
+                              # when the root is the application's Kconfig.
+                              "srctree": ctx.get("srctree")})
                 for name, value in edits.items():
                     sym = session.kconf.syms.get(name)
                     if sym is not None and sym.set_value(value):

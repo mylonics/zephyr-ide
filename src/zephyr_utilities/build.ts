@@ -31,10 +31,11 @@ import { addBuild, ProjectConfig, getResolvedBuildName, resolveActiveProject, re
 import { BuildConfig } from "../project_utilities/build_selector";
 import { primaryPaths, extraPaths } from "../project_utilities/config_selector";
 import { joinBuildArgsForShell, normalizeBuildArgs, normalizeCMakeArg, quoteBuildArgForShell, quoteCMakeDef, quoteUserCMakeArgForShell } from "../project_utilities/build_args";
-import { updateDtsContext } from "../setup_utilities/dts_interface";
+import { forgetDtsContext, syncDtsContext } from "../setup_utilities/dts_interface";
 import { getSetupState, getSetupStateOrNotify, updateBuildCMakeInfo, clearBuildCMakeInfo } from "../setup_utilities/workspace-config";
 import { setWorkspaceState } from "../setup_utilities/state-management";
 import { invalidateRunnersYamlCache, resolveEffectiveBuildDir } from "./runners-yaml";
+import { getBuildLogPath } from "../utilities/build-log";
 
 
 export interface BuildInfo {
@@ -355,7 +356,8 @@ export async function build(
   const taskName = "Zephyr IDE Build: " + project.name + " " + build.name;
 
   outputInfo(`Build: ${project.name}/${build.name}`, `Building ${build.name} from project: ${project.name} (cmd: ${cmd})`, true);
-  const ret = await executeTaskHelperInPythonEnv(setupState, taskName, cmd, setupState.setupPath);
+  const logFile = getBuildLogPath(wsConfig.rootPath, project.name, build);
+  const ret = await executeTaskHelperInPythonEnv(setupState, taskName, cmd, setupState.setupPath, false, logFile);
 
   // Only update caches on successful build
   if (ret) {
@@ -365,7 +367,9 @@ export async function build(
     updateBuildCMakeInfo(wsConfig, project.name, build.name);
     await setWorkspaceState(context, wsConfig);
     await regenerateCompileCommands(wsConfig);
-    await updateDtsContext(wsConfig, project, build);
+    // Not awaited: dts-lsp parses the whole devicetree before answering, and
+    // its failures must never turn a successful build into a failed one.
+    void syncDtsContext(wsConfig, { force: true, built: { project, build } });
   }
   return ret;
 }
@@ -403,7 +407,6 @@ export async function buildMenuConfig(
   }
   await executeTaskHelperInPythonEnv(setupState, taskName, cmd, setupState.setupPath);
   await regenerateCompileCommands(wsConfig);
-  await updateDtsContext(wsConfig, project, build);
 }
 
 /**
@@ -645,47 +648,57 @@ export async function clean(wsConfig: WorkspaceConfig, projectName: string | und
   // Drop cached runners.yaml entries — the file is gone, and stat-based
   // invalidation would only fire on the next debug session.
   invalidateRunnersYamlCache(buildFolder);
+  // The build_info.yml behind the devicetree context is gone.
+  void forgetDtsContext(resolved.project, resolved.build);
   void vscode.window.showInformationMessage(vscode.l10n.t("Cleaning {0}", resolved.project.relPath));
 }
 
 export async function getBuildInfo(wsConfig: WorkspaceConfig,
   project: ProjectConfig,
-  build: BuildConfig) {
+  build: BuildConfig): Promise<BuildInfo | undefined> {
   const effectiveBuildDir = resolveEffectiveBuildDir(getBuildFolder(wsConfig, project, build));
-  const rawData: any = loadBuildInfoYml(effectiveBuildDir);
+  return parseBuildInfo(loadBuildInfoYml(effectiveBuildDir));
+}
 
-  if (rawData && rawData.cmake && rawData.cmake.devicetree && rawData.cmake.kconfig) {
-    const dtsFiles = rawData.cmake.devicetree["files"] ?? [];
-    const userDtsFiles = rawData.cmake.devicetree["user-files"] ?? [];
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+    : [];
+}
 
-    let dtsFile = "";
-
-    const otherDtsFiles: string[] = [];
-
-    for (const file of dtsFiles) {
-      if (path.extname(file) === ".dts") {
-        dtsFile = file;
-        break;
-      } else {
-        if (!otherDtsFiles.includes(file)) {
-          otherDtsFiles.push(file);
-        }
-      }
-    }
-    for (const file of userDtsFiles) {
-      if (!otherDtsFiles.includes(file)) {
-        otherDtsFiles.push(file);
-      }
-    }
-
-    const info: BuildInfo = {
-      bindingsDirs: rawData.cmake.devicetree["bindings-dirs"] ?? [],
-      dtsFile: dtsFile,
-      otherDtsFiles: otherDtsFiles,
-      includeDirs: rawData.cmake.devicetree["include-dirs"] ?? [],
-      kconfigFiles: rawData.cmake.kconfig["files"] ?? [],
-      otherKconfigFiles: rawData.cmake.kconfig["user-files"] ?? [],
-    };
-    return info;
+/**
+ * Extracts the devicetree and Kconfig inputs from a parsed build_info.yml.
+ *
+ * Zephyr's dts.cmake records `devicetree.files` as the complete, ordered list
+ * of devicetree sources: BOARD.dts first, then board-extension and shield
+ * overlays, then DTC_OVERLAY_FILE and EXTRA_DTC_OVERLAY_FILE. Those last two
+ * are also recorded separately as `user-files` and `extra-user-files`. Every
+ * file after the board .dts is an overlay, and the order matters because
+ * later overlays override earlier ones.
+ */
+export function parseBuildInfo(rawData: any): BuildInfo | undefined {
+  const devicetree = rawData?.cmake?.devicetree;
+  if (!devicetree || typeof devicetree !== "object") {
+    return undefined;
   }
+  const kconfig = rawData.cmake.kconfig;
+
+  // `files` already contains the user and extra overlays; merging the
+  // separate lists only matters for build_info.yml files that lack them
+  // in `files`, and de-duplication keeps Zephyr's order.
+  const allDtsFiles = [...new Set([
+    ...stringList(devicetree["files"]),
+    ...stringList(devicetree["user-files"]),
+    ...stringList(devicetree["extra-user-files"]),
+  ])];
+  const dtsIndex = allDtsFiles.findIndex((file) => path.extname(file) === ".dts");
+
+  return {
+    bindingsDirs: stringList(devicetree["bindings-dirs"]),
+    dtsFile: dtsIndex === -1 ? "" : allDtsFiles[dtsIndex],
+    otherDtsFiles: allDtsFiles.filter((_, index) => index !== dtsIndex),
+    includeDirs: stringList(devicetree["include-dirs"]),
+    kconfigFiles: stringList(kconfig?.["files"]),
+    otherKconfigFiles: stringList(kconfig?.["user-files"]),
+  };
 }

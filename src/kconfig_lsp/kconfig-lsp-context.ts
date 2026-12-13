@@ -21,6 +21,7 @@ import {
   buildEnvFromCMakeCache,
   resolveDotConfig,
   resolveKconfigRoot,
+  resolveKconfigSrctree,
 } from "../build_data/kconfig-session";
 
 /** Payload of `initializationOptions.context` / `zephyr-ide/kconfig/setContext`. */
@@ -28,6 +29,8 @@ export interface KconfigLspContext {
   /** Human-readable name of the context, e.g. "blinky/build_nrf52840dk". */
   label: string;
   kconfigRoot: string;
+  /** Kconfig srctree; Zephyr always uses ZEPHYR_BASE (kconfig.cmake). */
+  srctree?: string;
   env: Record<string, string>;
   dotConfig?: string;
   buildDir?: string;
@@ -125,6 +128,7 @@ export function contextFromBuildDir(buildDir: string, label: string): KconfigLsp
   return {
     label,
     kconfigRoot,
+    srctree: resolveKconfigSrctree(env),
     env,
     dotConfig: resolveDotConfig(buildDir),
     buildDir,
@@ -149,15 +153,23 @@ export function contextAllHardware(
   westTopdir: string | undefined,
   storageDir: string,
   label: string,
+  appDir?: string,
 ): KconfigLspContext | undefined {
-  const kconfigRoot = path.join(zephyrBase, "Kconfig");
-  if (!fs.existsSync(kconfigRoot)) { return undefined; }
+  // Like a build (see resolveKconfigRoot): the application's own Kconfig is
+  // the root when it exists, so its symbols are known before the first build.
+  const appKconfig = appDir ? path.join(appDir, "Kconfig") : undefined;
+  const kconfigRoot = appKconfig && fs.existsSync(appKconfig) && fs.statSync(appKconfig).isFile()
+    ? appKconfig
+    : path.join(zephyrBase, "Kconfig");
+  if (!fs.existsSync(path.join(zephyrBase, "Kconfig"))) { return undefined; }
   const id = crypto.createHash("sha256").update(path.normalize(zephyrBase)).digest("hex").slice(0, 16);
   return {
     label,
     mode: "allHardware",
     kconfigRoot,
+    srctree: zephyrBase,
     env: { ZEPHYR_BASE: zephyrBase, srctree: zephyrBase },
+    appDir,
     westTopdir: westTopdir && fs.existsSync(path.join(westTopdir, ".west")) ? westTopdir : undefined,
     workDir: path.join(storageDir, "kconfig-all-hardware", id),
     confFiles: [],

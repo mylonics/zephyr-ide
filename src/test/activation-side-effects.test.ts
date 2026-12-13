@@ -1,0 +1,87 @@
+/*
+Copyright 2025-2026 mylonics
+Author Rijesh Augustine
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+import * as assert from "assert";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import * as vscode from "vscode";
+
+import { getUseClangd } from "../setup_utilities/workspace-config";
+import { detectInstalledSDKVersion, listAvailableSDKs } from "../setup_utilities/west_sdk";
+
+/**
+ * Opening a window must not change user settings or create folders. These
+ * cover the read paths that run on every activation.
+ */
+suite("Activation Side Effects Test Suite", () => {
+    const config = () => vscode.workspace.getConfiguration();
+
+    teardown(async () => {
+        await config().update("zephyr-ide.useClangd", undefined, vscode.ConfigurationTarget.Global);
+        await config().update("zephyr-ide.useClangd", undefined, vscode.ConfigurationTarget.Workspace);
+    });
+
+    test("getUseClangd follows an explicit setting in any scope", async () => {
+        await config().update("zephyr-ide.useClangd", true, vscode.ConfigurationTarget.Global);
+        assert.strictEqual(getUseClangd(), true);
+        await config().update("zephyr-ide.useClangd", false, vscode.ConfigurationTarget.Workspace);
+        assert.strictEqual(getUseClangd(), false, "workspace value overrides the user value");
+    });
+
+    test("getUseClangd without a setting reflects the installed extensions and writes nothing", async () => {
+        const expected = !!vscode.extensions.getExtension("llvm-vs-code-extensions.vscode-clangd")
+            && !vscode.extensions.getExtension("ms-vscode.cpptools");
+        assert.strictEqual(getUseClangd(), expected);
+        const inspected = config().inspect<boolean>("zephyr-ide.useClangd");
+        assert.strictEqual(inspected?.globalValue, undefined);
+        assert.strictEqual(inspected?.workspaceValue, undefined);
+    });
+
+    test("SDK scans do not create the default toolchain folder", async () => {
+        const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "zide-home-"));
+        const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, SDK: process.env.ZEPHYR_SDK_INSTALL_DIR };
+        const savedToolchainDir = config().inspect<string | null>("zephyr-ide.toolchainDirectory");
+        try {
+            process.env.HOME = fakeHome;
+            process.env.USERPROFILE = fakeHome;
+            delete process.env.ZEPHYR_SDK_INSTALL_DIR;
+            if (savedToolchainDir?.globalValue !== undefined) {
+                await config().update("zephyr-ide.toolchainDirectory", undefined, vscode.ConfigurationTarget.Global);
+            }
+            // Only meaningful when nothing else points at a toolchain folder.
+            if (config().get<string | null>("zephyr-ide.toolchainDirectory")) {
+                return;
+            }
+
+            const list = await listAvailableSDKs();
+            assert.strictEqual(list.success, true);
+            assert.deepStrictEqual(list.versions, []);
+            assert.strictEqual(await detectInstalledSDKVersion(), undefined);
+            assert.strictEqual(fs.existsSync(path.join(fakeHome, ".zephyr_ide")), false,
+                "scanning for SDKs must not create ~/.zephyr_ide");
+        } finally {
+            for (const [key, value] of [["HOME", saved.HOME], ["USERPROFILE", saved.USERPROFILE], ["ZEPHYR_SDK_INSTALL_DIR", saved.SDK]] as const) {
+                if (value === undefined) { delete process.env[key]; } else { process.env[key] = value; }
+            }
+            if (savedToolchainDir?.globalValue !== undefined) {
+                await config().update("zephyr-ide.toolchainDirectory", savedToolchainDir.globalValue, vscode.ConfigurationTarget.Global);
+            }
+            fs.rmSync(fakeHome, { recursive: true, force: true });
+        }
+    });
+});

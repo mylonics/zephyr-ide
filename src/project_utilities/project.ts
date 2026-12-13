@@ -25,7 +25,7 @@ import { WorkspaceConfig } from "../setup_utilities/types";
 import { setWorkspaceState } from "../setup_utilities/state-management";
 import { RunnerBind, RunnerProfile, BindOverride, DebugBind, loadRunnerProfiles, findRunnerProfile, resolveBind, splitArgs } from "./runner_profiles";
 import { configSelector, configRemover, ConfigFiles, mergeConfigFiles } from "./config_selector";
-import { setDtsContext } from "../setup_utilities/dts_interface";
+import { syncDtsContext } from "../setup_utilities/dts_interface";
 import { getSamples } from "../setup_utilities/modules";
 import { getSetupState } from "../setup_utilities/workspace-config";
 import { getZephyrIdeSampleProjects } from "../setup_utilities/zephyr_ide_json";
@@ -594,7 +594,7 @@ export async function setActiveProject(context: vscode.ExtensionContext, wsConfi
   wsConfig.activeProject = selectedProject;
   await setWorkspaceState(context, wsConfig);
   void vscode.window.showInformationMessage(vscode.l10n.t("Active project set to \"{0}\"", selectedProject));
-  void setDtsContext(wsConfig);
+  void syncDtsContext(wsConfig);
 }
 
 export async function askUserForBuild(wsConfig: WorkspaceConfig, projectName: string) {
@@ -624,7 +624,7 @@ export async function setActiveBuild(context: vscode.ExtensionContext, wsConfig:
   const buildConfigs = wsConfig.projects[wsConfig.activeProject].buildConfigs;
   wsConfig.projectStates[wsConfig.activeProject].activeBuildConfig = buildConfigs[selectedBuild].name;
   await setWorkspaceState(context, wsConfig);
-  void setDtsContext(wsConfig);
+  void syncDtsContext(wsConfig);
   void vscode.window.showInformationMessage(vscode.l10n.t("Active build set to \"{0}\"", selectedBuild));
 }
 
@@ -647,7 +647,6 @@ export async function setActiveTest(context: vscode.ExtensionContext, wsConfig: 
   const twisterConfigs = wsConfig.projects[wsConfig.activeProject].twisterConfigs;
   wsConfig.projectStates[wsConfig.activeProject].activeTwisterConfig = twisterConfigs[selectedTest].name;
   await setWorkspaceState(context, wsConfig);
-  void setDtsContext(wsConfig);
   void vscode.window.showInformationMessage(vscode.l10n.t("Successfully Set {0} as Active Test of {1}", selectedTest, wsConfig.activeProject));
 }
 

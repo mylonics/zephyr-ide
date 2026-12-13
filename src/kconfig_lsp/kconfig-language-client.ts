@@ -26,7 +26,7 @@ import type {
   ServerOptions,
 } from "vscode-languageclient/node";
 import type { SetupState, WorkspaceConfig } from "../setup_utilities/types";
-import { getBuildFolder, resolveActiveProjectBuild } from "../project_utilities/project";
+import { getBuildFolder, getProjectFolder, resolveActiveProjectBuild } from "../project_utilities/project";
 import { resolveEffectiveBuildDir } from "../zephyr_utilities/runners-yaml";
 import { buildPythonSpawnEnv, resolveVenvPython } from "../build_data/kconfig-session";
 import { getEffectiveZephyrBase } from "../utilities/utils";
@@ -226,7 +226,8 @@ export class KconfigLanguageService implements vscode.Disposable {
       : undefined;
     return zephyrBase
       ? contextAllHardware(zephyrBase, setupState?.setupPath, this.storageDir,
-        vscode.l10n.t("all boards (not built yet)"))
+        vscode.l10n.t("all boards (not built yet)"),
+        resolved ? getProjectFolder(wsConfig, resolved.project) : undefined)
       : undefined;
   }
 

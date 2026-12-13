@@ -18,6 +18,7 @@ limitations under the License.
 import * as vscode from "vscode";
 import * as path from "upath";
 import * as fs from "fs";
+import { findWestTopDir } from "./setup_utilities/west-config-parser";
 
 import { ActiveProjectView } from "./tree_views/ActiveProjectView";
 import { ProjectTreeView } from "./tree_views/ProjectTreeView";
@@ -35,6 +36,7 @@ import {
   getKconfigHelperPath,
   resolveDotConfig,
   resolveKconfigRoot,
+  resolveKconfigSrctree,
   resolveVenvPython,
   buildPythonSpawnEnv,
 } from "./build_data/kconfig-session";
@@ -110,6 +112,7 @@ import {
   loadProjectsFromFile,
   getToolchainDir,
   getToolchainPath,
+  getUseClangd,
   migrateSettingKeys,
   setWorkspaceSettings,
   getSetupState,
@@ -134,15 +137,19 @@ import {
   workspaceSetupFromWestGit,
   workspaceSetupFromCurrentDirectory,
   workspaceSetupFromExternalDirectory,
+  parseWorkspaceSetupCommandOptions,
+  WorkspaceSetupCommandOptions,
   workspaceSetupStandard,
   manageWorkspaces,
   westConfig,
   selectExistingWestWorkspace,
 } from "./setup_utilities/workspace-setup";
+import { detectExistingWorkspace, adoptExistingWorkspace, runAutoSetupOnActivation } from "./setup_utilities/auto-setup";
 import {
   initializeDtsExt,
   printContexts,
-  setDtsContext,
+  registerDtsLspListeners,
+  syncDtsContext,
 } from "./setup_utilities/dts_interface";
 import {
   setActiveProject,
@@ -177,6 +184,8 @@ import {
 } from "./setup_utilities/zephyr_ide_install";
 import { getZephyrIdeSampleProjects } from "./setup_utilities/zephyr_ide_json";
 import { isZephyrIdeJsonBeingWrittenByExtension } from "./setup_utilities/zephyr-ide-json-write-guard";
+import { stopLoggedBuilds } from "./utilities/build-log";
+import { checkWindowsEnvironment, checkWindowsEnvironmentAutomatically } from "./setup_utilities/environment-check";
 import {
   installPackageManagerHeadless,
   installHostPackagesHeadless,
@@ -188,7 +197,8 @@ import {
 async function markWorkspaceSetupComplete(
   context: vscode.ExtensionContext,
   wsConfig: WorkspaceConfig,
-  globalConfig: GlobalConfig
+  globalConfig: GlobalConfig,
+  interactive = true
 ) {
   // Mark the bound workspace as initialized at the registry level. The folder
   // binding itself is represented by `activeSetupState` being set.
@@ -200,9 +210,10 @@ async function markWorkspaceSetupComplete(
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
 
   // If the workspace declares sample projects that haven't been added yet,
-  // offer to add them now.
+  // offer to add them now. Setups run with command arguments (scripts, CI)
+  // must not stop on a prompt.
   const sampleProjects = getZephyrIdeSampleProjects(wsConfig);
-  if (sampleProjects.length > 0) {
+  if (interactive && sampleProjects.length > 0) {
     const addedPaths = new Set(
       Object.values(wsConfig.projects).map(p => path.normalize(p.relPath))
     );
@@ -217,6 +228,22 @@ async function markWorkspaceSetupComplete(
         await vscode.commands.executeCommand("zephyr-ide.add-sample-projects-from-file");
       }
     }
+  }
+}
+
+/**
+ * True when the open folder is a Zephyr workspace or looks like one: it is
+ * registered with Zephyr IDE, has a `.vscode/zephyr-ide.json`, or sits inside a
+ * west workspace. Used to keep startup prompts out of unrelated windows.
+ */
+function isZephyrRelatedFolder(wsConfig: WorkspaceConfig): boolean {
+  if (wsConfig.activeSetupState) { return true; }
+  if (!wsConfig.rootPath) { return false; }
+  try {
+    return fs.existsSync(path.join(wsConfig.rootPath, ".vscode", "zephyr-ide.json"))
+      || findWestTopDir(wsConfig.rootPath) !== null;
+  } catch {
+    return false;
   }
 }
 
@@ -304,17 +331,32 @@ function createStatusBarButton(
 }
 
 /** Register a workspace-setup command that calls markWorkspaceSetupComplete on success. */
+/**
+ * Register a workspace setup command. When the command is executed with an
+ * options object (see `WorkspaceSetupCommandOptions`), the setup runs without
+ * prompts and the sample-project offer at the end is skipped. Commands whose
+ * `setupFn` ignores options still accept, and ignore, an argument.
+ */
 function registerWorkspaceSetupCommand(
   context: vscode.ExtensionContext,
   commandId: string,
-  setupFn: (ctx: vscode.ExtensionContext, ws: WorkspaceConfig, gc: GlobalConfig, ...extra: any[]) => Promise<any>,
-  ...extraArgs: any[]
+  setupFn: (ctx: vscode.ExtensionContext, ws: WorkspaceConfig, gc: GlobalConfig, options?: WorkspaceSetupCommandOptions) => Promise<any>,
+  acceptsOptions = false
 ) {
   context.subscriptions.push(
-    vscode.commands.registerCommand(commandId, async () => {
-      const success = await setupFn(context, wsConfig, globalConfig, ...extraArgs);
+    vscode.commands.registerCommand(commandId, async (rawOptions?: unknown) => {
+      let options: WorkspaceSetupCommandOptions | undefined;
+      if (acceptsOptions) {
+        const parsed = parseWorkspaceSetupCommandOptions(rawOptions);
+        if (parsed.error) {
+          notifyError("Workspace Setup", parsed.error);
+          return false;
+        }
+        options = parsed.options;
+      }
+      const success = await setupFn(context, wsConfig, globalConfig, options);
       if (success) {
-        await markWorkspaceSetupComplete(context, wsConfig, globalConfig);
+        await markWorkspaceSetupComplete(context, wsConfig, globalConfig, options?.option === undefined);
       }
       return success;
     })
@@ -551,34 +593,9 @@ export async function activate(context: vscode.ExtensionContext) {
     // Migrate deprecated setting keys to camelCase equivalents
     await migrateSettingKeys();
 
-    // Auto-enable clangd mode when the clangd extension is installed and the
-    // user has not yet explicitly configured zephyr-ide.useClangd (i.e. it is
-    // still at its default value of false across all configuration scopes).
-    {
-      const cfg = vscode.workspace.getConfiguration();
-      const clangdInspect = cfg.inspect<boolean>("zephyr-ide.useClangd");
-      const isExplicitlySet = [
-        clangdInspect?.globalValue,
-        clangdInspect?.workspaceValue,
-        clangdInspect?.workspaceFolderValue,
-      ].some((v) => v !== undefined);
-
-      if (
-        !isExplicitlySet &&
-        vscode.extensions.getExtension("llvm-vs-code-extensions.vscode-clangd") &&
-        !vscode.extensions.getExtension("ms-vscode.cpptools")
-      ) {
-        await cfg.update("zephyr-ide.useClangd", true, vscode.ConfigurationTarget.Global)
-          .then(
-            () => {
-              outputInfo("Startup", "Auto-enabled clangd IntelliSense: clangd extension present, cpptools absent, zephyr-ide.useClangd not set.");
-            },
-            (err: unknown) => {
-              const detail = err instanceof Error ? err.message : String(err);
-              outputInfo("Startup", `Auto-enable clangd: could not write useClangd setting: ${detail}`);
-            });
-      }
-    }
+    // clangd mode is chosen by default when the clangd extension is installed
+    // and cpptools is not; see getUseClangd(). It is resolved when read rather
+    // than written to user settings here, so activation changes no settings.
 
     wsConfig = await loadWorkspaceState(context);
     globalConfig = await loadGlobalState(context);
@@ -607,11 +624,14 @@ export async function activate(context: vscode.ExtensionContext) {
     }
 
     if (wsConfig.activeSetupState) {
+      // Reload only: workspace files and settings were written when the
+      // workspace was set up, and are refreshed when relevant settings change.
       await setSetupState(
         context,
         wsConfig,
         globalConfig,
-        wsConfig.activeSetupState.setupPath
+        wsConfig.activeSetupState.setupPath,
+        { applyWorkspaceFiles: false }
       );
     }
 
@@ -697,6 +717,8 @@ export async function activate(context: vscode.ExtensionContext) {
       }
     }
   })();
+
+  registerDtsLspListeners(context, () => wsConfig);
 
   // Watch .vscode/zephyr-ide.json for external changes (e.g. the user editing
   // relPath or other build config fields directly). When the file is modified
@@ -824,11 +846,14 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.update-status", () => {
       if (wsConfig.activeProject) {
-        const resolved = refreshStatusBar(true);
-        if (resolved) {
-          void setDtsContext(wsConfig, resolved.project, resolved.build);
-        }
+        refreshStatusBar(true);
       }
+      // Runs after every UI refresh, so it also catches an active build that
+      // was removed or changed, and builds run outside Zephyr IDE. It only
+      // contacts dts-lsp when the active build or its build_info.yml changed.
+      void syncDtsContext(wsConfig);
+      // Same for the Kconfig language server (debounced; only notifies the
+      // server when the active build's context changed).
       kconfigLanguageService.refresh();
     })
   );
@@ -1215,11 +1240,30 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.configure-existing-environment", async () => {
+    vscode.commands.registerCommand("zephyr-ide.configure-existing-environment", async (rawOptions?: unknown) => {
+      if (!wsConfig.activeSetupState) {
+        // No workspace bound yet: look for an existing west workspace in the
+        // open folder (or `path` / its parents) and bind it, so this command
+        // can also bootstrap a fresh devcontainer or CI checkout.
+        const parsed = parseWorkspaceSetupCommandOptions(rawOptions);
+        if (parsed.error) {
+          notifyError("Configure Environment", parsed.error);
+          return false;
+        }
+        const start = parsed.options?.path
+          ? (path.isAbsolute(parsed.options.path) ? parsed.options.path : path.join(wsConfig.rootPath, parsed.options.path))
+          : wsConfig.rootPath;
+        const info = start ? await detectExistingWorkspace(start) : undefined;
+        if (!info?.topDir) {
+          notifyError("Configure Environment", vscode.l10n.t("No active workspace, and no west workspace (.west/config) was found in the open folder or its parent folders. Set up a workspace first."));
+          return false;
+        }
+        await adoptExistingWorkspace(context, wsConfig, globalConfig, info, "Configure Environment");
+      }
       const setupState = wsConfig.activeSetupState;
       if (!setupState) {
         notifyError("Configure Environment", vscode.l10n.t("No active workspace. Set up or open a workspace first."));
-        return;
+        return false;
       }
       const venvConfigured = await configureExistingVenvEnvironment(setupState);
       if (venvConfigured) {
@@ -1243,6 +1287,7 @@ export async function activate(context: vscode.ExtensionContext) {
       } else {
         void vscode.window.showErrorMessage(vscode.l10n.t("Could not detect a Python virtual environment or a Zephyr install. Verify the workspace layout, or run Setup West Environment instead."));
       }
+      return venvConfigured && zephyrFound;
     })
   );
 
@@ -2027,6 +2072,7 @@ export async function activate(context: vscode.ExtensionContext) {
           const shared = await kconfigLanguageService.openDashboardSession({
             label: `${result.projectName}/${result.buildName}`,
             kconfigRoot,
+            srctree: resolveKconfigSrctree(env),
             env,
             dotConfig: resolveDotConfig(buildFolder),
             buildDir: buildFolder,
@@ -2058,6 +2104,7 @@ export async function activate(context: vscode.ExtensionContext) {
             kconfigRoot,
             env,
             dotConfig: resolveDotConfig(buildFolder),
+            srctree: resolveKconfigSrctree(env),
           }).then(() => session, (err) => {
             // Init failed - tear down the spawned process before propagating.
             session.dispose();
@@ -2198,7 +2245,7 @@ export async function activate(context: vscode.ExtensionContext) {
       } else if (e.affectsConfiguration("zephyr-ide.toolchainDirectory")) {
         // If toolchainDirectory changes while clangd is active, the --query-driver glob
         // needs to be refreshed to point at the new SDK location.
-        const useClangd: boolean = vscode.workspace.getConfiguration().get("zephyr-ide.useClangd") ?? false;
+        const useClangd = getUseClangd();
         if (useClangd) {
           await setWorkspaceSettings(false);
         }
@@ -2276,7 +2323,7 @@ export async function activate(context: vscode.ExtensionContext) {
       // the newly installed SDK (the install does not write zephyr-ide.toolchainDirectory,
       // so the onDidChangeConfiguration listener would not fire on its own).
       if (ret) {
-        const useClangd: boolean = vscode.workspace.getConfiguration().get("zephyr-ide.useClangd") ?? false;
+        const useClangd = getUseClangd();
         if (useClangd) {
           await setWorkspaceSettings(false);
         }
@@ -2492,6 +2539,15 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
+  context.subscriptions.push(
+    vscode.commands.registerCommand("zephyr-ide.check-windows-environment", () => checkWindowsEnvironment(true))
+  );
+  // Once host tools are confirmed, a startup check only adds noise; detection failures rerun it.
+  // Only check in windows that are Zephyr workspaces, not in every VS Code window.
+  if (!globalConfig.toolsAvailable && isZephyrRelatedFolder(wsConfig)) {
+    checkWindowsEnvironmentAutomatically();
+  }
+
   // New workspace setup commands
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.workspace-setup-picker", async () => {
@@ -2499,12 +2555,16 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-git", workspaceSetupFromGit);
-  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-west-git", workspaceSetupFromWestGit);
+  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-git",
+    (ctx, ws, gc) => workspaceSetupFromGit(ctx, ws, gc));
+  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-west-git",
+    (ctx, ws, gc) => workspaceSetupFromWestGit(ctx, ws, gc));
   registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-current-directory",
-    (ctx, ws, gc) => workspaceSetupFromCurrentDirectory(ctx, ws, gc, false));
-  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-external-directory", workspaceSetupFromExternalDirectory);
-  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-standard", workspaceSetupStandard);
+    (ctx, ws, gc, options) => workspaceSetupFromCurrentDirectory(ctx, ws, gc, false, undefined, undefined, options), true);
+  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-external-directory",
+    (ctx, ws, gc, options) => workspaceSetupFromExternalDirectory(ctx, ws, gc, options), true);
+  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-standard",
+    (ctx, ws, gc) => workspaceSetupStandard(ctx, ws, gc));
 
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.west-config", async () => {
@@ -2574,6 +2634,19 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
+  // zephyr-ide.autoSetup: bind the open folder to an existing workspace
+  // without prompts (devcontainers, CI). Runs after every command and view is
+  // registered so the views refresh once it finishes.
+  void runAutoSetupOnActivation(context, wsConfig, globalConfig).then(
+    (configured) => {
+      if (configured) {
+        extensionSetupView.updateWebView(wsConfig, globalConfig);
+      }
+    },
+    (err: unknown) => {
+      outputError("Auto Setup", `Automatic workspace setup failed: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
+    });
+
   // Return API for tests and other extensions
   return {
     getWorkspaceConfig: () => wsConfig,
@@ -2630,5 +2703,6 @@ async function printWorkspaceStructure(rootPath: string): Promise<string> {
 }
 
 export function deactivate(): Thenable<void> | undefined {
+  stopLoggedBuilds();
   return kconfigLanguageServiceInstance?.stop();
 }

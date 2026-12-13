@@ -35,6 +35,7 @@ export interface SessionTransport {
 export interface SharedSessionContext {
   label: string;
   kconfigRoot: string;
+  srctree?: string;
   env: Record<string, string>;
   dotConfig?: string;
   buildDir?: string;

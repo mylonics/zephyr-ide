@@ -471,10 +471,20 @@ class Session:
         for key, value in env.items():
             os.environ[str(key)] = str(value)
 
-        srctree = params.get("srctree") or env.get("srctree") or os.path.dirname(
-            kconfig_root
+        # Zephyr always parses Kconfig with srctree=$ZEPHYR_BASE (see
+        # cmake/modules/kconfig.cmake), even when KCONFIG_ROOT is the
+        # application's Kconfig: `source "Kconfig.zephyr"` and everything
+        # below it is resolved relative to srctree.  Only fall back to the
+        # root's directory when ZEPHYR_BASE is unknown.
+        srctree = (
+            params.get("srctree")
+            or env.get("srctree")
+            or env.get("ZEPHYR_BASE")
+            or os.environ.get("srctree")
+            or os.environ.get("ZEPHYR_BASE")
+            or os.path.dirname(kconfig_root)
         )
-        os.environ.setdefault("srctree", srctree)
+        os.environ["srctree"] = srctree
 
         self.kconfig_root = kconfig_root
         self.env_overrides = {str(k): str(v) for k, v in env.items()}

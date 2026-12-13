@@ -48,7 +48,7 @@ export interface KconfigInitParams {
   env: Record<string, string>;
   /** Optional .config to load on top of defaults. */
   dotConfig?: string;
-  /** Optional srctree override (defaults to dirname(kconfigRoot)). */
+  /** Optional srctree override (defaults to env.ZEPHYR_BASE, else dirname(kconfigRoot)). */
   srctree?: string;
 }
 
@@ -252,13 +252,37 @@ export function buildEnvFromCMakeCache(buildFolder: string): Record<string, stri
 }
 
 /**
- * Convenience: derive `kconfigRoot` for a build.  Prefers the cache value
- * KCONFIG_ROOT if present, otherwise `${ZEPHYR_BASE}/Kconfig`.
+ * Convenience: derive `kconfigRoot` for a build, mirroring the resolution in
+ * Zephyr's cmake/modules/kconfig.cmake:
+ *
+ *   1. KCONFIG_ROOT, when the user cached it (e.g. -DKCONFIG_ROOT=...).
+ *   2. ${APPLICATION_SOURCE_DIR}/Kconfig, when that file exists.  Zephyr sets
+ *      KCONFIG_ROOT to this as a *normal* (non-cache) variable, so it never
+ *      shows up in CMakeCache.txt and must be re-derived here.
+ *   3. ${ZEPHYR_BASE}/Kconfig.
+ *
+ * `env` should come from {@link buildEnvFromCMakeCache} on the image's own
+ * build directory (not the sysbuild top level), so APPLICATION_SOURCE_DIR
+ * refers to the image's application.
  */
 export function resolveKconfigRoot(env: Record<string, string>): string | undefined {
   if (env["KCONFIG_ROOT"]) { return env["KCONFIG_ROOT"]; }
+  if (env["APPLICATION_SOURCE_DIR"]) {
+    const appKconfig = path.join(env["APPLICATION_SOURCE_DIR"], "Kconfig");
+    if (fs.existsSync(appKconfig) && fs.statSync(appKconfig).isFile()) { return appKconfig; }
+  }
   if (env["ZEPHYR_BASE"]) { return path.join(env["ZEPHYR_BASE"], "Kconfig"); }
   return undefined;
+}
+
+/**
+ * Convenience: derive the Kconfig `srctree` for a build.  Zephyr always runs
+ * Kconfig with srctree=${ZEPHYR_BASE} (kconfig.cmake), regardless of which
+ * file is the root, because `source "Kconfig.zephyr"` and everything below it
+ * is resolved relative to srctree.
+ */
+export function resolveKconfigSrctree(env: Record<string, string>): string | undefined {
+  return env["ZEPHYR_BASE"] || undefined;
 }
 
 /**

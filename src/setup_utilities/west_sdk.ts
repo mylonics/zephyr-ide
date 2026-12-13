@@ -26,7 +26,7 @@ import * as os from "os";
 import * as cp from "child_process";
 
 import { WorkspaceConfig, GlobalConfig } from "./types";
-import { getToolchainDir } from "./workspace-config";
+import { getToolchainDir, resolveToolchainDirPath } from "./workspace-config";
 import { setGlobalState } from "./state-management";
 import { outputInfo, outputWarning, outputError, notifyError } from "../utilities/output";
 import { hasInstalledToolchains } from "../utilities/sdk-install-state";
@@ -471,7 +471,8 @@ function parseSha256File(content: string, filename: string): string | undefined 
  */
 export async function listAvailableSDKs(): Promise<ParsedSDKList> {
     try {
-        const toolchainsDir = getToolchainDir();
+        // Read-only scan: resolve the path without creating the default folder.
+        const toolchainsDir = resolveToolchainDirPath();
         if (!(await fs.pathExists(toolchainsDir))) {
             return { success: true, versions: [] };
         }
@@ -552,7 +553,8 @@ export async function detectSDKVersionFromZephyrDir(zephyrDir: string): Promise<
  */
 export async function detectInstalledSDKVersion(): Promise<string | undefined> {
     try {
-        const toolchainsDir = getToolchainDir();
+        // Read-only scan: resolve the path without creating the default folder.
+        const toolchainsDir = resolveToolchainDirPath();
         if (!(await fs.pathExists(toolchainsDir))) { return undefined; }
         const entries = await fs.readdir(toolchainsDir);
         const sdkDirs = entries.filter(e => e.startsWith("zephyr-sdk-"));

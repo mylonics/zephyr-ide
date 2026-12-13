@@ -26,6 +26,7 @@ import {
   getKconfigHelperPath,
   resolveDotConfig,
   resolveKconfigRoot,
+  resolveKconfigSrctree,
   resolveVenvPython,
 } from "../build_data/kconfig-session";
 
@@ -171,6 +172,42 @@ suite("KconfigSession - env derivation", () => {
       "/opt/zephyr/Kconfig",
     );
     assert.strictEqual(resolveKconfigRoot({}), undefined);
+  });
+
+  test("resolveKconfigRoot uses APPLICATION_SOURCE_DIR/Kconfig when it exists (#644)", () => {
+    const appDir = fs.mkdtempSync(path.join(os.tmpdir(), "kconfig-app-"));
+    try {
+      // No application Kconfig yet -> falls back to ZEPHYR_BASE/Kconfig.
+      assert.strictEqual(
+        resolveKconfigRoot({ APPLICATION_SOURCE_DIR: appDir, ZEPHYR_BASE: "/opt/zephyr" }),
+        "/opt/zephyr/Kconfig",
+      );
+      const appKconfig = path.join(appDir, "Kconfig");
+      fs.writeFileSync(appKconfig, 'source "Kconfig.zephyr"\n', "utf8");
+      assert.strictEqual(
+        resolveKconfigRoot({ APPLICATION_SOURCE_DIR: appDir, ZEPHYR_BASE: "/opt/zephyr" })!.replace(/\\/g, "/"),
+        appKconfig.replace(/\\/g, "/"),
+      );
+      // A cached KCONFIG_ROOT still wins over the application Kconfig.
+      assert.strictEqual(
+        resolveKconfigRoot({
+          KCONFIG_ROOT: "/explicit/Kconfig",
+          APPLICATION_SOURCE_DIR: appDir,
+          ZEPHYR_BASE: "/opt/zephyr",
+        }),
+        "/explicit/Kconfig",
+      );
+    } finally {
+      fs.removeSync(appDir);
+    }
+  });
+
+  test("resolveKconfigSrctree is ZEPHYR_BASE regardless of the root (#644)", () => {
+    assert.strictEqual(
+      resolveKconfigSrctree({ ZEPHYR_BASE: "/opt/zephyr", KCONFIG_ROOT: "/app/Kconfig" }),
+      "/opt/zephyr",
+    );
+    assert.strictEqual(resolveKconfigSrctree({}), undefined);
   });
 
   test("resolveDotConfig returns <build>/zephyr/.config", () => {
@@ -336,6 +373,53 @@ suite("KconfigSession - end-to-end via kconfig_helper.py", function () {
 
   test("symbol() rejects an unknown name", async () => {
     await assert.rejects(session.symbol("NOT_A_SYMBOL"), /unknown symbol/);
+  });
+});
+
+suite("KconfigSession - application Kconfig root (#644)", function () {
+  if (!py) {
+    test("(skipped: no python with kconfiglib on PATH)", function () {
+      this.skip();
+    });
+    return;
+  }
+
+  test("app Kconfig sourcing Kconfig.zephyr parses with srctree defaulting to ZEPHYR_BASE", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "zephyr-ide-kc-app-"));
+    const zephyrBase = path.join(root, "zephyr");
+    const appDir = path.join(root, "app");
+    fs.mkdirpSync(path.join(zephyrBase, "subsys"));
+    fs.mkdirpSync(appDir);
+    // Mirrors Zephyr: Kconfig.zephyr sources further files relative to srctree.
+    fs.writeFileSync(path.join(zephyrBase, "Kconfig.zephyr"), 'source "subsys/Kconfig"\n', "utf8");
+    fs.writeFileSync(
+      path.join(zephyrBase, "subsys", "Kconfig"),
+      'config ZEPHYR_SYM\n\tbool "Zephyr symbol"\n',
+      "utf8",
+    );
+    const appKconfig = path.join(appDir, "Kconfig");
+    fs.writeFileSync(
+      appKconfig,
+      'menu "My App"\nconfig MY_APP_OPTION\n\tbool "My option"\nendmenu\nsource "Kconfig.zephyr"\n',
+      "utf8",
+    );
+
+    const env = { ZEPHYR_BASE: zephyrBase, APPLICATION_SOURCE_DIR: appDir };
+    const kconfigRoot = resolveKconfigRoot(env);
+    assert.strictEqual(kconfigRoot!.replace(/\\/g, "/"), appKconfig.replace(/\\/g, "/"));
+
+    const session = new KconfigSession({ helperScript: helperScript(), pythonExecutable: py! });
+    session.start();
+    try {
+      // No explicit srctree: the helper must default to ZEPHYR_BASE, not
+      // dirname(kconfigRoot), or `source "Kconfig.zephyr"` fails.
+      await session.init({ kconfigRoot: kconfigRoot!, env });
+      assert.strictEqual((await session.symbol("MY_APP_OPTION")).name, "MY_APP_OPTION");
+      assert.strictEqual((await session.symbol("ZEPHYR_SYM")).name, "ZEPHYR_SYM");
+    } finally {
+      await session.shutdown();
+      fs.removeSync(root);
+    }
   });
 });
 

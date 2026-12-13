@@ -125,6 +125,28 @@ suite("build-artifact-reader Test Suite", () => {
             });
         });
 
+        test("does not repeat user files that Zephyr also lists in files", () => {
+            // Zephyr's dts.cmake writes the user and extra overlays into
+            // `files` as well as into their own lists.
+            fs.writeFileSync(path.join(buildFolder, "build_info.yml"), [
+                "cmake:",
+                "  devicetree:",
+                "    files:",
+                "      - /boards/board.dts",
+                "      - /shields/shield.overlay",
+                "      - /src/app.overlay",
+                "      - /src/extra.overlay",
+                "    user-files:",
+                "      - /src/app.overlay",
+                "    extra-user-files:",
+                "      - /src/extra.overlay",
+            ].join("\n"));
+
+            assert.deepStrictEqual(readBuildInfoSourceFiles(buildFolder).dtsFiles, [
+                "/boards/board.dts", "/shields/shield.overlay", "/src/app.overlay", "/src/extra.overlay",
+            ]);
+        });
+
         test("ignores malformed non-array file fields", () => {
             fs.writeFileSync(path.join(buildFolder, "build_info.yml"), [
                 "cmake:",

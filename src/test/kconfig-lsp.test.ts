@@ -22,6 +22,7 @@ import { ChildProcessWithoutNullStreams, spawn, spawnSync } from "child_process"
 import { pathToFileURL } from "url";
 import {
   boardFileStems,
+  contextAllHardware,
   contextFromBuildDir,
   listBuildFragments,
 } from "../kconfig_lsp/kconfig-lsp-context";
@@ -188,6 +189,22 @@ suite("Kconfig language server - build context", () => {
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual(sent.filter((p) => p.op === "close"), [{ op: "close", session: "s2" }]);
     await assert.rejects(session.tree(), /disposed/);
+  });
+
+  test("contextAllHardware uses the application's Kconfig as root, like a build", () => {
+    const zephyr = path.join(dir, "zephyr");
+    const app = path.join(dir, "app");
+    fs.outputFileSync(path.join(zephyr, "Kconfig"), "");
+    const plain = contextAllHardware(zephyr, undefined, path.join(dir, "store"), "pre", app);
+    assert.strictEqual(path.normalize(plain!.kconfigRoot), path.normalize(path.join(zephyr, "Kconfig")));
+
+    fs.outputFileSync(path.join(app, "Kconfig"), 'source "Kconfig.zephyr"\n');
+    const withApp = contextAllHardware(zephyr, undefined, path.join(dir, "store"), "pre", app);
+    assert.strictEqual(path.normalize(withApp!.kconfigRoot), path.normalize(path.join(app, "Kconfig")));
+    assert.strictEqual(withApp!.srctree, zephyr);
+    assert.strictEqual(withApp!.mode, "allHardware");
+    // Generated inputs depend only on the Zephyr tree, so both share one cache.
+    assert.strictEqual(withApp!.workDir, plain!.workDir);
   });
 
   test("contextFromBuildDir requires a configured build", () => {

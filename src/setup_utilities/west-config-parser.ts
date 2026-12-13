@@ -135,6 +135,37 @@ export function parseWestConfigManifest(setupPath: string): WestManifestConfig |
 }
 
 /**
+ * Read `zephyr.base` from `.west/config`. The value is returned exactly as
+ * written (usually relative to the west topdir, e.g. `zephyr`).
+ */
+export function parseWestConfigZephyrBase(setupPath: string): string | undefined {
+    const westConfigPath = path.join(setupPath, ".west", "config");
+    let content: string;
+    try {
+        content = fs.readFileSync(westConfigPath, "utf8");
+    } catch {
+        return undefined;
+    }
+    let inZephyrSection = false;
+    for (const line of content.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith("[")) {
+            inZephyrSection = trimmed === "[zephyr]";
+            continue;
+        }
+        if (!inZephyrSection || !trimmed || trimmed.startsWith("#") || trimmed.startsWith(";")) {
+            continue;
+        }
+        const eqIndex = trimmed.indexOf("=");
+        if (eqIndex > 0 && trimmed.substring(0, eqIndex).trim() === "base") {
+            const value = stripOptionalQuotes(trimmed.substring(eqIndex + 1));
+            return value || undefined;
+        }
+    }
+    return undefined;
+}
+
+/**
  * Walk up the directory tree from `startPath` to find the first directory
  * that contains a `.west` directory (with or without a `config` file inside).
  *

@@ -15,7 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { panelText } from "../../webview_shared/panel-text";
+import { panelParts, panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
@@ -45,6 +45,8 @@ function formatValue(value: boolean | string | null): string {
 @customElement("settings-app")
 export class SettingsApp extends ZephyrLitElement {
   @state() private _settings: SettingState[] = [];
+  /** The Windows environment check only applies when the extension host runs on Windows */
+  @state() private _isWindows = false;
   /** Track which scope the user has selected per-key */
   private _targetScopes: Record<string, string> = {};
 
@@ -64,6 +66,7 @@ export class SettingsApp extends ZephyrLitElement {
     switch (msg.command) {
       case "updateSettings":
         this._settings = msg.settings;
+        this._isWindows = msg.isWindows === true;
         break;
       case "folderSelected":
         this._handleFolderSelected(msg.key, msg.path);
@@ -170,6 +173,7 @@ export class SettingsApp extends ZephyrLitElement {
       {
         title: panelText("Workspace & Tooling"),
         settings: this._settings.filter(s => [
+          ...(this._isWindows ? ["zephyr-ide.checkEnvironmentOnStartup"] : []),
           "zephyr-ide.suppressWorkspaceWarning",
           "zephyr-ide.disableZephyrBaseInjection",
           "zephyr-ide.useClangd",
@@ -203,6 +207,11 @@ export class SettingsApp extends ZephyrLitElement {
             <p class="page-subtitle">${panelText("Manage extension defaults and workspace overrides.")}</p>
           </div>
           <div class="page-actions">
+            ${this._isWindows ? html`
+              <vscode-button appearance="secondary" @click=${() => this.postCommand("checkWindowsEnvironment")}>
+                ${panelText("Check Windows Environment")}
+              </vscode-button>
+            ` : nothing}
             <vscode-button appearance="secondary" @click=${() => this.postCommand("openVsCodeSettings")}>
               ${panelText("Open in VS Code Settings")}
             </vscode-button>
@@ -211,6 +220,15 @@ export class SettingsApp extends ZephyrLitElement {
 
         <div class="info-box">
           <p>${panelText("Configure Zephyr IDE extension settings. Changes are saved automatically. Use the scope selector to choose whether a setting applies to this workspace only or to all workspaces (User).")}</p>
+        </div>
+
+        <h2>${panelText("Build Output Logging")}</h2>
+        <div class="info-box">
+          <p>${panelParts(panelText("{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them."),
+            html`<code>saveBuildLog</code>`, html`<code>buildLogDir</code>`, html`<code>zephyr-ide.json</code>`)}</p>
+          <vscode-button appearance="secondary" @click=${() => this.postCommand("openBuildSettings")}>
+            ${panelText("Configure Build Logging")}
+          </vscode-button>
         </div>
 
         ${sections.map((section, sectionIndex) => html`

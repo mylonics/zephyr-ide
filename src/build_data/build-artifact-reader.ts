@@ -221,14 +221,17 @@ function asStringList(value: unknown): string[] {
  */
 export function readBuildInfoSourceFiles(buildFolder: string): BuildInfoSourceFiles {
   const rawData = loadBuildInfoYml(buildFolder);
-  const kconfigFiles: string[] = [
+  // Zephyr already lists the user (and extra) files inside `files`, so the
+  // lists are merged without repeating a file.
+  const kconfigFiles: string[] = [...new Set([
     ...asStringList(rawData?.cmake?.kconfig?.files),
     ...asStringList(rawData?.cmake?.kconfig?.['user-files']),
-  ];
-  const dtsFiles: string[] = [
+  ])];
+  const dtsFiles: string[] = [...new Set([
     ...asStringList(rawData?.cmake?.devicetree?.files),
     ...asStringList(rawData?.cmake?.devicetree?.['user-files']),
-  ];
+    ...asStringList(rawData?.cmake?.devicetree?.['extra-user-files']),
+  ])];
   return { kconfigFiles, dtsFiles };
 }
 
