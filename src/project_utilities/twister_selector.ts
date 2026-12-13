@@ -20,7 +20,7 @@ import { MultiStepInput, InputStep, noOpValidate, mapToQuickPickItems } from "..
 import { notifyError } from "../utilities/output";
 import { loadYamlFile } from "../utilities/utils";
 import { SetupState } from '../setup_utilities/types';
-import { pickBoardSteps, BoardConfig, PickBoardState } from './build_selector';
+import { pickBoardSteps, BoardConfig, PickBoardState, BoardListEntry, getBoardlistWest } from './build_selector';
 import { getModuleBoardRoots } from '../setup_utilities/modules';
 
 // Config for the extension
@@ -57,6 +57,39 @@ export function getTestsFromProject(projectPath: string) {
   return tests;
 }
 
+export function validateQemuPlatform(value: string): Promise<string | undefined> {
+  const platform = value.trim();
+  if (!platform || platform.toLowerCase() === "qemu") {
+    return Promise.resolve("Enter a concrete QEMU platform, such as qemu_cortex_m3");
+  }
+  // '/' is allowed so board-qualifier identifiers (e.g. qemu_x86/atom) validate.
+  if (!/^[A-Za-z0-9][A-Za-z0-9_./-]*$/.test(platform)) {
+    return Promise.resolve("Platform names may only contain letters, numbers, '.', '_', '-', and '/'");
+  }
+  return Promise.resolve(undefined);
+}
+
+/** Pure function: filter a west board list down to QEMU emulation platforms. */
+export function filterQemuPlatforms(boardList: BoardListEntry[]): string[] {
+  return boardList
+    .map(entry => entry.name)
+    .filter(name => name.toLowerCase().startsWith("qemu"))
+    .sort();
+}
+
+/**
+ * Best-effort detection of concrete QEMU platforms known to west. Returns
+ * undefined (rather than throwing or notifying) when detection isn't
+ * possible, so callers can silently fall back to manual entry.
+ */
+export async function detectQemuPlatforms(setupState: SetupState): Promise<string[] | undefined> {
+  const boardList = await getBoardlistWest(setupState, undefined, true);
+  if (!boardList) {
+    return undefined;
+  }
+  return filterQemuPlatforms(boardList);
+}
+
 // Config for the extension
 export interface TwisterState {
   viewOpen?: boolean;
@@ -66,18 +99,23 @@ export type TwisterConfigDictionary = { [name: string]: TwisterConfig };
 export type TwisterStateDictionary = { [name: string]: TwisterState };
 
 export async function twisterSelector(projectFolder: string, context: ExtensionContext, setupState: SetupState, rootPath: string) {
-  const title = 'Add Twister Configuration';
+  const title = vscode.l10n.t("Add Twister Configuration");
 
   const twisterConfig: Partial<TwisterConfig> = {};
   twisterConfig.tests = [];
   const boardPickState: PickBoardState = {};
+  let qemuPlatformSelected = false;
+  let qemuManualStepAdded = false;
+  let qemuPlatform = "qemu_cortex_m3";
+  // Cached west-detected QEMU platform names; undefined = not attempted yet.
+  let qemuPlatformList: string[] | undefined;
 
   //check if project contain sample.yaml or testcase.yaml
   const projectPath = path.join(rootPath, projectFolder);
   const tests = getTestsFromProject(projectPath);
 
   if (tests.length === 0) {
-    notifyError("Twister Config", `Project Directory does not contain tests in either a sample.yaml or testcase.yaml file`);
+    notifyError("Twister Config", vscode.l10n.t("Project Directory does not contain tests in either a sample.yaml or testcase.yaml file"));
     return;
   }
 
@@ -86,12 +124,18 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
   // 3-step board picker plus com port / baud rate steps are inserted,
   // bringing the total to 9.
   function totalStepsFor(): number {
-    return twisterConfig.platform === "hardware" ? 9 : 4;
+    if (twisterConfig.platform === "hardware") {
+      return 9;
+    }
+    if (!qemuPlatformSelected) {
+      return 4;
+    }
+    return qemuManualStepAdded ? 6 : 5;
   }
 
   async function pickTests(input: MultiStepInput) {
     let testQpItems: QuickPickItem[] = [];
-    testQpItems.push({ label: "All", picked: true });
+    testQpItems.push({ label: vscode.l10n.t("All"), picked: true });
     testQpItems.push({ label: "", kind: vscode.QuickPickItemKind.Separator });
     testQpItems = testQpItems.concat(mapToQuickPickItems(tests));
 
@@ -99,7 +143,7 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: 1,
       totalSteps: totalStepsFor(),
-      placeholder: 'Select Tests (toggle then press Enter)',
+      placeholder: vscode.l10n.t("Select Tests (toggle then press Enter)"),
       ignoreFocusOut: true,
       items: testQpItems,
       activeItem: undefined,
@@ -107,14 +151,14 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
 
     // No custom buttons on this step, so the result is always an array.
     if (!Array.isArray(testPickResult) || testPickResult.length === 0) {
-      notifyError("Twister Config", "Need to select at least one test");
+      notifyError("Twister Config", vscode.l10n.t("Need to select at least one test"));
       return;
     }
     const testPick = testPickResult as readonly QuickPickItem[];
 
     twisterConfig.tests = [];
     for (const v of testPick) {
-      if (v.label === 'All') {
+      if (v.label === vscode.l10n.t("All")) {
         twisterConfig.tests = ['All'];
         break;
       }
@@ -132,17 +176,74 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: 2,
       totalSteps: totalStepsFor(),
-      placeholder: 'Select Platform',
+      placeholder: vscode.l10n.t("Select Platform"),
       ignoreFocusOut: true,
       items: platformsQpItems,
       activeItem: undefined,
     });
 
     twisterConfig.platform = platformPick.label;
+    qemuPlatformSelected = twisterConfig.platform === "qemu";
 
     if (twisterConfig.platform === "hardware") {
       return (input: MultiStepInput) => pickHardwareBoard(input);
     }
+    if (twisterConfig.platform === "qemu") {
+      return (input: MultiStepInput) => pickQemuPlatform(input);
+    }
+    return (input: MultiStepInput) => inputTwisterArgs(input);
+  }
+
+  const manualQemuEntryLabel = vscode.l10n.t("Enter platform manually...");
+
+  async function pickQemuPlatform(input: MultiStepInput): Promise<InputStep | void> {
+    const manualItem: QuickPickItem = { label: manualQemuEntryLabel };
+    const loadingItem: QuickPickItem = { label: vscode.l10n.t("Getting targets from west boards...") };
+    const failedItem: QuickPickItem = {
+      label: vscode.l10n.t("Failed to get targets from west boards"),
+      description: vscode.l10n.t("Use \"{0}\" above", manualQemuEntryLabel),
+    };
+
+    qemuManualStepAdded = false;
+    const platformPick = await input.showQuickPickWithBackgroundFetch({
+      title,
+      step: 3,
+      totalSteps: totalStepsFor(),
+      placeholder: vscode.l10n.t("Select QEMU Platform"),
+      ignoreFocusOut: true,
+      pinnedItem: manualItem,
+      loadingItem,
+      failedItem,
+      fetchItems: async () => {
+        if (qemuPlatformList === undefined) {
+          qemuPlatformList = (await detectQemuPlatforms(setupState)) ?? [];
+        }
+        return mapToQuickPickItems(qemuPlatformList);
+      },
+    });
+
+    if (platformPick.label === manualQemuEntryLabel) {
+      qemuManualStepAdded = true;
+      return (input: MultiStepInput) => inputQemuPlatform(input, 4);
+    }
+
+    qemuPlatform = platformPick.label;
+    twisterConfig.platform = qemuPlatform;
+    return (input: MultiStepInput) => inputTwisterArgs(input);
+  }
+
+  async function inputQemuPlatform(input: MultiStepInput, step: number) {
+    const platform = await input.showInputBox({
+      title,
+      step,
+      totalSteps: totalStepsFor(),
+      prompt: vscode.l10n.t("Enter QEMU platform (e.g., qemu_cortex_m3)"),
+      ignoreFocusOut: true,
+      value: qemuPlatform,
+      validate: validateQemuPlatform,
+    });
+    qemuPlatform = platform.trim();
+    twisterConfig.platform = qemuPlatform;
     return (input: MultiStepInput) => inputTwisterArgs(input);
   }
 
@@ -171,7 +272,7 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: 6,
       totalSteps: totalStepsFor(),
-      prompt: "Enter serial port (e.g., COM1)",
+      prompt: vscode.l10n.t("Enter serial port (e.g., COM1)"),
       ignoreFocusOut: true,
       value: "",
       validate: noOpValidate,
@@ -186,7 +287,7 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: 7,
       totalSteps: totalStepsFor(),
-      prompt: "Enter baud rate (e.g., 115200)",
+      prompt: vscode.l10n.t("Enter baud rate (e.g., 115200)"),
       ignoreFocusOut: true,
       value: "",
       validate: noOpValidate,
@@ -202,7 +303,7 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: argsStep,
       totalSteps: totalStepsFor(),
-      prompt: "Additional Twister Arguments",
+      prompt: vscode.l10n.t("Additional Twister Arguments"),
       ignoreFocusOut: true,
       value: "",
       placeholder: '--sysbuild',
@@ -231,7 +332,7 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: steps,
       totalSteps: steps,
-      prompt: "Enter test configuration name",
+      prompt: vscode.l10n.t("Enter test configuration name"),
       ignoreFocusOut: true,
       value: default_name,
       validate: noOpValidate,
@@ -249,7 +350,7 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
 }
 
 export async function reconfigureTest(config: TwisterConfig) {
-  const title = "Reconfigure Test";
+  const title = vscode.l10n.t("Reconfigure Test");
   const hasBoardConfig = !!config.boardConfig;
   const totalSteps = hasBoardConfig ? 3 : 1;
 
@@ -258,7 +359,7 @@ export async function reconfigureTest(config: TwisterConfig) {
       title,
       step: 1,
       totalSteps,
-      prompt: "Enter serial port (e.g., COM1)",
+      prompt: vscode.l10n.t("Enter serial port (e.g., COM1)"),
       ignoreFocusOut: true,
       value: config.serialPort ? config.serialPort : "",
       validate: noOpValidate,
@@ -275,7 +376,7 @@ export async function reconfigureTest(config: TwisterConfig) {
       title,
       step: 2,
       totalSteps,
-      prompt: "Enter baud rate (e.g., 115200)",
+      prompt: vscode.l10n.t("Enter baud rate (e.g., 115200)"),
       ignoreFocusOut: true,
       value: config.serialBaud ? config.serialBaud : "",
       validate: noOpValidate,
@@ -293,7 +394,7 @@ export async function reconfigureTest(config: TwisterConfig) {
       title,
       step,
       totalSteps,
-      prompt: "Additional Twister Arguments",
+      prompt: vscode.l10n.t("Additional Twister Arguments"),
       ignoreFocusOut: true,
       value: config.args ? config.args : "",
       validate: noOpValidate,
