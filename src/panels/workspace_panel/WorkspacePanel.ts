@@ -23,7 +23,8 @@ import { WorkspaceConfig, GlobalConfig, formatZephyrVersion, isActiveWorkspaceIn
 import { notifyError, outputError } from "../../utilities/output";
 import { generateNonce } from "../webview_shared/nonce";
 import { onSetupProgress, getActiveSetupProgress } from "../../setup_utilities/setup-progress";
-import { parseWestConfigManifestPath } from "../../setup_utilities/west-config-parser";
+import { parseWestConfigManifestPath, findWestTopDir } from "../../setup_utilities/west-config-parser";
+import { detectExistingWorkspace, adoptExistingWorkspace, formatDetectedWorkspace } from "../../setup_utilities/auto-setup";
 import { configureExistingVenvEnvironment, getVenvPath } from "../../setup_utilities/workspace-config";
 import { setSetupState, setWorkspaceState, setExternalSetupState } from "../../setup_utilities/state-management";
 import { reloadEnvironmentVariables } from "../../utilities/utils";
@@ -351,6 +352,21 @@ export class WorkspacePanel {
     const rootPath = this.currentWsConfig.rootPath;
     if (!rootPath) { return; }
     try {
+      const info = await detectExistingWorkspace(rootPath);
+      if (info.topDir) {
+        // Show what was found (including a west topdir in a parent folder)
+        // so the user can decide before the workspace is registered.
+        const activate = vscode.l10n.t("Activate");
+        const choice = await vscode.window.showInformationMessage(
+          vscode.l10n.t("Activate the existing west workspace at {0}?", info.topDir),
+          { modal: true, detail: formatDetectedWorkspace(info) },
+          activate,
+        );
+        if (choice !== activate) { return; }
+        await adoptExistingWorkspace(this._context, this.currentWsConfig, this.currentGlobalConfig, info, "Activate Workspace");
+        this._uiMode = undefined;
+        return;
+      }
       await setSetupState(this._context, this.currentWsConfig, this.currentGlobalConfig, rootPath);
       await setWorkspaceState(this._context, this.currentWsConfig);
       this._uiMode = undefined;
@@ -620,7 +636,10 @@ export class WorkspacePanel {
     let preexistingWorkspaceDetected = false;
     if (folderOpen) {
       try {
-        preexistingWorkspaceDetected = fs.pathExistsSync(path.join(wsConfig.rootPath, ".west"));
+        // Also detect a west topdir in a parent folder (e.g. a devcontainer
+        // that opens the manifest repository inside the west workspace).
+        preexistingWorkspaceDetected = fs.pathExistsSync(path.join(wsConfig.rootPath, ".west"))
+          || findWestTopDir(wsConfig.rootPath) !== null;
       } catch {
         preexistingWorkspaceDetected = false;
       }

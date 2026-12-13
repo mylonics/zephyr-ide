@@ -239,6 +239,29 @@
           "default": false,
           "description": "%settings.zephyr-ide.suppressWorkspaceWarning.description%"
         },
+        "zephyr-ide.autoSetup": {
+          "type": "string",
+          "enum": [
+            "off",
+            "existing",
+            "mark-as-setup"
+          ],
+          "enumDescriptions": [
+            "%settings.zephyr-ide.autoSetup.enumDescriptions.0%",
+            "%settings.zephyr-ide.autoSetup.enumDescriptions.1%",
+            "%settings.zephyr-ide.autoSetup.enumDescriptions.2%"
+          ],
+          "default": "off",
+          "description": "%settings.zephyr-ide.autoSetup.description%"
+        },
+        "zephyr-ide.autoSetupPath": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "%settings.zephyr-ide.autoSetupPath.description%"
+        },
         "zephyr-ide.venvFolder": {
           "type": [
             "string",

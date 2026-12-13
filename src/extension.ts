@@ -129,11 +129,14 @@ import {
   workspaceSetupFromWestGit,
   workspaceSetupFromCurrentDirectory,
   workspaceSetupFromExternalDirectory,
+  parseWorkspaceSetupCommandOptions,
+  WorkspaceSetupCommandOptions,
   workspaceSetupStandard,
   manageWorkspaces,
   westConfig,
   selectExistingWestWorkspace,
 } from "./setup_utilities/workspace-setup";
+import { detectExistingWorkspace, adoptExistingWorkspace, runAutoSetupOnActivation } from "./setup_utilities/auto-setup";
 import {
   initializeDtsExt,
   printContexts,
@@ -185,7 +188,8 @@ import {
 async function markWorkspaceSetupComplete(
   context: vscode.ExtensionContext,
   wsConfig: WorkspaceConfig,
-  globalConfig: GlobalConfig
+  globalConfig: GlobalConfig,
+  interactive = true
 ) {
   // Mark the bound workspace as initialized at the registry level. The folder
   // binding itself is represented by `activeSetupState` being set.
@@ -197,9 +201,10 @@ async function markWorkspaceSetupComplete(
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
 
   // If the workspace declares sample projects that haven't been added yet,
-  // offer to add them now.
+  // offer to add them now. Setups run with command arguments (scripts, CI)
+  // must not stop on a prompt.
   const sampleProjects = getZephyrIdeSampleProjects(wsConfig);
-  if (sampleProjects.length > 0) {
+  if (interactive && sampleProjects.length > 0) {
     const addedPaths = new Set(
       Object.values(wsConfig.projects).map(p => path.normalize(p.relPath))
     );
@@ -301,17 +306,32 @@ function createStatusBarButton(
 }
 
 /** Register a workspace-setup command that calls markWorkspaceSetupComplete on success. */
+/**
+ * Register a workspace setup command. When the command is executed with an
+ * options object (see `WorkspaceSetupCommandOptions`), the setup runs without
+ * prompts and the sample-project offer at the end is skipped. Commands whose
+ * `setupFn` ignores options still accept, and ignore, an argument.
+ */
 function registerWorkspaceSetupCommand(
   context: vscode.ExtensionContext,
   commandId: string,
-  setupFn: (ctx: vscode.ExtensionContext, ws: WorkspaceConfig, gc: GlobalConfig, ...extra: any[]) => Promise<any>,
-  ...extraArgs: any[]
+  setupFn: (ctx: vscode.ExtensionContext, ws: WorkspaceConfig, gc: GlobalConfig, options?: WorkspaceSetupCommandOptions) => Promise<any>,
+  acceptsOptions = false
 ) {
   context.subscriptions.push(
-    vscode.commands.registerCommand(commandId, async () => {
-      const success = await setupFn(context, wsConfig, globalConfig, ...extraArgs);
+    vscode.commands.registerCommand(commandId, async (rawOptions?: unknown) => {
+      let options: WorkspaceSetupCommandOptions | undefined;
+      if (acceptsOptions) {
+        const parsed = parseWorkspaceSetupCommandOptions(rawOptions);
+        if (parsed.error) {
+          notifyError("Workspace Setup", parsed.error);
+          return false;
+        }
+        options = parsed.options;
+      }
+      const success = await setupFn(context, wsConfig, globalConfig, options);
       if (success) {
-        await markWorkspaceSetupComplete(context, wsConfig, globalConfig);
+        await markWorkspaceSetupComplete(context, wsConfig, globalConfig, options?.option === undefined);
       }
       return success;
     })
@@ -1194,11 +1214,30 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.configure-existing-environment", async () => {
+    vscode.commands.registerCommand("zephyr-ide.configure-existing-environment", async (rawOptions?: unknown) => {
+      if (!wsConfig.activeSetupState) {
+        // No workspace bound yet: look for an existing west workspace in the
+        // open folder (or `path` / its parents) and bind it, so this command
+        // can also bootstrap a fresh devcontainer or CI checkout.
+        const parsed = parseWorkspaceSetupCommandOptions(rawOptions);
+        if (parsed.error) {
+          notifyError("Configure Environment", parsed.error);
+          return false;
+        }
+        const start = parsed.options?.path
+          ? (path.isAbsolute(parsed.options.path) ? parsed.options.path : path.join(wsConfig.rootPath, parsed.options.path))
+          : wsConfig.rootPath;
+        const info = start ? await detectExistingWorkspace(start) : undefined;
+        if (!info?.topDir) {
+          notifyError("Configure Environment", vscode.l10n.t("No active workspace, and no west workspace (.west/config) was found in the open folder or its parent folders. Set up a workspace first."));
+          return false;
+        }
+        await adoptExistingWorkspace(context, wsConfig, globalConfig, info, "Configure Environment");
+      }
       const setupState = wsConfig.activeSetupState;
       if (!setupState) {
         notifyError("Configure Environment", vscode.l10n.t("No active workspace. Set up or open a workspace first."));
-        return;
+        return false;
       }
       const venvConfigured = await configureExistingVenvEnvironment(setupState);
       if (venvConfigured) {
@@ -1222,6 +1261,7 @@ export async function activate(context: vscode.ExtensionContext) {
       } else {
         void vscode.window.showErrorMessage(vscode.l10n.t("Could not detect a Python virtual environment or a Zephyr install. Verify the workspace layout, or run Setup West Environment instead."));
       }
+      return venvConfigured && zephyrFound;
     })
   );
 
@@ -2481,12 +2521,16 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-git", workspaceSetupFromGit);
-  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-west-git", workspaceSetupFromWestGit);
+  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-git",
+    (ctx, ws, gc) => workspaceSetupFromGit(ctx, ws, gc));
+  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-west-git",
+    (ctx, ws, gc) => workspaceSetupFromWestGit(ctx, ws, gc));
   registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-current-directory",
-    (ctx, ws, gc) => workspaceSetupFromCurrentDirectory(ctx, ws, gc, false));
-  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-external-directory", workspaceSetupFromExternalDirectory);
-  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-standard", workspaceSetupStandard);
+    (ctx, ws, gc, options) => workspaceSetupFromCurrentDirectory(ctx, ws, gc, false, undefined, undefined, options), true);
+  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-from-external-directory",
+    (ctx, ws, gc, options) => workspaceSetupFromExternalDirectory(ctx, ws, gc, options), true);
+  registerWorkspaceSetupCommand(context, "zephyr-ide.workspace-setup-standard",
+    (ctx, ws, gc) => workspaceSetupStandard(ctx, ws, gc));
 
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.west-config", async () => {
@@ -2555,6 +2599,19 @@ export async function activate(context: vscode.ExtensionContext) {
       outputLine("Finished");
     })
   );
+
+  // zephyr-ide.autoSetup: bind the open folder to an existing workspace
+  // without prompts (devcontainers, CI). Runs after every command and view is
+  // registered so the views refresh once it finishes.
+  void runAutoSetupOnActivation(context, wsConfig, globalConfig).then(
+    (configured) => {
+      if (configured) {
+        extensionSetupView.updateWebView(wsConfig, globalConfig);
+      }
+    },
+    (err: unknown) => {
+      outputError("Auto Setup", `Automatic workspace setup failed: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
+    });
 
   // Return API for tests and other extensions
   return {
