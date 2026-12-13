@@ -1117,9 +1117,8 @@ export async function verifyBuildFsFunctions(
         // mode — calling either would block indefinitely waiting for
         // terminal/GUI input with no way to programmatically dismiss them,
         // risking an unattended CI job hanging forever. Its own path
-        // resolution (getProjectFolder/getBuildFolder/regenerateCompileCommands/
-        // updateDtsContext -> getBuildInfo) is already exercised by the other
-        // checks in this loop.
+        // resolution (getProjectFolder/getBuildFolder/regenerateCompileCommands)
+        // is already exercised by the other checks in this loop.
     }
 
     // --- One-time (not per-build) check: regenerateCompileCommands scans

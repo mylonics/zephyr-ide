@@ -177,20 +177,30 @@ export function isVersionNumberGreater(version: ZephyrVersionNumber, major: numb
 }
 
 export function getModuleYamlFile(moduleAbsPath: string): any {
-  const filePath = path.join(moduleAbsPath, "zephyr", "module.yml");
-  return loadYamlFile(filePath);
-}
-
-export async function getDtsIncludes(setupState: SetupState) {
-  const modules = await getModuleList(setupState);
-  const dtsIncludeArray: string[] = [];
-  for (const module of modules) {
-    const yamlFile = await getModuleYamlFile(module[1]);
-    if (yamlFile && yamlFile.build && yamlFile.build.settings && yamlFile.build.settings.dts_root) {
-      dtsIncludeArray.push(path.join(module[1], yamlFile.build.settings.dts_root, "dts"));
+  // Zephyr's zephyr_module.py accepts both spellings.
+  for (const fileName of ["module.yml", "module.yaml"]) {
+    const filePath = path.join(moduleAbsPath, "zephyr", fileName);
+    if (fs.existsSync(filePath)) {
+      return loadYamlFile(filePath);
     }
   }
-  return dtsIncludeArray;
+  return undefined;
+}
+
+/**
+ * Returns the absolute devicetree roots (`build.settings.dts_root`) declared
+ * by the given modules. A dts root holds `dts/`, `dts/bindings/` and
+ * `include/` the same way the Zephyr tree does.
+ */
+export function getModuleDtsRoots(modulePaths: string[]): string[] {
+  const dtsRoots: string[] = [];
+  for (const modulePath of modulePaths) {
+    const dtsRoot = getModuleYamlFile(modulePath)?.build?.settings?.dts_root;
+    if (typeof dtsRoot === "string" && dtsRoot) {
+      dtsRoots.push(path.join(modulePath, dtsRoot));
+    }
+  }
+  return dtsRoots;
 }
 
 export async function getModulePathAndVersion(setupState: SetupState, moduleName: string, notifyOnFailure: boolean = true) {
