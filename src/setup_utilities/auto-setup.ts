@@ -32,7 +32,7 @@ import * as fs from "fs-extra";
 import * as path from "upath";
 import { GlobalConfig, WorkspaceConfig, formatZephyrVersion } from "./types";
 import { setSetupState, setWorkspaceState, saveSetupState } from "./state-management";
-import { configureExistingVenvEnvironment, getVenvPath, loadProjectsFromFile, getToolchainDir } from "./workspace-config";
+import { configureExistingVenvEnvironment, getVenvPath, loadProjectsFromFile, resolveToolchainDirPath } from "./workspace-config";
 import { findWestTopDir, parseWestConfigManifest, parseWestConfigZephyrBase } from "./west-config-parser";
 import { getModuleVersion, scanAndSetZephyrDirAndVersion, ZephyrVersionNumber } from "./modules";
 import { listAvailableSDKs } from "./west_sdk";
@@ -102,7 +102,8 @@ export async function detectExistingWorkspace(startDir: string, explicitTopDir?:
 
   const sdkList = await listAvailableSDKs();
   const sdk: DetectedSdk = {
-    toolchainDir: getToolchainDir(),
+    // Detection is read-only: resolve the path without creating the default folder.
+    toolchainDir: resolveToolchainDirPath(),
     source: sdkSource(),
     installedVersions: sdkList.success
       ? sdkList.versions.filter(v => v.installedToolchains.length > 0).map(v => v.version)
