@@ -1,0 +1,102 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Kconfig",
+  "scopeName": "source.kconfig",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#help" },
+    { "include": "#entry" },
+    { "include": "#block" },
+    { "include": "#source" },
+    { "include": "#type" },
+    { "include": "#property" },
+    { "include": "#string" },
+    { "include": "#macro" },
+    { "include": "#operator" },
+    { "include": "#constant" },
+    { "include": "#symbol" }
+  ],
+  "repository": {
+    "comment": {
+      "match": "#.*$",
+      "name": "comment.line.number-sign.kconfig"
+    },
+    "help": {
+      "comment": "Help text runs until the first non-blank line that is not indented deeper than the help keyword.",
+      "begin": "^(\\s*)(help|---help---)\\s*$",
+      "beginCaptures": {
+        "2": { "name": "keyword.other.help.kconfig" }
+      },
+      "end": "^(?!\\1\\s+\\S|\\s*$)",
+      "contentName": "comment.block.documentation.help.kconfig"
+    },
+    "entry": {
+      "match": "^\\s*(config|menuconfig|configdefault)\\s+([A-Za-z0-9_]+)",
+      "captures": {
+        "1": { "name": "storage.type.kconfig" },
+        "2": { "name": "entity.name.type.symbol.kconfig" }
+      }
+    },
+    "block": {
+      "patterns": [
+        {
+          "match": "^\\s*(choice)(?:\\s+([A-Za-z0-9_]+))?",
+          "captures": {
+            "1": { "name": "keyword.control.kconfig" },
+            "2": { "name": "entity.name.type.choice.kconfig" }
+          }
+        },
+        {
+          "match": "^\\s*(menu|mainmenu|comment)\\b",
+          "name": "keyword.control.kconfig"
+        },
+        {
+          "match": "^\\s*(endchoice|endmenu|endif|if)\\b",
+          "name": "keyword.control.kconfig"
+        }
+      ]
+    },
+    "source": {
+      "match": "^\\s*(o?r?source)\\s+(\"[^\"]*\")",
+      "captures": {
+        "1": { "name": "keyword.control.import.kconfig" },
+        "2": { "name": "string.quoted.double.path.kconfig" }
+      }
+    },
+    "type": {
+      "match": "\\b(bool|tristate|int|hex|string|def_bool|def_tristate|def_int|def_hex|def_string)\\b",
+      "name": "support.type.kconfig"
+    },
+    "property": {
+      "match": "\\b(prompt|default|depends\\s+on|select|imply|range|visible\\s+if|option|modules|defconfig_list|allnoconfig_y|env|transitional|if)\\b",
+      "name": "keyword.other.property.kconfig"
+    },
+    "string": {
+      "begin": "\"",
+      "end": "\"",
+      "name": "string.quoted.double.kconfig",
+      "patterns": [
+        { "match": "\\\\.", "name": "constant.character.escape.kconfig" },
+        { "include": "#macro" }
+      ]
+    },
+    "macro": {
+      "begin": "\\$\\(",
+      "end": "\\)",
+      "name": "variable.other.macro.kconfig",
+      "patterns": [{ "include": "#macro" }]
+    },
+    "operator": {
+      "match": "(&&|\\|\\||!=|<=|>=|=|<|>|!)",
+      "name": "keyword.operator.kconfig"
+    },
+    "constant": {
+      "match": "\\b([ymn]|0[xX][0-9a-fA-F]+|-?[0-9]+)\\b",
+      "name": "constant.numeric.kconfig"
+    },
+    "symbol": {
+      "match": "\\b[A-Z][A-Z0-9_]*\\b",
+      "name": "variable.other.constant.symbol.kconfig"
+    }
+  }
+}

@@ -1364,5 +1364,13 @@
   "(default)": "（默认）",
   "Failed to start {0}: \"{1}\"\nWorkspace folder: {2}\nCheck the Debug Console and Output panel for more details.": "无法启动{0}：“{1}”\n工作区文件夹：{2}\n请在调试控制台和输出面板中查看详情。",
   "1 change": "1 项更改",
-  "{0} changes": "{0} 项更改"
+  "{0} changes": "{0} 项更改",
+  "Restart": "重新启动",
+  "Kconfig language server disabled": "Kconfig 语言服务器已禁用",
+  "Set up a Zephyr workspace to enable Kconfig language support": "设置 Zephyr 工作区以启用 Kconfig 语言支持",
+  "Python interpreter not found: {0}": "未找到 Python 解释器：{0}",
+  "Starting Kconfig language server…": "正在启动 Kconfig 语言服务器…",
+  "Kconfig language server could not start: {0}": "Kconfig 语言服务器无法启动：{0}",
+  "Starts when a Kconfig file or configuration fragment is opened": "打开 Kconfig 文件或配置片段时启动",
+  "all boards (not built yet)": "所有开发板（尚未构建）"
 }
