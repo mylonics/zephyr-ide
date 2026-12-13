@@ -68,6 +68,10 @@ You can read about the motivation behind the project [here](https://mylonics.com
 - Integrated west terminal for ad-hoc commands
 - Twister test panel for adding, running, and reconfiguring tests
 
+### Languages
+
+The extension follows VS Code's display language and is available in English, Simplified Chinese, Spanish, Japanese, German, Portuguese (Brazil), Korean, French, and Russian. Commands, settings, sidebar views, notifications, and panels are all translated. To correct a translation, edit `package.nls.<locale>.json` (commands and settings) or `l10n/bundle.l10n.<locale>.json` (runtime messages and panels) and open a pull request.
+
 ## Getting Started
 
 The full documentation is available at [zephyr-ide.mylonics.com](https://zephyr-ide.mylonics.com/).

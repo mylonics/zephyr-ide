@@ -7,26 +7,37 @@ suite("Localization catalogs", () => {
   const root = path.resolve(__dirname, "../..");
   const read = (name: string) => JSON.parse(fs.readFileSync(path.join(root, name), "utf8"));
   const english: Record<string, string> = read("package.nls.json");
-  const chinese: Record<string, string> = read("package.nls.zh-cn.json");
+  const localesOf = (dir: string, pattern: RegExp) =>
+    fs.readdirSync(path.join(root, dir)).flatMap(file => pattern.exec(file)?.[1] ?? []).sort();
+  const locales = localesOf(".", /^package\.nls\.(.+)\.json$/);
+  const manifest = (locale: string): Record<string, string> => read(`package.nls.${locale}.json`);
+  const bundle = (locale: string): Record<string, string> => read(`l10n/bundle.l10n.${locale}.json`);
 
-  test("every manifest message resolves in English and Simplified Chinese", () => {
-    const manifest = fs.readFileSync(path.join(root, "package.json"), "utf8");
-    const keys = Array.from(manifest.matchAll(/"%([^%"\n]+)%"/g), match => match[1]);
+  test("every translated locale has both a manifest and a runtime catalog", () => {
+    assert.ok(locales.includes("zh-cn"), "expected at least the Simplified Chinese catalog");
+    assert.deepStrictEqual(localesOf("l10n", /^bundle\.l10n\.(.+)\.json$/), locales);
+  });
+
+  test("every manifest message resolves in English and each locale", () => {
+    const manifestText = fs.readFileSync(path.join(root, "package.json"), "utf8");
+    const keys = Array.from(manifestText.matchAll(/"%([^%"\n]+)%"/g), match => match[1]);
     assert.ok(keys.length > 0);
-    assert.deepStrictEqual(Object.keys(chinese).sort(), Object.keys(english).sort());
-    for (const key of keys) {
-      assert.ok(english[key]?.trim(), key);
-      assert.ok(chinese[key]?.trim(), key);
+    for (const key of keys) { assert.ok(english[key]?.trim(), key); }
+    for (const locale of locales) {
+      const messages = manifest(locale);
+      assert.deepStrictEqual(Object.keys(messages).sort(), Object.keys(english).sort(), locale);
+      for (const key of keys) { assert.ok(messages[key]?.trim(), `${locale}: ${key}`); }
     }
   });
 
-  test("the welcome view links to the same actions in both languages", () => {
+  test("the welcome view links to the same actions in every locale", () => {
     const links = (message: string) => Array.from(message.matchAll(/\]\(([^)]+)\)/g), match => match[1]);
-    assert.deepStrictEqual(links(chinese["welcome.contents"]), links(english["welcome.contents"]));
+    for (const locale of locales) {
+      assert.deepStrictEqual(links(manifest(locale)["welcome.contents"]), links(english["welcome.contents"]), locale);
+    }
   });
 
-  test("literal runtime messages match the Simplified Chinese catalog", () => {
-    const messages = read("l10n/bundle.l10n.zh-cn.json");
+  test("literal runtime messages match every locale's catalog", () => {
     const used = new Set<string>();
     const files = ts.sys.readDirectory(path.join(root, "src"), [".ts"], ["**/test/**"]);
     for (const file of files) {
@@ -53,18 +64,34 @@ suite("Localization catalogs", () => {
       }
       visit(source);
     }
-    const missing = [...used].filter(message => !messages[message]).sort();
-    const unused = Object.keys(messages).filter(message => !used.has(message)).sort();
-    assert.deepStrictEqual(missing, [], "messages without a translation");
-    assert.deepStrictEqual(unused, [], "translations no longer referenced by code");
+    for (const locale of locales) {
+      const messages = bundle(locale);
+      const missing = [...used].filter(message => !messages[message]).sort();
+      const unused = Object.keys(messages).filter(message => !used.has(message)).sort();
+      assert.deepStrictEqual(missing, [], `${locale}: messages without a translation`);
+      assert.deepStrictEqual(unused, [], `${locale}: translations no longer referenced by code`);
+    }
   });
 
   test("runtime translations reference only arguments supplied by the source message", () => {
-    const messages: Record<string, string> = read("l10n/bundle.l10n.zh-cn.json");
-    for (const [source, translation] of Object.entries(messages)) {
-      assert.ok(translation.trim(), source);
-      for (const placeholder of translation.match(/\{\d+\}/g) ?? []) {
-        assert.ok(source.includes(placeholder), source + " " + placeholder);
+    for (const locale of locales) {
+      for (const [source, translation] of Object.entries(bundle(locale))) {
+        assert.ok(translation.trim(), `${locale}: ${source}`);
+        for (const placeholder of translation.match(/\{\d+\}/g) ?? []) {
+          assert.ok(source.includes(placeholder), `${locale}: ${source} ${placeholder}`);
+        }
+      }
+    }
+  });
+
+  test("translations keep the codicons of the source message", () => {
+    const icons = (message: string) => (message.match(/\$\([a-z0-9~-]+\)/g) ?? []).sort();
+    for (const locale of locales) {
+      for (const [source, translation] of Object.entries(bundle(locale))) {
+        assert.deepStrictEqual(icons(translation), icons(source), `${locale}: ${source}`);
+      }
+      for (const [key, translation] of Object.entries(manifest(locale))) {
+        assert.deepStrictEqual(icons(translation), icons(english[key] ?? ""), `${locale}: ${key}`);
       }
     }
   });
