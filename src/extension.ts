@@ -171,6 +171,7 @@ import {
 } from "./setup_utilities/zephyr_ide_install";
 import { getZephyrIdeSampleProjects } from "./setup_utilities/zephyr_ide_json";
 import { isZephyrIdeJsonBeingWrittenByExtension } from "./setup_utilities/zephyr-ide-json-write-guard";
+import { checkWindowsEnvironment, checkWindowsEnvironmentAutomatically } from "./setup_utilities/environment-check";
 import {
   installPackageManagerHeadless,
   installHostPackagesHeadless,
@@ -2461,6 +2462,14 @@ export async function activate(context: vscode.ExtensionContext) {
       SettingsPanel.createOrShow(context.extensionPath);
     })
   );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("zephyr-ide.check-windows-environment", () => checkWindowsEnvironment(true))
+  );
+  // Once host tools are confirmed, a startup check only adds noise; detection failures rerun it.
+  if (!globalConfig.toolsAvailable) {
+    checkWindowsEnvironmentAutomatically();
+  }
 
   // New workspace setup commands
   context.subscriptions.push(

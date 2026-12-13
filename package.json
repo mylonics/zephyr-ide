@@ -227,6 +227,11 @@
           "default": false,
           "description": "%settings.zephyr-ide.westZephyrExport.description%"
         },
+        "zephyr-ide.checkEnvironmentOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "%settings.zephyr-ide.checkEnvironmentOnStartup.description%"
+        },
         "zephyr-ide.suppressWorkspaceWarning": {
           "type": [
             "boolean"
@@ -1076,6 +1081,10 @@
       {
         "command": "zephyr-ide.open-project-build-panel",
         "title": "%zephyr-ide.open-project-build-panel.title%"
+      },
+      {
+        "command": "zephyr-ide.check-windows-environment",
+        "title": "%zephyr-ide.check-windows-environment.title%"
       },
       {
         "command": "zephyr-ide.open-settings-panel",

@@ -32,6 +32,7 @@ import {
 import { WorkspaceConfig, GlobalConfig } from '../setup_utilities/types';
 import { saveSetupState } from '../setup_utilities/state-management';
 import { notifyError, notifyWarning } from '../utilities/output';
+import { checkWindowsEnvironmentAutomatically } from '../setup_utilities/environment-check';
 import { isWindows, checkWindowsLongPathsEnabled, enableWindowsLongPaths, executeShellCommand } from '../utilities/utils';
 
 /** The 7-Zip winget package definition used for optional install. */
@@ -265,6 +266,11 @@ export class HostToolsService {
         }
         return status;
       }));
+
+      // A stale or incomplete inherited environment can hide installed tools.
+      if (isWindows() && (!managerAvailable || statuses.some(status => !status.available))) {
+        checkWindowsEnvironmentAutomatically();
+      }
 
       // After all checks complete, see if all tools are now available and
       // auto-flip the global toolsAvailable flag if so.

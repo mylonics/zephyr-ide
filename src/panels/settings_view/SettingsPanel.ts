@@ -95,6 +95,13 @@ const SETTINGS: SettingDefinition[] = [
     defaultValue: false,
   },
   {
+    key: "zephyr-ide.checkEnvironmentOnStartup",
+    label: vscode.l10n.t("Check Windows Environment on Startup"),
+    description: vscode.l10n.t("On Windows, check the environment for missing user variables, a TEMP that falls back to the system value, and missing or repeated PATH entries that can prevent host-tool detection. Runs once per session at startup until host tools are confirmed, or when host-tool detection reports missing tools. Does not change environment variables."),
+    type: "boolean",
+    defaultValue: true,
+  },
+  {
     key: "zephyr-ide.suppressWorkspaceWarning",
     label: vscode.l10n.t("Suppress Workspace Warning"),
     description: vscode.l10n.t("Suppress the warning about missing workspace environment variables (ZEPHYR_BASE, ZEPHYR_SDK_INSTALL_DIR)."),
@@ -389,7 +396,7 @@ export class SettingsPanel {
       };
     });
 
-    this._panel.webview.postMessage({ command: "updateSettings", settings });
+    this._panel.webview.postMessage({ command: "updateSettings", settings, isWindows: process.platform === "win32" });
   }
 
   private async handleWebviewMessage(message: Record<string, any>) {
@@ -418,6 +425,10 @@ export class SettingsPanel {
           "workbench.action.openSettings",
           "@ext:mylonics.zephyr-ide"
         );
+        break;
+      }
+      case "checkWindowsEnvironment": {
+        await vscode.commands.executeCommand("zephyr-ide.check-windows-environment");
         break;
       }
       case "browseFolder": {
