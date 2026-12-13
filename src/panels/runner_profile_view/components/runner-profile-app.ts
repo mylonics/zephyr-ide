@@ -388,15 +388,15 @@ export class RunnerProfileApp extends ZephyrLitElement {
           <tbody>
             <tr><td><code>\${workspaceFolder}</code></td><td>${panelText("Workspace root path")}</td></tr>
             <tr><td><code>\${buildFolder}</code></td><td>${panelText("Build output directory")}</td></tr>
-            <tr><td><code>\${board}</code></td><td>${panelText("Board name (e.g.")} <code>nucleo_f401re</code>)</td></tr>
-            <tr><td><code>\${boardRevision}</code></td><td>${panelText("Board revision, or")} <code>""</code> ${panelText("when not set")}</td></tr>
+            <tr><td><code>\${board}</code></td><td>${panelParts(panelText("Board name (e.g. {0})"), html`<code>nucleo_f401re</code>`)}</td></tr>
+            <tr><td><code>\${boardRevision}</code></td><td>${panelParts(panelText("Board revision, or {0} when not set"), html`<code>""</code>`)}</td></tr>
             <tr><td><code>\${project}</code></td><td>${panelText("Project name")}</td></tr>
             <tr><td><code>\${build}</code></td><td>${panelText("Build configuration name")}</td></tr>
-            <tr><td><code>\${buildvar:<em>key</em>}</code></td><td>${panelText("Per-build custom variable (")}<code>BuildConfig.customVars</code>)</td></tr>
-            <tr><td><code>\${projectvar:<em>key</em>}</code></td><td>${panelText("Per-project custom variable (")}<code>ProjectConfig.customVars</code>)</td></tr>
-            <tr><td><code>\${cmake:<em>VAR</em>}</code></td><td>${panelText("Value from")} <code>CMakeCache.txt</code> ${panelText("(case-insensitive)")}</td></tr>
-            <tr><td><code>\${kconfig:<em>VAR</em>}</code></td><td>${panelText("Kconfig value from")} <code>zephyr/.config</code> ${panelText("(strings unquoted;")} <code>CONFIG_</code> ${panelText("prefix optional)")}</td></tr>
-            <tr><td><code>\${env:<em>VAR</em>}</code></td><td><code>process.env</code> ${panelText("value, or")} <code>""</code> ${panelText("when unset")}</td></tr>
+            <tr><td><code>\${buildvar:<em>key</em>}</code></td><td>${panelParts(panelText("Per-build custom variable ({0})"), html`<code>BuildConfig.customVars</code>`)}</td></tr>
+            <tr><td><code>\${projectvar:<em>key</em>}</code></td><td>${panelParts(panelText("Per-project custom variable ({0})"), html`<code>ProjectConfig.customVars</code>`)}</td></tr>
+            <tr><td><code>\${cmake:<em>VAR</em>}</code></td><td>${panelParts(panelText("Value from {0} (case-insensitive)"), html`<code>CMakeCache.txt</code>`)}</td></tr>
+            <tr><td><code>\${kconfig:<em>VAR</em>}</code></td><td>${panelParts(panelText("Kconfig value from {0} (strings unquoted; {1} prefix optional)"), html`<code>zephyr/.config</code>`, html`<code>CONFIG_</code>`)}</td></tr>
+            <tr><td><code>\${env:<em>VAR</em>}</code></td><td>${panelParts(panelText("{0} value, or {1} when unset"), html`<code>process.env</code>`, html`<code>""</code>`)}</td></tr>
             <tr><td><code>\${config:<em>some.key</em>}</code></td><td>${panelText("VS Code workspace/user configuration value")}</td></tr>
             <tr class="var-help-row-muted"><td><em>${panelText("anything else")}</em></td><td>${panelText("Left unchanged (VS Code resolves later)")}</td></tr>
           </tbody>
@@ -514,11 +514,16 @@ export class RunnerProfileApp extends ZephyrLitElement {
               <i class="codicon codicon-debug-alt-small"></i> ${panelText("Runner Profiles")}
             </h1>
             <p class="page-subtitle">
-              ${panelText("Reusable bundles of")} <strong>${panelText("flash")}</strong>,
-              ${d.separateBuildDebugProfile ? html`<strong>${panelText("build & debug")}</strong>, ` : nothing}<strong>${panelText("debug")}</strong>${panelText(", and")} <strong>${panelText("attach")}</strong> ${panelText("binds. Workspace profiles live in")} <code>.vscode/zephyr-ide.json</code>${panelText("; user profiles live in")}
-              <code>zephyr-ide.runnerProfiles</code> ${panelText("settings. Workspace overrides user on name collision.")}
+              ${d.separateBuildDebugProfile
+            ? panelParts(panelText("Reusable bundles of {0}, {1}, {2}, and {3} binds."),
+              html`<strong>${panelText("flash")}</strong>`, html`<strong>${panelText("build & debug")}</strong>`,
+              html`<strong>${panelText("debug")}</strong>`, html`<strong>${panelText("attach")}</strong>`)
+            : panelParts(panelText("Reusable bundles of {0}, {1}, and {2} binds."),
+              html`<strong>${panelText("flash")}</strong>`, html`<strong>${panelText("debug")}</strong>`, html`<strong>${panelText("attach")}</strong>`)}
+              ${panelParts(panelText("Workspace profiles live in {0}; user profiles live in the {1} setting. Workspace overrides user on name collision."),
+                html`<code>.vscode/zephyr-ide.json</code>`, html`<code>zephyr-ide.runnerProfiles</code>`)}
               ${d.separateBuildDebugProfile ? nothing : html`
-                <br><span class="scope-section-hint">${panelText("Tip: enable")} <code>zephyr-ide.separateBuildDebugProfile</code> ${panelText("to configure Build & Debug separately from Debug.")}</span>`}
+                <br><span class="scope-section-hint">${panelParts(panelText("Tip: enable {0} to configure Build & Debug separately from Debug."), html`<code>zephyr-ide.separateBuildDebugProfile</code>`)}</span>`}
             </p>
           </div>
         </div>
@@ -583,8 +588,8 @@ export class RunnerProfileApp extends ZephyrLitElement {
       ? html`<i class="codicon codicon-folder"></i> ${panelText("Workspace")}`
       : html`<i class="codicon codicon-account"></i> ${panelText("User")}`;
     const hint = scope === "workspace"
-      ? html`${panelText("Saved to")} <code>.vscode/zephyr-ide.json</code>${panelText(". Shared with anyone who clones the repo.")}`
-      : html`${panelText("Saved to")} <code>zephyr-ide.runnerProfiles</code> ${panelText("user setting. Available across all workspaces.")}`;
+      ? panelParts(panelText("Saved to {0}. Shared with anyone who clones the repo."), html`<code>.vscode/zephyr-ide.json</code>`)
+      : panelParts(panelText("Saved to the {0} user setting. Available across all workspaces."), html`<code>zephyr-ide.runnerProfiles</code>`);
 
     return html`
       <section class="scope-section">
@@ -819,7 +824,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
               : bind.kind === "cortex-debug"
                 ? html`<span class="scope-section-hint">${panelText("elf, gdb, and target auto-resolved from runners.yaml. RTT and probe selections are structured fields applied on top.")}</span>`
                 : bind.kind === "west-debug"
-                  ? html`<span class="scope-section-hint">${panelText("Always uses")} <code>west debugserver</code> ${panelText("bridge — connects cortex-debug as external GDB server.")}</span>`
+                  ? html`<span class="scope-section-hint">${panelParts(panelText("Always uses the {0} bridge — connects cortex-debug as external GDB server."), html`<code>west debugserver</code>`)}</span>`
                   : nothing}
         </div>
       </div>

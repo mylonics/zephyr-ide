@@ -15,7 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { panelText } from "../../webview_shared/panel-text";
+import { panelText, panelParts } from "../../webview_shared/panel-text";
 import { html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { ZephyrLitElement } from '../../webview_shared/lit-base';
@@ -192,7 +192,7 @@ export class WorkspaceApp extends ZephyrLitElement {
         <div class="activation-banner-content">
           <span class="codicon codicon-info"></span>
           <span>
-            ${panelText("Viewing")} <strong>${b.name}</strong> ${panelText("(inactive). Setup and management actions are hidden until this workspace is activated.")}
+            ${panelParts(panelText("Viewing {0} (inactive). Setup and management actions are hidden until this workspace is activated."), html`<strong>${b.name}</strong>`)}
           </span>
         </div>
         <vscode-button @click=${() => this._activateWorkspace(b.path)}>${panelText("Activate")}</vscode-button>
@@ -203,7 +203,7 @@ export class WorkspaceApp extends ZephyrLitElement {
     return html`
       <div class="ws-state">
         <p class="description muted">
-          ${panelText("Setup and management actions are hidden while viewing an inactive workspace. Use")} <strong>${panelText("Activate")}</strong> ${panelText("in the banner above to switch to it.")}
+          ${panelParts(panelText("Setup and management actions are hidden while viewing an inactive workspace. Use {0} in the banner above to switch to it."), html`<strong>${panelText("Activate")}</strong>`)}
         </p>
       </div>`;
   }
@@ -501,9 +501,8 @@ export class WorkspaceApp extends ZephyrLitElement {
         <div class="section-container">
           <h3>${panelText("No Active Workspace")}</h3>
           <p class="description">
-            ${panelText("Choose how to proceed. You can work in the currently open folder")}
-            ${hasFolder && rootPath ? html`(<code>${rootPath}</code>)` : nothing}
-            ${panelText("or set up a workspace in an external directory.")}
+            ${panelParts(panelText("Choose how to proceed. You can work in the currently open folder {0} or set up a workspace in an external directory."),
+              hasFolder && rootPath ? html`(<code>${rootPath}</code>)` : nothing)}
           </p>
           <div class="choice-grid">
             <div class="choice-card${hasFolder ? '' : ' disabled'}"

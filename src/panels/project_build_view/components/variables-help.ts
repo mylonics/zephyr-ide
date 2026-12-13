@@ -15,7 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { panelText } from "../../webview_shared/panel-text";
+import { panelText, panelParts } from "../../webview_shared/panel-text";
 import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
@@ -66,7 +66,8 @@ export class VariablesHelp extends ZephyrLitElement {
     return html`
       <div class="variables-help-content">
         <p>
-          ${panelText("Zephyr IDE exposes project and build information as VS Code command variables. Use them in")} <code>launch.json</code> ${panelText("and")} <code>tasks.json</code> ${panelText("with the")} <code>\${command:...}</code> ${panelText("syntax.")}
+          ${panelParts(panelText("Zephyr IDE exposes project and build information as VS Code command variables. Use them in {0} and {1} with the {2} syntax."),
+            html`<code>launch.json</code>`, html`<code>tasks.json</code>`, html`<code>\${command:...}</code>`)}
         </p>
 
         <h4>${panelText("Built-in Variables")}</h4>

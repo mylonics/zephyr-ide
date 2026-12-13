@@ -1157,7 +1157,7 @@ export async function modifyZephyrIdeCommandsInteractive(wsConfig: WorkspaceConf
             {
                 ignoreFocusOut: true,
                 title: vscode.l10n.t("{0} Command - {1}", action.label, targetPlatform.label),
-                placeHolder: vscode.l10n.t("Select a command to {0}", action.value),
+                placeHolder: action.value === "modify" ? vscode.l10n.t("Select a command to modify") : vscode.l10n.t("Select a command to delete"),
             },
         );
         if (!picked) {

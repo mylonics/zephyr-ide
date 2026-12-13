@@ -288,12 +288,12 @@ export class BuildSection extends ZephyrLitElement {
           </vscode-button>
         </div>
         <div class="runner-binds-grid">
-          ${this._renderSlotBind(slots.flash, "Flash", "zap")}
+          ${this._renderSlotBind(slots.flash, panelText("Flash"), "zap")}
           ${slots.buildDebug
-        ? this._renderSlotBind(slots.buildDebug, "Build & Debug", "run-all")
+        ? this._renderSlotBind(slots.buildDebug, panelText("Build & Debug"), "run-all")
         : nothing}
-          ${this._renderSlotBind(slots.debug, "Debug", "debug-alt")}
-          ${this._renderSlotBind(slots.attach, "Attach", "debug-console")}
+          ${this._renderSlotBind(slots.debug, panelText("Debug"), "debug-alt")}
+          ${this._renderSlotBind(slots.attach, panelText("Attach"), "debug-console")}
         </div>
       </div>
     `;
@@ -325,7 +325,7 @@ export class BuildSection extends ZephyrLitElement {
         ${slot.localOverride !== undefined
         ? html`
               <vscode-button appearance="icon" icon="close"
-                title="${panelText("Clear local bind — revert")} ${label} ${panelText("to profile / runners.yaml default")}"
+                title="${panelText("Clear local bind — revert {0} to profile / runners.yaml default", label)}"
                 @click=${() => this.postCommand("clearLocalBind", { slot: slot.slot, project: this.projectName, build: this.buildDetails.name })}>
               </vscode-button>`
         : nothing}

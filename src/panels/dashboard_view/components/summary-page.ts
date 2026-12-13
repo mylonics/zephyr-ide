@@ -68,7 +68,7 @@ export class SummaryPage extends ZephyrLitElement {
           const pct = (size * 100) / total;
           return html`<span
             style="width:${pct}%;background-color:${REGION_COLORS[region]}"
-            title="${REGION_LABELS[region]}: ${size.toLocaleString()} ${panelText("bytes (")}${pct.toFixed(1)}%)"
+            title="${panelText("{0}: {1} bytes ({2}%)", REGION_LABELS[region], size.toLocaleString(), pct.toFixed(1))}"
           >${pct >= 10 ? `${pct.toFixed(0)}%` : ""}</span>`;
         })}
       </div>

@@ -1206,28 +1206,36 @@ export function reloadEnvironmentVariables(context: vscode.ExtensionContext, set
 
   // If setup state exists, IDE will always manage environment variables (no distinction between IDE-managed and external setups)
   // Only set ZEPHYR_SDK_INSTALL_DIR if not already set by user
-  if (process.env.ZEPHYR_SDK_INSTALL_DIR) {
-    context.environmentVariableCollection.description = vscode.l10n.t("Using user-defined `ZEPHYR_SDK_INSTALL_DIR`");
-  } else {
-    context.environmentVariableCollection.description = vscode.l10n.t("Zephyr IDE adds `ZEPHYR_SDK_INSTALL_DIR`");
+  // The description is one translated sentence with a list of names, so word order works in every language.
+  const userSdkDir = Boolean(process.env.ZEPHYR_SDK_INSTALL_DIR);
+  const added: string[] = [];
+  if (!userSdkDir) {
+    added.push("`ZEPHYR_SDK_INSTALL_DIR`");
     context.environmentVariableCollection.replace("ZEPHYR_SDK_INSTALL_DIR", getToolchainDir(), { applyAtProcessCreation: true, applyAtShellIntegration: true });
   }
 
   if (setupState.env["VIRTUAL_ENV"]) {
-    context.environmentVariableCollection.description += vscode.l10n.t(", `VIRTUAL_ENV`");
+    added.push("`VIRTUAL_ENV`");
     context.environmentVariableCollection.replace("VIRTUAL_ENV", setupState.env["VIRTUAL_ENV"], { applyAtProcessCreation: true, applyAtShellIntegration: true });
   }
 
   if (setupState.env["PATH"]) {
-    context.environmentVariableCollection.description += vscode.l10n.t(", `Python .venv PATH`");
+    added.push("`Python .venv PATH`");
     context.environmentVariableCollection.prepend("PATH", setupState.env["PATH"], { applyAtProcessCreation: true, applyAtShellIntegration: true });
   }
 
   const zephyrBase = getEffectiveZephyrBase(setupState);
   if (zephyrBase) {
-    context.environmentVariableCollection.description += vscode.l10n.t(", `ZEPHYR_BASE`");
+    added.push("`ZEPHYR_BASE`");
     context.environmentVariableCollection.replace("ZEPHYR_BASE", zephyrBase, { applyAtProcessCreation: true, applyAtShellIntegration: true });
   }
+
+  const addedList = added.join(", ");
+  context.environmentVariableCollection.description = !userSdkDir
+    ? vscode.l10n.t("Zephyr IDE adds {0}", addedList)
+    : added.length > 0
+      ? vscode.l10n.t("Using user-defined `ZEPHYR_SDK_INSTALL_DIR`; Zephyr IDE adds {0}", addedList)
+      : vscode.l10n.t("Using user-defined `ZEPHYR_SDK_INSTALL_DIR`");
 }
 
 /**

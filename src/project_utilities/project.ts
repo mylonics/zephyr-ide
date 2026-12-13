@@ -1430,8 +1430,8 @@ async function editCustomVars(
   existingVars: Record<string, string>,
   saveVars: (updated: Record<string, string>) => Promise<void>,
 ): Promise<void> {
-  const ADD = "$(add)  Add new variable…";
-  const DONE = "$(check)  Done";
+  const ADD = vscode.l10n.t("$(add)  Add new variable…");
+  const DONE = vscode.l10n.t("$(check)  Done");
 
   const vars = { ...existingVars };
 
@@ -1439,11 +1439,13 @@ async function editCustomVars(
     const entries = Object.keys(vars).sort().map(k => ({
       label: k,
       description: vars[k],
-      detail: vscode.l10n.t("{0} variable — click to edit or delete", scope),
+      detail: scope === "build"
+        ? vscode.l10n.t("Build variable — click to edit or delete")
+        : vscode.l10n.t("Project variable — click to edit or delete"),
     }));
     const pick = await vscode.window.showQuickPick(
       [...entries, { label: ADD, description: "", detail: "" }, { label: DONE, description: "", detail: "" }],
-      { title: vscode.l10n.t("Manage {0} variables", scope), placeHolder: vscode.l10n.t("Select a variable to edit/delete, or add a new one"), ignoreFocusOut: true }
+      { title: scope === "build" ? vscode.l10n.t("Manage build variables") : vscode.l10n.t("Manage project variables"), placeHolder: vscode.l10n.t("Select a variable to edit/delete, or add a new one"), ignoreFocusOut: true }
     );
     if (!pick || pick.label === DONE) { break; }
 

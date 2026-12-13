@@ -15,7 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { panelText } from "../../webview_shared/panel-text";
+import { panelText, panelParts } from "../../webview_shared/panel-text";
 import { html } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { ZephyrLitElement } from '../../webview_shared/lit-base';
@@ -101,12 +101,12 @@ export class HostToolsApp extends ZephyrLitElement {
         <h3>${panelText("Optional: 7-Zip")}</h3>
         <div class="info-box">
           <p>
-            <strong>${panelText("7-Zip is no longer required")}</strong> ${panelText("for Zephyr IDE SDK installation. Windows 11's built-in")} <code>tar.exe</code> ${panelText("(libarchive) can extract")}
-            <code>.7z</code> ${panelText("archives natively, so the extension uses it by default.")}
+            <strong>${panelText("7-Zip is no longer required for Zephyr IDE SDK installation.")}</strong>
+            ${panelParts(panelText("Windows 11's built-in {0} (libarchive) can extract {1} archives natively, so the extension uses it by default."), html`<code>tar.exe</code>`, html`<code>.7z</code>`)}
           </p>
           <p>
-            ${panelText("If you plan to use the")} <code>west sdk</code> ${panelText("command-line tool directly, you may want 7-Zip available on your PATH.")}
-            <strong>${panelText("For most users, we recommend using the Zephyr IDE SDK panel (")}<em>${panelText("SDK & Toolchains")}</em>${panelText(") instead — no 7-Zip required.")}</strong>
+            ${panelParts(panelText("If you plan to use the {0} command-line tool directly, you may want 7-Zip available on your PATH."), html`<code>west sdk</code>`)}
+            <strong>${panelParts(panelText("For most users, we recommend using the Zephyr IDE SDK panel ({0}) instead — no 7-Zip required."), html`<em>${panelText("SDK & Toolchains")}</em>`)}</strong>
           </p>
           <div style="display:flex;align-items:center;gap:10px;margin-top:8px;">
             ${installed
@@ -150,8 +150,7 @@ export class HostToolsApp extends ZephyrLitElement {
           <div class="warning-box">
             <p><strong>${panelText("⚠ Windows Long Path Support is not enabled.")}</strong></p>
             <p>
-              ${panelText("Without long path support, building Python packages from source (such as")}
-              <code>hidapi</code>${panelText(") may fail because the build directories created by pip can exceed Windows' default 260-character path limit.")}
+              ${panelParts(panelText("Without long path support, building Python packages from source (such as {0}) may fail because the build directories created by pip can exceed Windows' default 260-character path limit."), html`<code>hidapi</code>`)}
             </p>
             <p>
               ${panelText("Click the button below to enable long path support system-wide. This requires administrator privileges and takes effect immediately — no restart is needed.")}

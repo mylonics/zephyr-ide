@@ -237,7 +237,7 @@ export class SetupApp extends ZephyrLitElement {
 
   private _renderPill(label: string, command: string) {
     return html`
-      <span class="setup-status-pill status-success" @click=${() => this._cmd(command)} role="button" tabindex="0" data-keyboard-command="true" title="${label} ${panelText("installed and ready")}">
+      <span class="setup-status-pill status-success" @click=${() => this._cmd(command)} role="button" tabindex="0" data-keyboard-command="true" title="${panelText("{0} installed and ready", label)}">
         <span class="codicon codicon-check"></span> ${label}
       </span>`;
   }

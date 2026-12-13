@@ -323,9 +323,8 @@ export class SDKApp extends ZephyrLitElement {
         </div>
 
         <p class="sdk-description">
-          ${panelText("The Zephyr SDK provides GNU toolchains for cross-compiling to supported target architectures. Click any toolchain chip to toggle it for installation or removal, then click")}
-          <strong>${panelText("Apply Changes")}</strong> ${panelText("on the SDK version card to install or remove the selected toolchains. For west blobs, pip packages, host tools, and sample project management, use")}
-          <strong>${panelText("Open Zephyr IDE Manager")}</strong>.
+          ${panelParts(panelText("The Zephyr SDK provides GNU toolchains for cross-compiling to supported target architectures. Click any toolchain chip to toggle it for installation or removal, then click {0} on the SDK version card to install or remove the selected toolchains. For west blobs, pip packages, host tools, and sample project management, use {1}."),
+            html`<strong>${panelText("Apply Changes")}</strong>`, html`<strong>${panelText("Open Zephyr IDE Manager")}</strong>`)}
         </p>
 
         ${this._renderProgress()}
@@ -487,7 +486,7 @@ export class SDKApp extends ZephyrLitElement {
               appearance="icon"
               ?disabled=${this._buttonsDisabled}
               @click=${() => this._removeSDKVersion(ver)}
-              title="${panelText("Remove entire SDK")} ${ver} ${panelText("from disk")}"
+              title="${panelText("Remove entire SDK {0} from disk", ver)}"
             >
               <vscode-icon name="trash"></vscode-icon>
             </vscode-button>`
@@ -513,7 +512,7 @@ export class SDKApp extends ZephyrLitElement {
           </div>`
         : html`
           <div class="toolchain-section">
-            <p class="sdk-no-toolchains">${panelText("No toolchains installed yet. Select toolchains below and click")} <strong>${panelText("Apply Changes")}</strong>.</p>
+            <p class="sdk-no-toolchains">${panelParts(panelText("No toolchains installed yet. Select toolchains below and click {0}."), html`<strong>${panelText("Apply Changes")}</strong>`)}</p>
           </div>`}
 
         <!-- Available-but-not-installed toolchains (collapsible when some are installed) -->

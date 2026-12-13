@@ -1336,7 +1336,7 @@ export class KconfigPage extends ZephyrLitElement {
           ${hits.map((h) => this._renderSearchHit(h))}
         </ul>
         ${this._searchTruncated
-          ? html`<p class="kconfig-info">${panelText("Showing first")} ${hits.length} ${panelText("matches — refine your query for more.")}</p>`
+          ? html`<p class="kconfig-info">${panelText("Showing first {0} matches — refine your query for more.", hits.length)}</p>`
           : nothing}
       `;
     }
@@ -1703,7 +1703,7 @@ export class KconfigPage extends ZephyrLitElement {
           <span class="kconfig-tree-label" title=${choiceLabel}>
             ${choiceLabel}
             ${locked && node.direct_dep
-        ? html`<span class="badge badge-muted" title="${panelText("Requires:")} ${node.direct_dep}${panelText(". Selecting an option will enable it.")}">${panelText("requires:")} ${node.direct_dep}</span>`
+        ? html`<span class="badge badge-muted" title="${panelText("Requires: {0}. Selecting an option will enable it.", node.direct_dep)}">${panelText("requires:")} ${node.direct_dep}</span>`
         : nothing}
           </span>
           <span class="kconfig-tree-value">
@@ -1974,7 +1974,7 @@ export class KconfigPage extends ZephyrLitElement {
         ${locked && choiceNode.direct_dep
         ? html`<p class="kconfig-info" style="margin:0 0 6px">
             <span class="codicon codicon-lock" style="margin-right:4px"></span>
-            ${panelText("Requires")} <strong>${choiceNode.direct_dep}</strong> ${panelText("— selecting an option will enable it.")}
+            ${panelParts(panelText("Requires {0} — selecting an option will enable it."), html`<strong>${choiceNode.direct_dep}</strong>`)}
           </p>`
         : nothing}
         <div class="kconfig-detail-editor-row">
@@ -2102,7 +2102,7 @@ export class KconfigPage extends ZephyrLitElement {
       ${this._treeError
         ? html`<p class="kconfig-status kconfig-status-error">
             <span class="codicon codicon-warning"></span>
-            ${panelText("Live editor unavailable:")} ${this._treeError}${panelText(". Showing fallback table view.")}
+            ${panelText("Live editor unavailable: {0}. Showing fallback table view.", this._treeError)}
           </p>`
         : nothing}
       ${this._renderSourceFiles()}
