@@ -317,6 +317,23 @@ suite("KconfigSession - end-to-end via kconfig_helper.py", function () {
     assert.match(content, /CONFIG_STR="edited"/);
   });
 
+  test("save() writes edited int values and escapes strings", async () => {
+    await session.set("NUM", "12");
+    await session.set("STR", 'say "hi" C:\\tmp');
+    const out = path.join(fixture.dir, "saved-types.conf");
+    await session.save(out, true);
+    const lines = fs.readFileSync(out, "utf8").split("\n");
+    assert.ok(lines.includes("CONFIG_NUM=12"), lines.join("\n"));
+    assert.ok(lines.includes('CONFIG_STR="say \\"hi\\" C:\\\\tmp"'), lines.join("\n"));
+  });
+
+  test("diff() counts edits to int and string symbols", async () => {
+    await session.set("NUM", "12");
+    await session.set("STR", "edited");
+    const names = (await session.diff()).changes.map((c) => c.name);
+    assert.ok(names.includes("NUM") && names.includes("STR"), names.join(","));
+  });
+
   test("symbol() rejects an unknown name", async () => {
     await assert.rejects(session.symbol("NOT_A_SYMBOL"), /unknown symbol/);
   });

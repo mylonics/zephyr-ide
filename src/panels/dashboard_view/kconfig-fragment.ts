@@ -426,7 +426,11 @@ export async function saveSessionFragmentToPath(
         : (rawValue === "y" || rawValue === "m") ? "bool"
           : isQuotedString ? "string"
             : "int";
-      const value = notSet ? "n" : rawValue.replace(/^"(.*)"$/, "$1");
+      // Strings are written escaped (\\ and \"); decode them so renderLine's
+      // escaping does not apply twice.
+      const value = notSet ? "n"
+        : isQuotedString ? rawValue.slice(1, -1).replace(/\\(.)/g, "$1")
+          : rawValue;
       sessionChanges.push({ name: sym, value, type });
     }
 
