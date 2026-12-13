@@ -209,7 +209,7 @@ export class SettingsApp extends ZephyrLitElement {
           <div class="page-actions">
             ${this._isWindows ? html`
               <vscode-button appearance="secondary" @click=${() => this.postCommand("checkWindowsEnvironment")}>
-                Check Windows Environment
+                ${panelText("Check Windows Environment")}
               </vscode-button>
             ` : nothing}
             <vscode-button appearance="secondary" @click=${() => this.postCommand("openVsCodeSettings")}>

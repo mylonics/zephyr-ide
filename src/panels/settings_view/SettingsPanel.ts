@@ -96,8 +96,8 @@ const SETTINGS: SettingDefinition[] = [
   },
   {
     key: "zephyr-ide.checkEnvironmentOnStartup",
-    label: "Check Windows Environment on Startup",
-    description: "Check for missing user environment variables, invalid TEMP, and missing or repeated PATH entries that can prevent host-tool detection. Does not change environment variables.",
+    label: vscode.l10n.t("Check Windows Environment on Startup"),
+    description: vscode.l10n.t("On Windows, check the environment for missing user variables, a TEMP that falls back to the system value, and missing or repeated PATH entries that can prevent host-tool detection. Runs once per session at startup until host tools are confirmed, or when host-tool detection reports missing tools. Does not change environment variables."),
     type: "boolean",
     defaultValue: true,
   },

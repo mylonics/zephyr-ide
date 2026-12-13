@@ -60,7 +60,7 @@ import {
   getEffectiveZephyrBase,
   syncActiveRunnerDiscoveryKey,
 } from "./utilities/utils";
-import { notifyError, outputInfo, outputError, outputLine, outputCommandFailure, getDebugOutput, clearDebugOutput, showOutput, outputWarning } from "./utilities/output";
+import { notifyError, outputInfo, outputError, outputLine, outputCommandFailure, getDebugOutput, clearDebugOutput } from "./utilities/output";
 import * as project from "./project_utilities/project";
 import {
   buildHelper,
@@ -171,7 +171,7 @@ import {
 } from "./setup_utilities/zephyr_ide_install";
 import { getZephyrIdeSampleProjects } from "./setup_utilities/zephyr_ide_json";
 import { isZephyrIdeJsonBeingWrittenByExtension } from "./setup_utilities/zephyr-ide-json-write-guard";
-import { analyzeWindowsEnvironment, readWindowsEnvironment } from "./setup_utilities/environment-diagnostics";
+import { checkWindowsEnvironment, checkWindowsEnvironmentAutomatically } from "./setup_utilities/environment-check";
 import {
   installPackageManagerHeadless,
   installHostPackagesHeadless,
@@ -528,61 +528,6 @@ let activeRunnerDisplay: vscode.StatusBarItem;
 // Function to get current workspace configuration for testing
 export function getWorkspaceConfig(): WorkspaceConfig {
   return wsConfig;
-}
-
-async function checkWindowsEnvironment(manual = false) {
-  if (process.platform !== "win32") {
-    if (manual) {
-      void vscode.window.showInformationMessage("Zephyr IDE: This environment check is only available on Windows.");
-    }
-    return;
-  }
-  let issues;
-  try {
-    issues = analyzeWindowsEnvironment(await readWindowsEnvironment());
-  } catch (error) {
-    // Log only the failure kind: subprocess output and parse errors may contain environment values.
-    const { code, killed } = error as { code?: string | number; killed?: boolean };
-    const reason = killed ? "timed out" : code !== undefined ? `code ${code}` : "invalid output";
-    outputWarning("Environment Check", `Could not read the Windows environment using PowerShell (${reason}).`);
-    if (manual) {
-      void vscode.window.showWarningMessage("Zephyr IDE: Could not check the Windows environment. Verify that Windows PowerShell is available.");
-    }
-    return;
-  }
-  if (!issues.length) {
-    if (manual) {
-      void vscode.window.showInformationMessage("Zephyr IDE: No Windows environment problems detected.");
-    }
-    return;
-  }
-  for (const issue of issues) {
-    if (issue.severity === "warning") {
-      outputWarning("Environment Check", issue.message);
-    } else {
-      outputInfo("Environment Check", issue.message);
-    }
-  }
-  outputInfo("Environment Check", "Open Windows Environment Variables and review the user PATH and TEMP. Remove repeated PATH entries and entries already in the system PATH. A long PATH or a stale VS Code environment can prevent host-tool detection. After correcting settings, sign out and back in, then restart VS Code. This check does not change environment variables.");
-  // PATH hygiene advisories alone do not break detection, so they are only logged on startup.
-  if (!manual && !issues.some(issue => issue.severity === "warning")) {
-    return;
-  }
-  const actions = ["Show Details", "Zephyr IDE Settings"];
-  if (!manual) {
-    actions.push("Don't Show Again");
-  }
-  const action = await vscode.window.showWarningMessage(
-    "Zephyr IDE: Windows environment problems may prevent host-tool detection. Review PATH and TEMP in Windows Environment Variables, then sign out and back in after correcting them.",
-    ...actions
-  );
-  if (action === "Show Details") {
-    showOutput();
-  } else if (action === "Zephyr IDE Settings") {
-    await vscode.commands.executeCommand("zephyr-ide.open-settings-panel");
-  } else if (action === "Don't Show Again") {
-    await vscode.workspace.getConfiguration("zephyr-ide").update("checkEnvironmentOnStartup", false, vscode.ConfigurationTarget.Global);
-  }
 }
 
 export async function activate(context: vscode.ExtensionContext) {
@@ -2521,8 +2466,9 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.check-windows-environment", () => checkWindowsEnvironment(true))
   );
-  if (vscode.workspace.getConfiguration("zephyr-ide").get<boolean>("checkEnvironmentOnStartup", true)) {
-    void checkWindowsEnvironment();
+  // Once host tools are confirmed, a startup check only adds noise; detection failures rerun it.
+  if (!globalConfig.toolsAvailable) {
+    checkWindowsEnvironmentAutomatically();
   }
 
   // New workspace setup commands

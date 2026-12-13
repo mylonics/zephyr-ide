@@ -230,7 +230,7 @@
         "zephyr-ide.checkEnvironmentOnStartup": {
           "type": "boolean",
           "default": true,
-          "description": "Check the Windows environment on startup for missing user variables, invalid TEMP, and missing or repeated PATH entries that may prevent host-tool detection. Does not change environment variables."
+          "description": "%settings.zephyr-ide.checkEnvironmentOnStartup.description%"
         },
         "zephyr-ide.suppressWorkspaceWarning": {
           "type": [
@@ -1084,7 +1084,7 @@
       },
       {
         "command": "zephyr-ide.check-windows-environment",
-        "title": "Zephyr IDE: Check Windows Environment"
+        "title": "%zephyr-ide.check-windows-environment.title%"
       },
       {
         "command": "zephyr-ide.open-settings-panel",
