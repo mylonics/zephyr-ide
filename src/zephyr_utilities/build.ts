@@ -31,7 +31,7 @@ import { addBuild, ProjectConfig, getResolvedBuildName, resolveActiveProject, re
 import { BuildConfig } from "../project_utilities/build_selector";
 import { primaryPaths, extraPaths } from "../project_utilities/config_selector";
 import { joinBuildArgsForShell, normalizeBuildArgs, normalizeCMakeArg, quoteBuildArgForShell, quoteCMakeDef, quoteUserCMakeArgForShell } from "../project_utilities/build_args";
-import { syncDtsContext } from "../setup_utilities/dts_interface";
+import { forgetDtsContext, syncDtsContext } from "../setup_utilities/dts_interface";
 import { getSetupState, getSetupStateOrNotify, updateBuildCMakeInfo, clearBuildCMakeInfo } from "../setup_utilities/workspace-config";
 import { setWorkspaceState } from "../setup_utilities/state-management";
 import { invalidateRunnersYamlCache, resolveEffectiveBuildDir } from "./runners-yaml";
@@ -369,7 +369,7 @@ export async function build(
     await regenerateCompileCommands(wsConfig);
     // Not awaited: dts-lsp parses the whole devicetree before answering, and
     // its failures must never turn a successful build into a failed one.
-    void syncDtsContext(wsConfig, { force: true });
+    void syncDtsContext(wsConfig, { force: true, built: { project, build } });
   }
   return ret;
 }
@@ -649,7 +649,7 @@ export async function clean(wsConfig: WorkspaceConfig, projectName: string | und
   // invalidation would only fire on the next debug session.
   invalidateRunnersYamlCache(buildFolder);
   // The build_info.yml behind the devicetree context is gone.
-  void syncDtsContext(wsConfig);
+  void forgetDtsContext(resolved.project, resolved.build);
   void vscode.window.showInformationMessage(vscode.l10n.t("Cleaning {0}", resolved.project.relPath));
 }
 
