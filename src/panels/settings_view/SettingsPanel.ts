@@ -396,7 +396,7 @@ export class SettingsPanel {
       };
     });
 
-    this._panel.webview.postMessage({ command: "updateSettings", settings });
+    this._panel.webview.postMessage({ command: "updateSettings", settings, isWindows: process.platform === "win32" });
   }
 
   private async handleWebviewMessage(message: Record<string, any>) {

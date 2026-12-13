@@ -12,8 +12,15 @@ export interface WindowsEnvironmentSnapshot {
 
 export interface EnvironmentIssue {
   code: "missingVariables" | "missingPathEntries" | "tempMismatch" | "duplicatePathEntries" | "systemPathEntries" | "pathTooLong";
+  // Advisories are harmless on their own; warnings mean the session differs from the registered environment.
+  severity: "warning" | "advisory";
   message: string;
 }
+
+// Windows sets these per session; the machine key holds placeholders such as USERNAME=SYSTEM.
+const SESSION_VARIABLES = ["username", "userprofile", "userdomain", "appdata", "localappdata", "homedrive", "homepath"];
+// Longer PATH values are known to be truncated or dropped by Windows and by some tools.
+const PATH_LENGTH_ADVISORY = 2047;
 
 function caseInsensitiveEnvironment(env: Environment): Environment {
   return Object.fromEntries(Object.entries(env).map(([key, value]) => [key.toLowerCase(), value]));
@@ -45,33 +52,45 @@ export function analyzeWindowsEnvironment(snapshot: WindowsEnvironmentSnapshot):
   const user = caseInsensitiveEnvironment(snapshot.user);
   const machine = caseInsensitiveEnvironment(snapshot.machine);
   const session = caseInsensitiveEnvironment(snapshot.process);
-  const registered = { ...session, ...machine, ...user };
+  const system = { ...session, ...machine };
+  for (const name of SESSION_VARIABLES) {
+    if (session[name] !== undefined) {
+      system[name] = session[name];
+    }
+  }
+  // A %PATH% reference in the user PATH refers to the system PATH, not to itself.
+  const systemPath = machine.path === undefined ? undefined : expand(machine.path, system);
+  const registered = { ...system, ...user, path: systemPath };
   const userEntries = pathEntries(user.path ?? "", registered);
-  const systemEntries = new Set(pathEntries(machine.path ?? "", { ...session, ...machine }));
+  const systemEntries = new Set(pathEntries(systemPath ?? "", system));
   const sessionEntries = new Set(pathEntries(session.path ?? "", session));
   const issues: EnvironmentIssue[] = [];
 
-  const missingVariables = Object.keys(user).filter(name => session[name] === undefined);
+  const missingVariables = Object.keys(user).filter(name => name !== "" && user[name] !== "" && session[name] === undefined);
   if (missingVariables.length) {
-    issues.push({ code: "missingVariables", message: `User environment variables missing from PowerShell: ${missingVariables.join(", ")}.` });
+    issues.push({ code: "missingVariables", severity: "warning", message: `User environment variables missing from PowerShell: ${missingVariables.join(", ")}.` });
   }
   const missingEntries = new Set(userEntries.filter(entry => !sessionEntries.has(entry)));
   if (missingEntries.size) {
-    issues.push({ code: "missingPathEntries", message: `${missingEntries.size} user PATH entry/entries are missing from PowerShell PATH.` });
+    issues.push({ code: "missingPathEntries", severity: "warning", message: `${missingEntries.size} user PATH entry/entries are missing from PowerShell PATH.` });
   }
-  if (user.temp !== undefined && normalizePath(expand(user.temp, registered)) !== normalizePath(expand(session.temp ?? "", session))) {
-    issues.push({ code: "tempMismatch", message: "PowerShell TEMP does not match the registered user TEMP value." });
+  // Only the fallback to the system value is a problem: Windows may report the user TEMP in 8.3 short form.
+  const sessionTemp = normalizePath(session.temp ?? "");
+  if (user.temp !== undefined && sessionTemp !== normalizePath(expand(user.temp, registered))
+    && (sessionTemp === "" || sessionTemp === normalizePath(expand(machine.temp ?? "", system)))) {
+    issues.push({ code: "tempMismatch", severity: "warning", message: "PowerShell TEMP is the system value instead of the registered user TEMP value." });
   }
   const duplicates = userEntries.length - new Set(userEntries).size;
   if (duplicates) {
-    issues.push({ code: "duplicatePathEntries", message: `User PATH contains ${duplicates} repeated entry/entries.` });
+    issues.push({ code: "duplicatePathEntries", severity: "advisory", message: `User PATH contains ${duplicates} repeated entry/entries.` });
   }
   const systemDuplicates = new Set(userEntries.filter(entry => systemEntries.has(entry)));
   if (systemDuplicates.size) {
-    issues.push({ code: "systemPathEntries", message: `User PATH repeats ${systemDuplicates.size} system PATH entry/entries; Windows already combines these paths.` });
+    issues.push({ code: "systemPathEntries", severity: "advisory", message: `User PATH repeats ${systemDuplicates.size} system PATH entry/entries; Windows already combines these paths.` });
   }
-  if (expand(`${machine.path ?? ""};${user.path ?? ""}`, registered).length >= 32767) {
-    issues.push({ code: "pathTooLong", message: "The combined system and user PATH reaches the Windows environment-variable length limit (32,767 characters)." });
+  const pathLength = [systemPath, expand(user.path ?? "", registered)].filter(Boolean).join(";").length;
+  if (pathLength > PATH_LENGTH_ADVISORY) {
+    issues.push({ code: "pathTooLong", severity: "advisory", message: `The combined system and user PATH is ${pathLength} characters; Windows and some tools truncate or drop PATH values longer than ${PATH_LENGTH_ADVISORY} characters (hard limit 32,767).` });
   }
   return issues;
 }
@@ -90,7 +109,7 @@ export async function readWindowsEnvironment(): Promise<WindowsEnvironmentSnapsh
         try {
           foreach ($name in $key.GetValueNames()) {
             $value = $key.GetValue($name, '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-            if ($value -is [string]) { $values[$name] = $value }
+            if ($name -ne '' -and $value -is [string]) { $values[$name] = $value }
           }
         } finally { $key.Dispose() }
       }

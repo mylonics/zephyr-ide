@@ -73,12 +73,49 @@ suite("Windows Environment Diagnostics", () => {
 
   test("Handles absent user PATH/TEMP and empty environments", () => {
     assert.deepStrictEqual(analyzeWindowsEnvironment({ user: {}, machine: {}, process: {} }), []);
-    assert.deepStrictEqual(analyzeWindowsEnvironment({ user: { OTHER: "" }, machine: {}, process: {} })
+    assert.deepStrictEqual(analyzeWindowsEnvironment({ user: { OTHER: "value" }, machine: {}, process: {} })
       .map(issue => issue.code), ["missingVariables"]);
   });
 
-  test("Flags the Windows PATH length limit and handles cyclic references", () => {
-    const longPath = "C:\\" + "a".repeat(32767);
+  test("Ignores empty user values and the registry default value", () => {
+    assert.deepStrictEqual(analyzeWindowsEnvironment({ user: { OTHER: "", "": "default" }, machine: {}, process: {} }), []);
+  });
+
+  test("Accepts the user TEMP in 8.3 short form", () => {
+    const snapshot = validSnapshot();
+    snapshot.process.TEMP = "C:\\Users\\TEST~1\\AppData\\Local\\Temp";
+    assert.deepStrictEqual(analyzeWindowsEnvironment(snapshot), []);
+  });
+
+  test("Expands session-owned variables from the session, not the machine key", () => {
+    const snapshot = validSnapshot();
+    snapshot.machine.USERNAME = "SYSTEM";
+    snapshot.process.USERNAME = "test";
+    snapshot.user.Path += ";C:\\Users\\%USERNAME%\\bin";
+    snapshot.process.Path += ";C:\\Users\\test\\bin";
+    assert.deepStrictEqual(analyzeWindowsEnvironment(snapshot), []);
+  });
+
+  test("Expands %PATH% in the user PATH to the system PATH", () => {
+    const snapshot = validSnapshot();
+    snapshot.user.Path += ";%PATH%";
+    assert.deepStrictEqual(analyzeWindowsEnvironment(snapshot).map(issue => issue.code), ["systemPathEntries"]);
+  });
+
+  test("Separates session problems from PATH hygiene advisories", () => {
+    const snapshot = validSnapshot();
+    snapshot.user.Path += ";C:\\UserTools;C:\\Windows\\System32;C:\\Missing";
+    assert.deepStrictEqual(analyzeWindowsEnvironment(snapshot).map(issue => [issue.code, issue.severity]), [
+      ["missingPathEntries", "warning"], ["duplicatePathEntries", "advisory"], ["systemPathEntries", "advisory"],
+    ]);
+  });
+
+  test("Flags a long combined PATH and handles cyclic references", () => {
+    const longPath = "C:\\" + "a".repeat(2047);
+    const shortPath = "C:\\" + "a".repeat(1000);
+    assert.deepStrictEqual(analyzeWindowsEnvironment({
+      user: { Path: shortPath }, machine: { Path: "C:\\" + "b".repeat(1000) }, process: { Path: shortPath },
+    }), []);
     assert.deepStrictEqual(analyzeWindowsEnvironment({
       user: { Path: longPath }, machine: {}, process: { PATH: longPath },
     }).map(issue => issue.code), ["pathTooLong"]);
