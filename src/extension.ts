@@ -142,7 +142,8 @@ import { detectExistingWorkspace, adoptExistingWorkspace, runAutoSetupOnActivati
 import {
   initializeDtsExt,
   printContexts,
-  setDtsContext,
+  registerDtsLspListeners,
+  syncDtsContext,
 } from "./setup_utilities/dts_interface";
 import {
   setActiveProject,
@@ -710,6 +711,8 @@ export async function activate(context: vscode.ExtensionContext) {
     }
   })();
 
+  registerDtsLspListeners(context, () => wsConfig);
+
   // Watch .vscode/zephyr-ide.json for external changes (e.g. the user editing
   // relPath or other build config fields directly). When the file is modified
   // outside of extension-initiated writes, reload the projects into the
@@ -820,11 +823,12 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.update-status", () => {
       if (wsConfig.activeProject) {
-        const resolved = refreshStatusBar(true);
-        if (resolved) {
-          void setDtsContext(wsConfig, resolved.project, resolved.build);
-        }
+        refreshStatusBar(true);
       }
+      // Runs after every UI refresh, so it also catches an active build that
+      // was removed or changed, and builds run outside Zephyr IDE. It only
+      // contacts dts-lsp when the active build or its build_info.yml changed.
+      void syncDtsContext(wsConfig);
     })
   );
 

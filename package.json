@@ -2665,12 +2665,15 @@
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.1.0",
     "auto-changelog": "^2.7.0",
+    "devicetree-language-server-types": "^0.0.2-alpha.44",
+    "devicetree-language-server-vscode-types": "^0.0.1-alpha.44",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "mocha-junit-reporter": "^2.2.1",
     "mocha-multi-reporters": "^1.5.1",
     "typescript": "^6.0.2",
-    "typescript-eslint": "^8.58.1"
+    "typescript-eslint": "^8.58.1",
+    "vscode-languageclient": "^9.0.1"
   },
   "dependencies": {
     "@vscode-elements/elements": "^2.5.1",
@@ -2681,14 +2684,12 @@
     "d3-interpolate": "^3.0.1",
     "d3-selection": "^3.0.0",
     "d3-shape": "^3.2.0",
-    "devicetree-language-server-vscode-types": "^0.0.1-alpha.38",
     "fs-extra": "^11.3.4",
     "js-yaml": "^4.3.3",
     "lit": "^3.3.2",
     "node-stream-zip": "^1.15.0",
     "replace-in-file": "^8.4.0",
-    "upath": "^3.0.6",
-    "vscode-languageclient": "^9.0.1"
+    "upath": "^3.0.6"
   },
   "l10n": "./l10n",
   "overrides": {
