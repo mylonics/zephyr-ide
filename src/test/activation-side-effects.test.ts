@@ -21,7 +21,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 
-import { getUseClangd } from "../setup_utilities/workspace-config";
+import { getUseClangd, loadProjectsFromFile } from "../setup_utilities/workspace-config";
 import { detectInstalledSDKVersion, listAvailableSDKs } from "../setup_utilities/west_sdk";
 import { setWorkspaceState } from "../setup_utilities/state-management";
 import { WorkspaceConfig } from "../setup_utilities/types";
@@ -96,6 +96,8 @@ suite("Activation Side Effects Test Suite", () => {
             activeSetupState: { initialized: true, setupPath: path.dirname(root) },
         } as unknown as WorkspaceConfig;
         try {
+            // What binding a folder does (startup, automatic setup): load, then save.
+            await loadProjectsFromFile(ws);
             await setWorkspaceState(context, ws);
             assert.strictEqual(fs.existsSync(file), false, "an empty project list is not written");
 
