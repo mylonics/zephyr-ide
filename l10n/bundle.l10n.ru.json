@@ -773,7 +773,7 @@
   "Profile…": "Профиль…",
   "Project \"{0}\" not found": "Проект \"{0}\" не найден",
   "Project Details": "Сведения о проекте",
-  "Project Directory does not contain tests in either a sample.yaml or testcase.yaml file": "Каталог проекта не содержит тестов ни в файле sample.yaml, ни в testcase.yaml",
+  "Project directory does not contain tests in a tests.yaml, testcase.yaml or sample.yaml file": "Каталог проекта не содержит тестов ни в файле tests.yaml, ни в testcase.yaml, ни в sample.yaml",
   "Project variable — click to edit or delete": "Переменная проекта — щелкните, чтобы изменить или удалить",
   "Project Variables": "Переменные проекта",
   "Project View Config Button": "Кнопка «Конфигурация» в представлении «Проекты»",

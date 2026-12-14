@@ -773,7 +773,7 @@
   "Profile…": "プロファイル…",
   "Project \"{0}\" not found": "プロジェクト \"{0}\" が見つかりません",
   "Project Details": "プロジェクトの詳細",
-  "Project Directory does not contain tests in either a sample.yaml or testcase.yaml file": "プロジェクト ディレクトリには、テストを含む sample.yaml または testcase.yaml ファイルがありません",
+  "Project directory does not contain tests in a tests.yaml, testcase.yaml or sample.yaml file": "プロジェクト ディレクトリには、テストを含む tests.yaml、testcase.yaml、または sample.yaml ファイルがありません",
   "Project variable — click to edit or delete": "プロジェクト変数 — クリックして編集または削除",
   "Project Variables": "プロジェクト変数",
   "Project View Config Button": "プロジェクト ビューの構成ボタン",

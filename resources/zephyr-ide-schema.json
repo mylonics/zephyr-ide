@@ -312,7 +312,7 @@
         },
         "tests": {
           "type": "array",
-          "description": "Test case identifiers to run (from testcase.yaml or sample.yaml).",
+          "description": "Test case identifiers to run (from tests.yaml, testcase.yaml or sample.yaml).",
           "items": {
             "type": "string"
           }

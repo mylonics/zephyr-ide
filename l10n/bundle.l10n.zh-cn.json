@@ -773,7 +773,7 @@
   "Profile…": "选择配置…",
   "Project \"{0}\" not found": "找不到工程“{0}”。",
   "Project Details": "工程详情",
-  "Project Directory does not contain tests in either a sample.yaml or testcase.yaml file": "工程目录的 sample.yaml 或 testcase.yaml 中没有找到测试。",
+  "Project directory does not contain tests in a tests.yaml, testcase.yaml or sample.yaml file": "工程目录的 tests.yaml、testcase.yaml 或 sample.yaml 中没有找到测试。",
   "Project variable — click to edit or delete": "工程变量，点击编辑或删除",
   "Project Variables": "工程变量",
   "Project View Config Button": "工程视图的配置按钮",

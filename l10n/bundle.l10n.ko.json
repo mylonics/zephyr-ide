@@ -773,7 +773,7 @@
   "Profile…": "프로필…",
   "Project \"{0}\" not found": "프로젝트 \"{0}\"을(를) 찾을 수 없습니다.",
   "Project Details": "프로젝트 세부 정보",
-  "Project Directory does not contain tests in either a sample.yaml or testcase.yaml file": "프로젝트 디렉터리의 sample.yaml 또는 testcase.yaml 파일에 테스트가 없습니다.",
+  "Project directory does not contain tests in a tests.yaml, testcase.yaml or sample.yaml file": "프로젝트 디렉터리의 tests.yaml, testcase.yaml 또는 sample.yaml 파일에 테스트가 없습니다.",
   "Project variable — click to edit or delete": "프로젝트 변수 — 클릭하여 편집 또는 삭제",
   "Project Variables": "프로젝트 변수",
   "Project View Config Button": "프로젝트 보기 구성 단추",

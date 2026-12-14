@@ -773,7 +773,7 @@
   "Profile…": "Perfil…",
   "Project \"{0}\" not found": "No se encontró el proyecto \"{0}\"",
   "Project Details": "Detalles del proyecto",
-  "Project Directory does not contain tests in either a sample.yaml or testcase.yaml file": "El directorio del proyecto no contiene pruebas en un archivo sample.yaml ni testcase.yaml",
+  "Project directory does not contain tests in a tests.yaml, testcase.yaml or sample.yaml file": "El directorio del proyecto no contiene pruebas en un archivo tests.yaml, testcase.yaml ni sample.yaml",
   "Project variable — click to edit or delete": "Variable del proyecto: haga clic para editarla o eliminarla",
   "Project Variables": "Variables del proyecto",
   "Project View Config Button": "Botón Configuración de la vista Proyectos",

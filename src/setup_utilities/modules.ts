@@ -19,7 +19,7 @@ import * as vscode from "vscode";
 import * as fs from "fs-extra";
 import * as path from "upath";
 
-import { executeShellCommandInPythonEnv, loadYamlFile } from "../utilities/utils";
+import { executeShellCommandInPythonEnv, findDefinitionFile, loadYamlFile, SAMPLE_DEFINITION_FILENAMES } from "../utilities/utils";
 import { outputInfo, outputWarning, outputError, outputCommandFailure, showOutput } from "../utilities/output";
 import { SetupState, formatZephyrVersion } from "./types";
 import { parseWestConfigManifest } from "./west-config-parser";
@@ -371,20 +371,21 @@ function getSampleRecursive(
   }
   visited.add(realDir);
 
-  const tentativePath = path.join(realDir, "sample.yaml");
+  // tests.yaml since Zephyr 4.5, sample.yaml before.
+  const definitionPath = findDefinitionFile(realDir, SAMPLE_DEFINITION_FILENAMES);
   try {
-    const yamlFile: any = loadYamlFile(tentativePath);
+    const yamlFile: any = definitionPath ? loadYamlFile(definitionPath) : undefined;
     if (yamlFile) {
       if (yamlFile.sample && yamlFile.sample.name) {
         const description = yamlFile.sample.description ? yamlFile.sample.description : "";
         sampleList.push([moduleName, yamlFile.sample.name, description, realDir]);
       }
-      // Either way, do not recurse further below a folder that declares a sample.yaml
+      // Either way, do not recurse further below a folder that declares a sample or tests
       return;
     }
   } catch (e) {
     if (logErrors) {
-      outputInfo("West Modules", `Error reading sample.yaml in ${realDir}: ${(e as Error).message}`);
+      outputInfo("West Modules", `Error reading ${definitionPath} in ${realDir}: ${(e as Error).message}`);
     }
     // continue to try to descend
   }
@@ -422,10 +423,16 @@ function getSampleRecursive(
 }
 
 export async function getSamples(setupState: SetupState) {
-  const samplefolders = await getModuleSampleFolders(setupState);
+  return collectSamples(await getModuleSampleFolders(setupState));
+}
+
+/**
+ * Walk each [module name, folder] pair for samples, returning
+ * [module name, sample name, description, sample path] entries.
+ */
+export function collectSamples(samplefolders: [string, string][], maxDepth = 3): [string, string, string, string][] {
   const sampleList: [string, string, string, string][] = [];
   const visited = new Set<string>();
-  const maxDepth = 3;
   for (const folder of samplefolders) {
     getSampleRecursive(folder[1], folder[0], sampleList, visited, true, 0, maxDepth);
   }

@@ -15,10 +15,9 @@ limitations under the License.
 import { QuickPickItem, ExtensionContext } from 'vscode';
 import * as vscode from "vscode";
 import * as path from "upath";
-import * as fs from "fs-extra";
 import { MultiStepInput, InputStep, noOpValidate, mapToQuickPickItems } from "../utilities/multistepQuickPick";
 import { notifyError } from "../utilities/output";
-import { loadYamlFile } from "../utilities/utils";
+import { findDefinitionFile, loadYamlFile } from "../utilities/utils";
 import { SetupState } from '../setup_utilities/types';
 import { pickBoardSteps, BoardConfig, PickBoardState, BoardListEntry, getBoardlistWest } from './build_selector';
 import { getModuleBoardRoots } from '../setup_utilities/modules';
@@ -35,15 +34,8 @@ export interface TwisterConfig {
 }
 
 export function getTestsFromProject(projectPath: string) {
-  const testcasePath = path.join(projectPath, "testcase.yaml");
-  const samplePath = path.join(projectPath, "sample.yaml");
-
-  let filePath: string | undefined;
-  if (fs.existsSync(testcasePath)) {
-    filePath = testcasePath;
-  } else if (fs.existsSync(samplePath)) {
-    filePath = samplePath;
-  }
+  // Same file and precedence Twister uses: testcase.yaml, tests.yaml, sample.yaml.
+  const filePath = findDefinitionFile(projectPath);
 
   const tests: string[] = [];
   if (filePath) {
@@ -110,12 +102,12 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
   // Cached west-detected QEMU platform names; undefined = not attempted yet.
   let qemuPlatformList: string[] | undefined;
 
-  //check if project contain sample.yaml or testcase.yaml
+  //check if project contain tests.yaml, testcase.yaml or sample.yaml
   const projectPath = path.join(rootPath, projectFolder);
   const tests = getTestsFromProject(projectPath);
 
   if (tests.length === 0) {
-    notifyError("Twister Config", vscode.l10n.t("Project Directory does not contain tests in either a sample.yaml or testcase.yaml file"));
+    notifyError("Twister Config", vscode.l10n.t("Project directory does not contain tests in a tests.yaml, testcase.yaml or sample.yaml file"));
     return;
   }
 
