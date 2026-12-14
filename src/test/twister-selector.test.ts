@@ -33,8 +33,31 @@ suite("getTestsFromProject Test Suite", () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    test("returns empty array when neither testcase.yaml nor sample.yaml exists", () => {
+    test("returns empty array when no tests.yaml, testcase.yaml or sample.yaml exists", () => {
         assert.deepStrictEqual(getTestsFromProject(tmpDir), []);
+    });
+
+    test("reads test names from tests.yaml (Zephyr 4.5 and later)", () => {
+        fs.writeFileSync(path.join(tmpDir, "tests.yaml"), [
+            "sample:",
+            "  name: Blinky Sample",
+            "tests:",
+            "  sample.basic.blinky:",
+            "    tags: LED gpio",
+        ].join("\n"));
+
+        assert.deepStrictEqual(getTestsFromProject(tmpDir), ["sample.basic.blinky"]);
+    });
+
+    test("uses Twister's precedence: testcase.yaml, then tests.yaml, then sample.yaml", () => {
+        const write = (file: string, test: string) =>
+            fs.writeFileSync(path.join(tmpDir, file), ["tests:", `  ${test}:`, "    tags: a"].join("\n"));
+        write("sample.yaml", "from.sample");
+        write("tests.yaml", "from.tests");
+        assert.deepStrictEqual(getTestsFromProject(tmpDir), ["from.tests"]);
+
+        write("testcase.yaml", "from.testcase");
+        assert.deepStrictEqual(getTestsFromProject(tmpDir), ["from.testcase"]);
     });
 
     test("reads test names from testcase.yaml", () => {

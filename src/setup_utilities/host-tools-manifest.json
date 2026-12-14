@@ -71,7 +71,12 @@
       {
         "name": "CMake",
         "package": "cmake",
-        "check_command": "cmake --version"
+        "check_command": "cmake --version",
+        "min_version": {
+          "minimum": "3.28",
+          "zephyr": "4.5",
+          "upgrade_hint": "Ubuntu 22.04 and older ship an older CMake: install a newer one from the Kitware APT repository (https://apt.kitware.com) or with `pip install cmake`."
+        }
       },
       {
         "name": "Ninja-build",
@@ -185,7 +190,12 @@
       {
         "name": "CMake",
         "package": "cmake",
-        "check_command": "cmake --version"
+        "check_command": "cmake --version",
+        "min_version": {
+          "minimum": "3.28",
+          "zephyr": "4.5",
+          "upgrade_hint": "Upgrade it with `brew upgrade cmake`."
+        }
       },
       {
         "name": "Ninja-build",
@@ -255,7 +265,12 @@
       {
         "name": "CMake",
         "package": "Kitware.CMake",
-        "check_command": "cmake --version"
+        "check_command": "cmake --version",
+        "min_version": {
+          "minimum": "3.28",
+          "zephyr": "4.5",
+          "upgrade_hint": "Upgrade it with `winget upgrade Kitware.CMake`."
+        }
       },
       {
         "name": "Ninja-build",
@@ -314,7 +329,12 @@
       {
         "name": "CMake",
         "package": "cmake",
-        "check_command": "cmake --version"
+        "check_command": "cmake --version",
+        "min_version": {
+          "minimum": "3.28",
+          "zephyr": "4.5",
+          "upgrade_hint": "Upgrade it with `sudo dnf upgrade cmake`, or install a newer one from https://cmake.org/download/."
+        }
       },
       {
         "name": "Ninja-build",
@@ -412,7 +432,12 @@
       {
         "name": "CMake",
         "package": "cmake",
-        "check_command": "cmake --version"
+        "check_command": "cmake --version",
+        "min_version": {
+          "minimum": "3.28",
+          "zephyr": "4.5",
+          "upgrade_hint": "Upgrade it with `sudo pacman -Syu cmake`."
+        }
       },
       {
         "name": "Ninja-build",

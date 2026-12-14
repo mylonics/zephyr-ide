@@ -234,6 +234,21 @@ export function loadYamlFile(filePath: string): any | undefined {
   return undefined;
 }
 
+/**
+ * Twister's test definition files, in the order Twister reads them. Zephyr 4.5
+ * renamed every sample.yaml and testcase.yaml to tests.yaml; older releases and
+ * out-of-tree modules still use the old names.
+ */
+export const TEST_DEFINITION_FILENAMES = ["testcase.yaml", "tests.yaml", "sample.yaml"];
+
+/** Files that can describe a sample (a top-level `sample:` key), in lookup order. */
+export const SAMPLE_DEFINITION_FILENAMES = ["tests.yaml", "sample.yaml"];
+
+/** Path of the first of `names` that exists in `dir`, or undefined when none does. */
+export function findDefinitionFile(dir: string, names: readonly string[] = TEST_DEFINITION_FILENAMES): string | undefined {
+  return names.map(name => path.join(dir, name)).find(filePath => fs.existsSync(filePath));
+}
+
 // Platform
 const platform: NodeJS.Platform = os.platform();
 

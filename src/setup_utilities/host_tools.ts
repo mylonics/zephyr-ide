@@ -46,6 +46,20 @@ export interface PythonVersionCheck {
   candidates: string[];
 }
 
+/**
+ * Version floor for a tool other than Python. A tool below it still counts as
+ * available: older Zephyr releases accept it, and reinstalling from the same
+ * package manager would not upgrade it. The check reports a warning instead.
+ */
+export interface MinimumVersionAdvisory {
+  /** Minimum version, e.g. "3.28". */
+  minimum: string;
+  /** First Zephyr release that requires the minimum, e.g. "4.5". */
+  zephyr: string;
+  /** How to upgrade on this platform; written to the output log. */
+  upgrade_hint: string;
+}
+
 export interface PlatformPackage {
   name: string;
   package: string;
@@ -72,6 +86,11 @@ export interface PlatformPackage {
    * whatever `python3`/`python` resolves first on PATH.
    */
   version_check?: PythonVersionCheck;
+  /**
+   * Minimum version recent Zephyr releases need, compared against the version
+   * `check_command` prints.
+   */
+  min_version?: MinimumVersionAdvisory;
 }
 
 export interface HostToolsManifest {
@@ -88,6 +107,8 @@ export interface PackageStatus {
   installing?: boolean;
   pendingRestart?: boolean;
   error?: string;
+  /** Set when the package is available but older than its `min_version`. */
+  warning?: string;
 }
 
 
@@ -779,6 +800,37 @@ async function resolveDnfPackage(pkg: PlatformPackage): Promise<string> {
   return m ? `python3.${m[1]}-devel` : pkg.package;
 }
 
+/** Packages whose minimum-version warning has already been shown this session. */
+const minimumVersionNotified = new Set<string>();
+
+/**
+ * Compare the first version number in a check command's output with the
+ * package's minimum version. Returns the warning when it is older, logging it
+ * every time and showing it as a notification once per session; returns
+ * undefined when it is new enough or no version can be read.
+ */
+function checkMinimumVersion(name: string, advisory: MinimumVersionAdvisory, output: string): string | undefined {
+  const found = output.match(/(\d+)\.(\d+)(?:\.\d+)?/);
+  if (!found) {
+    return undefined;
+  }
+  const [minMajor, minMinor] = parseMinimumVersion(advisory.minimum);
+  const major = parseInt(found[1], 10);
+  const minor = parseInt(found[2], 10);
+  if (major > minMajor || (major === minMajor && minor >= minMinor)) {
+    return undefined;
+  }
+
+  const warning = vscode.l10n.t(
+    "{0} {1} is installed, but building Zephyr {2} or later requires {0} {3} or newer.",
+    name, found[0], advisory.zephyr, advisory.minimum
+  );
+  outputWarning("Host Tools", warning, !minimumVersionNotified.has(name));
+  outputInfo("Host Tools", advisory.upgrade_hint);
+  minimumVersionNotified.add(name);
+  return warning;
+}
+
 /**
  * Check if a single package is available
  */
@@ -827,12 +879,16 @@ export async function checkPackageAvailable(pkg: PlatformPackage): Promise<Packa
     const result = await executeShellCommand(checkCommand, "", false);
     // Command succeeded if stdout is not undefined (even if empty)
     const available = result.stdout !== undefined;
+    const warning = available && pkg.min_version
+      ? checkMinimumVersion(pkg.name, pkg.min_version, result.stdout ?? "")
+      : undefined;
 
     return {
       name: pkg.name,
       package: pkg.package,
       available,
-      error: available ? undefined : "Not found"
+      error: available ? undefined : "Not found",
+      warning,
     };
   } catch (error) {
     return {
