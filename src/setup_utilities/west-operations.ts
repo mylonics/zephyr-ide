@@ -30,6 +30,7 @@ import { ensureWestConfigManifest } from "./west-config-parser";
 import { SetupProgressTracker } from "./setup-progress";
 import { getDefaultPythonExecutable, loadVendorHostToolsManifest, confirmVendorToolsInstall, installPackagesBatch } from "./host_tools";
 import { installZephyrIdeRequirements, runZephyrIdeCommandsInteractive } from "./zephyr_ide_install";
+import { createVenvWithUv, buildUvVenvArgs, getPythonBackend, PythonBackend } from "./managed_tools";
 import { getZephyrIdePipPackages, getZephyrIdePipRequirements, resolveZephyrIdePipRequirementsPath } from "./zephyr_ide_json";
 
 // Test-only override for narrow update
@@ -147,6 +148,28 @@ export async function getPythonCommand(configOverride?: string | null): Promise<
     outputInfo("Python Setup", `Using platform default Python: ${python}`);
   }
   return python as string;
+}
+
+/**
+ * Create the workspace venv at `venvPath`.
+ *
+ * With the default "uv" backend the venv is built on a uv-managed CPython
+ * 3.12 (headers and tkinter included), so it works regardless of the
+ * system Python. If uv cannot be downloaded or fails, or the backend is set
+ * to "system", it falls back to `<system python> -m venv`.
+ */
+export async function createPythonVenv(venvPath: string, cwd: string): Promise<{ ok: boolean; backend: PythonBackend; command: string }> {
+  if (getPythonBackend() === "uv") {
+    if (await createVenvWithUv(venvPath, cwd)) {
+      return { ok: true, backend: "uv", command: `uv ${buildUvVenvArgs(venvPath).join(" ")}` };
+    }
+    outputWarning("West Environment", "Could not create the Python environment with uv; falling back to the system Python. Set zephyr-ide.pythonBackend to \"system\" to skip uv.");
+  }
+
+  const pythonCmd = await getPythonCommand();
+  const cmd = `${pythonCmd} -m venv "${venvPath}"`;
+  const ok = await executeTaskHelper("Zephyr IDE West Environment Setup", cmd, cwd);
+  return { ok, backend: "system", command: cmd };
 }
 
 export function checkWestInit(setupState: SetupState) {
@@ -423,14 +446,12 @@ export async function setupWestEnvironment(context: vscode.ExtensionContext, wsC
         }
 
         // Then create the virtualenv
-        const pythonCmd = await getPythonCommand();
-        const cmd = `${pythonCmd} -m venv "${pythonenv}"`;
-        const res = await executeTaskHelper("Zephyr IDE West Environment Setup", cmd, currentSetupState.setupPath);
-        if (!res) {
-          notifyError("West Environment", vscode.l10n.t("Unable to create Python Virtual Environment. Check the Zephyr IDE output for details."), { command: cmd });
+        const created = await createPythonVenv(pythonenv, currentSetupState.setupPath);
+        if (!created.ok) {
+          notifyError("West Environment", vscode.l10n.t("Unable to create Python Virtual Environment. Check the Zephyr IDE output for details."), { command: created.command });
           return;
         } else {
-          outputInfo("West Environment", "Python Virtual Environment created");
+          outputInfo("West Environment", `Python Virtual Environment created (${created.backend})`);
         }
       }
 

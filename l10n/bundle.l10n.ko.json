@@ -1162,7 +1162,7 @@
   "What do you want to change?": "무엇을 변경하시겠습니까?",
   "What would you like to do with \"{0}\"?": "\"{0}\"에 대해 어떤 작업을 하시겠습니까?",
   "Which slot should use a locally overridden runner?": "로컬로 재정의된 러너를 사용할 슬롯은 무엇입니까?",
-  "Windows 11's built-in {0} (libarchive) can extract {1} archives natively, so the extension uses it by default.": "Windows 11에 기본 제공되는 {0}(libarchive)는 {1} 보관 파일을 자체적으로 압축 해제할 수 있으므로 확장에서 기본적으로 이를 사용합니다.",
+  "The extension extracts {1} archives with Windows' built-in {0}. If an archive cannot be extracted that way, it downloads the standalone 7-Zip extractor (7zr.exe) automatically.": "확장은 Windows 기본 제공 {0}(으)로 {1} 아카이브를 추출합니다. 이 방법으로 추출할 수 없는 아카이브가 있으면 독립 실행형 7-Zip 추출기(7zr.exe)를 자동으로 다운로드합니다.",
   "Windows long path support has been enabled. No restart is required.": "Windows 긴 경로 지원을 사용하도록 설정했습니다. 다시 시작할 필요가 없습니다.",
   "Without long path support, building Python packages from source (such as {0}) may fail because the build directories created by pip can exceed Windows' default 260-character path limit.": "긴 경로 지원이 없으면 소스에서 Python 패키지(예: {0})를 빌드할 때 실패할 수 있습니다. pip이 만드는 빌드 디렉터리가 Windows의 기본 경로 길이 제한(260자)을 초과할 수 있기 때문입니다.",
   "Workspace": "작업 영역",
@@ -1392,5 +1392,6 @@
   "Log directory": "로그 디렉터리",
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "이 빌드의 zephyr-ide.json 구성에 저장됩니다. 각 빌드는 터미널 출력을 유지하면서 stdout과 stderr를 타임스탬프가 지정된 파일에 기록합니다. 디렉터리의 기본값은 작업 영역 루트 기준 logs이며 절대 경로도 지원됩니다. Pristine 빌드에서 로그가 삭제되지 않도록 로그를 빌드 디렉터리 외부에 두십시오.",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} 및 {1}은(는) 사용자 또는 작업 영역 확장 기본 설정이 아니라 {2}의 빌드별 설정입니다. 편집하려면 프로젝트 빌드 패널에서 빌드를 선택하고 빌드 출력 로깅 섹션을 펼치십시오.",
-  "Configure Build Logging": "빌드 로깅 구성"
+  "Configure Build Logging": "빌드 로깅 구성",
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "{0}의 Python 환경이 손상되었습니다. 해당 Python 설치 {1}이(가) 더 이상 존재하지 않습니다. 환경을 다시 초기화하여 다시 만드십시오."
 }

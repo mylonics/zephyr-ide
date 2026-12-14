@@ -285,6 +285,19 @@
           "default": null,
           "description": "%settings.zephyr-ide.autoSetupPath.description%"
         },
+        "zephyr-ide.pythonBackend": {
+          "type": "string",
+          "enum": [
+            "uv",
+            "system"
+          ],
+          "enumDescriptions": [
+            "%settings.zephyr-ide.pythonBackend.enumDescriptions.0%",
+            "%settings.zephyr-ide.pythonBackend.enumDescriptions.1%"
+          ],
+          "default": "uv",
+          "description": "%settings.zephyr-ide.pythonBackend.description%"
+        },
         "zephyr-ide.venvFolder": {
           "type": [
             "string",

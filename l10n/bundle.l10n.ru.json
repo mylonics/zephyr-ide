@@ -1162,7 +1162,7 @@
   "What do you want to change?": "Что вы хотите изменить?",
   "What would you like to do with \"{0}\"?": "Что сделать с \"{0}\"?",
   "Which slot should use a locally overridden runner?": "Для какого слота использовать локально переопределенный раннер?",
-  "Windows 11's built-in {0} (libarchive) can extract {1} archives natively, so the extension uses it by default.": "Встроенная в Windows 11 утилита {0} (libarchive) умеет распаковывать архивы {1} без дополнительных программ, поэтому расширение использует ее по умолчанию.",
+  "The extension extracts {1} archives with Windows' built-in {0}. If an archive cannot be extracted that way, it downloads the standalone 7-Zip extractor (7zr.exe) automatically.": "Расширение распаковывает архивы {1} встроенным в Windows {0}. Если архив не удаётся распаковать таким способом, оно автоматически загружает автономный распаковщик 7-Zip (7zr.exe).",
   "Windows long path support has been enabled. No restart is required.": "Поддержка длинных путей Windows включена. Перезапуск не требуется.",
   "Without long path support, building Python packages from source (such as {0}) may fail because the build directories created by pip can exceed Windows' default 260-character path limit.": "Без поддержки длинных путей сборка пакетов Python из исходного кода (например, {0}) может завершиться ошибкой, так как каталоги сборки, создаваемые pip, могут превышать стандартное ограничение Windows на длину пути в 260 символов.",
   "Workspace": "Рабочая область",
@@ -1392,5 +1392,6 @@
   "Log directory": "Каталог журналов",
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "Хранится в конфигурации zephyr-ide.json этой сборки. Каждая сборка записывает stdout и stderr в файл с меткой времени, сохраняя вывод в терминале. По умолчанию используется каталог logs относительно корня рабочей области; поддерживаются абсолютные пути. Храните журналы вне каталога сборки, чтобы чистые сборки их не удаляли.",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} и {1} — параметры отдельной сборки в {2}, а не параметры расширения уровня пользователя или рабочей области. Выберите сборку на панели сборки проекта и разверните «Ведение журнала вывода сборки», чтобы изменить их.",
-  "Configure Build Logging": "Настроить ведение журнала сборки"
+  "Configure Build Logging": "Настроить ведение журнала сборки",
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "Среда Python в {0} повреждена: её установка Python {1} больше не существует. Повторно инициализируйте среду, чтобы создать её заново."
 }

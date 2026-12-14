@@ -105,7 +105,7 @@
       },
       {
         "name": "Python3",
-        "package": "python3-dev",
+        "package": "python3",
         "check_command": "python3 --version",
         "version_check": {
           "minimum": "3.12",
@@ -113,17 +113,26 @@
             "python3.12",
             "python3"
           ]
-        }
+        },
+        "system_python_only": true
+      },
+      {
+        "name": "Python3 headers",
+        "package": "python3-dev",
+        "check_command": "{python} -c \"import os, sys, sysconfig; sys.exit(0 if os.path.isfile(os.path.join(sysconfig.get_paths()['include'], 'Python.h')) else 1)\"",
+        "system_python_only": true
       },
       {
         "name": "Python3 venv",
         "package": "python3-venv",
-        "check_command": "python3 -m venv --help && python3 -c \"import ensurepip\""
+        "check_command": "python3 -m venv --help && python3 -c \"import ensurepip\"",
+        "system_python_only": true
       },
       {
         "name": "Python3 Tkinter",
         "package": "python3-tk",
-        "check_command": "python3 -c \"import tkinter\""
+        "check_command": "python3 -c \"import tkinter\"",
+        "system_python_only": true
       },
       {
         "name": "xz-utils",
@@ -202,12 +211,14 @@
             "python3"
           ]
         },
-        "post_install_step": "(echo; echo 'export PATH=\"$(brew --prefix)/opt/python/libexec/bin:$PATH\"') >> ~/.zprofile && source ~/.zprofile"
+        "post_install_step": "(echo; echo 'export PATH=\"$(brew --prefix)/opt/python/libexec/bin:$PATH\"') >> ~/.zprofile && source ~/.zprofile",
+        "system_python_only": true
       },
       {
         "name": "Python3 Tkinter",
         "package": "python-tk",
-        "check_command": "python3 -c \"import tkinter\""
+        "check_command": "python3 -c \"import tkinter\"",
+        "system_python_only": true
       },
       {
         "name": "ccache",
@@ -263,7 +274,7 @@
       },
       {
         "name": "Python3",
-        "package": "python",
+        "package": "Python.Python.3.12",
         "check_command": "python --version",
         "version_check": {
           "minimum": "3.12",
@@ -273,7 +284,10 @@
             "python3",
             "python"
           ]
-        }
+        },
+        "install_scope": "user",
+        "post_install_step": "$d = Join-Path $env:LOCALAPPDATA 'Programs\\Python\\Python312'; if (Test-Path $d) { $u = [System.Environment]::GetEnvironmentVariable('Path', 'User'); foreach ($p in @($d, (Join-Path $d 'Scripts'))) { if ((\"$u\" -split ';') -notcontains $p) { $u = if ($u) { \"$u;$p\" } else { $p } } }; [System.Environment]::SetEnvironmentVariable('Path', $u, 'User') }",
+        "system_python_only": true
       },
       {
         "name": "Git",
@@ -287,7 +301,7 @@
       },
       {
         "name": "wget",
-        "package": "wget",
+        "package": "JernejSimoncic.Wget",
         "check_command": "wget.exe --help"
       }
     ],
@@ -342,17 +356,26 @@
             "python3.12",
             "python3"
           ]
-        }
+        },
+        "system_python_only": true
       },
       {
         "name": "Python 3.12",
         "package": "python3.12",
-        "check_command": "python3.12 --version"
+        "check_command": "python3.12 --version",
+        "system_python_only": true
+      },
+      {
+        "name": "Python3 headers",
+        "package": "python3-devel",
+        "check_command": "{python} -c \"import os, sys, sysconfig; sys.exit(0 if os.path.isfile(os.path.join(sysconfig.get_paths()['include'], 'Python.h')) else 1)\"",
+        "system_python_only": true
       },
       {
         "name": "Python3 Tkinter",
         "package": "python3-tkinter",
-        "check_command": "python3 -c \"import tkinter\""
+        "check_command": "python3 -c \"import tkinter\"",
+        "system_python_only": true
       },
       {
         "name": "xz",
@@ -431,12 +454,14 @@
             "python3.12",
             "python3"
           ]
-        }
+        },
+        "system_python_only": true
       },
       {
         "name": "Python3 Tkinter",
         "package": "tk",
-        "check_command": "python3 -c \"import tkinter\""
+        "check_command": "python3 -c \"import tkinter\"",
+        "system_python_only": true
       },
       {
         "name": "xz",

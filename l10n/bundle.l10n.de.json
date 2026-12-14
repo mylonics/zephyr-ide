@@ -1162,7 +1162,7 @@
   "What do you want to change?": "Was möchten Sie ändern?",
   "What would you like to do with \"{0}\"?": "Was möchten Sie mit \"{0}\" tun?",
   "Which slot should use a locally overridden runner?": "Welcher Slot soll einen lokal überschriebenen Runner verwenden?",
-  "Windows 11's built-in {0} (libarchive) can extract {1} archives natively, so the extension uses it by default.": "Das in Windows 11 integrierte {0} (libarchive) kann Archive im Format {1} nativ entpacken, daher verwendet die Erweiterung es standardmäßig.",
+  "The extension extracts {1} archives with Windows' built-in {0}. If an archive cannot be extracted that way, it downloads the standalone 7-Zip extractor (7zr.exe) automatically.": "Die Erweiterung entpackt Archive im Format {1} mit dem in Windows integrierten {0}. Wenn ein Archiv so nicht entpackt werden kann, lädt sie automatisch den eigenständigen 7-Zip-Entpacker (7zr.exe) herunter.",
   "Windows long path support has been enabled. No restart is required.": "Die Unterstützung langer Windows-Pfade wurde aktiviert. Ein Neustart ist nicht erforderlich.",
   "Without long path support, building Python packages from source (such as {0}) may fail because the build directories created by pip can exceed Windows' default 260-character path limit.": "Ohne Unterstützung langer Pfade kann das Erstellen von Python-Paketen aus dem Quellcode (z. B. {0}) fehlschlagen, da die von pip erstellten Build-Verzeichnisse das standardmäßige Windows-Pfadlimit von 260 Zeichen überschreiten können.",
   "Workspace": "Arbeitsbereich",
@@ -1392,5 +1392,6 @@
   "Log directory": "Protokollverzeichnis",
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "Wird in der zephyr-ide.json-Konfiguration dieses Builds gespeichert. Jeder Build schreibt stdout und stderr in eine Datei mit Zeitstempel, während die Terminalausgabe erhalten bleibt. Das Verzeichnis ist standardmäßig logs, relativ zum Arbeitsbereichsstamm; absolute Pfade werden unterstützt. Bewahren Sie Protokolle außerhalb des Build-Verzeichnisses auf, damit saubere Neuerstellungen sie nicht löschen.",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} und {1} sind Build-spezifische Einstellungen in {2}, keine Erweiterungseinstellungen für Benutzer oder Arbeitsbereich. Wählen Sie im Bereich „Projekt-Build“ einen Build aus, und erweitern Sie „Protokollierung der Build-Ausgabe“, um sie zu bearbeiten.",
-  "Configure Build Logging": "Build-Protokollierung konfigurieren"
+  "Configure Build Logging": "Build-Protokollierung konfigurieren",
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "Die Python-Umgebung unter {0} ist defekt: Ihre Python-Installation {1} ist nicht mehr vorhanden. Initialisieren Sie die Umgebung neu, um sie wiederherzustellen."
 }

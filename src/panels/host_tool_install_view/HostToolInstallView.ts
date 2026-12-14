@@ -20,6 +20,7 @@ import * as vscode from "vscode";
 import { WorkspaceConfig, GlobalConfig } from "../../setup_utilities/types";
 import { HostToolsService, HOST_TOOL_INSTALL_VIEW_CONFIG } from "../hostToolsService";
 import { generateNonce } from "../webview_shared/nonce";
+import { checkAllPackages, checkPackageManagerAvailable } from "../../setup_utilities/host_tools";
 
 export class HostToolInstallView {
   public static currentPanel: HostToolInstallView | undefined;
@@ -111,6 +112,26 @@ export class HostToolInstallView {
     );
 
     this.updateContent(wsConfig, globalConfig);
+  }
+
+  /**
+   * Install every missing host tool, as if the user pressed "Install All".
+   * Used by the "Zephyr IDE: Install Host Tools" command so it installs
+   * rather than only opening the panel. If the package manager itself is
+   * missing, the panel is left open for the user to install it first.
+   */
+  public async installAllMissingNow(): Promise<void> {
+    if (!(await checkPackageManagerAvailable())) {
+      return;
+    }
+    const statuses = await checkAllPackages();
+    const missing = statuses.filter(s => !s.available).map(s => s.name);
+    await this._service.installAllMissingPackages(missing);
+  }
+
+  /** Re-run the host tools status check (e.g. after zephyr-ide.pythonBackend changes). */
+  public refreshStatus(): void {
+    void this._service.checkStatus();
   }
 
   public updateContent(wsConfig: WorkspaceConfig, globalConfig: GlobalConfig) {

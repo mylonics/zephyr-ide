@@ -68,7 +68,7 @@ import {
   getEffectiveZephyrBase,
   syncActiveRunnerDiscoveryKey,
 } from "./utilities/utils";
-import { notifyError, outputInfo, outputError, outputLine, outputCommandFailure, getDebugOutput, clearDebugOutput } from "./utilities/output";
+import { notifyError, notifyWarningWithActions, outputInfo, outputError, outputLine, outputCommandFailure, getDebugOutput, clearDebugOutput } from "./utilities/output";
 import * as project from "./project_utilities/project";
 import {
   buildHelper,
@@ -122,7 +122,9 @@ import {
   getZephyrElfDir,
   getAutomaticProjectSelection,
   configureExistingVenvEnvironment,
+  getVenvPath,
 } from "./setup_utilities/workspace-config";
+import { findMissingVenvHome } from "./setup_utilities/managed_tools";
 import { checkIfToolsAvailable } from "./setup_utilities/tools-validation";
 import {
   westInit,
@@ -2242,6 +2244,11 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeConfiguration(async (e) => {
       if (e.affectsConfiguration("zephyr-ide.useClangd")) {
         await setWorkspaceSettings(false);
+      } else if (e.affectsConfiguration("zephyr-ide.pythonBackend")) {
+        // The required host tools depend on the backend (system Python entries
+        // are only needed for "system"); refresh the panel and status views.
+        HostToolInstallView.currentPanel?.refreshStatus();
+        void vscode.commands.executeCommand("zephyr-ide.update-web-view");
       } else if (e.affectsConfiguration("zephyr-ide.toolchainDirectory")) {
         // If toolchainDirectory changes while clangd is active, the --query-driver glob
         // needs to be refreshed to point at the new SDK location.
@@ -2279,13 +2286,15 @@ export async function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.install-host-tools", async () => {
-      // Open the standalone Host Tools panel
-      HostToolInstallView.createOrShow(
+      // Open the standalone Host Tools panel and install whatever is missing.
+      // (The panel alone is "Zephyr IDE: Host Tools".)
+      const view = HostToolInstallView.createOrShow(
         context.extensionPath,
         context,
         wsConfig,
         globalConfig
       );
+      await view.installAllMissingNow();
     }
     )
   );
@@ -2546,6 +2555,24 @@ export async function activate(context: vscode.ExtensionContext) {
   // Only check in windows that are Zephyr workspaces, not in every VS Code window.
   if (!globalConfig.toolsAvailable && isZephyrRelatedFolder(wsConfig)) {
     checkWindowsEnvironmentAutomatically();
+  }
+
+  // A venv's base Python can disappear (e.g. ~/.zephyr_ide/python moved or
+  // deleted, or a system Python upgraded away). Offer to rebuild it instead
+  // of letting every west command fail with a cryptic interpreter error.
+  if (isZephyrRelatedFolder(wsConfig) && wsConfig.activeSetupState?.pythonEnvironmentSetup && wsConfig.activeSetupState.setupPath) {
+    const venvPath = getVenvPath(wsConfig.activeSetupState.setupPath);
+    void findMissingVenvHome(venvPath).then(async (missingHome) => {
+      if (!missingHome) {
+        return;
+      }
+      const choice = await notifyWarningWithActions("West Environment",
+        vscode.l10n.t("The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.", venvPath, missingHome),
+        ["Reinitialize"]);
+      if (choice === "Reinitialize") {
+        await vscode.commands.executeCommand("zephyr-ide.setup-west-environment");
+      }
+    });
   }
 
   // New workspace setup commands
