@@ -45,6 +45,7 @@ import type { IDeviceTreeAPI } from "devicetree-language-server-vscode-types";
 
 import { SetupState, WorkspaceConfig } from "./types";
 import { getModuleList, getModuleDtsRoots } from "./modules";
+import { parseWestConfigManifest } from "./west-config-parser";
 import {
   resolveActiveProjectBuild, ProjectConfig, getBuildFolder, getProjectFolder
 } from "../project_utilities/project";
@@ -527,6 +528,24 @@ async function initNow(state: SetupState, wsConfig: WorkspaceConfig): Promise<vo
 export function initializeDtsExt(state: SetupState, wsConfig: WorkspaceConfig): Promise<void> {
   lastSetupState = state;
   return enqueue("Setting up dts-lsp", () => initNow(state, wsConfig));
+}
+
+/**
+ * Whether dts-lsp can be set up for a workspace: its Python environment is
+ * set up and west is initialized (.west/config names a manifest). Before
+ * that, listing the modules with west fails.
+ */
+export function isWorkspaceReadyForDts(state: SetupState): boolean {
+  return !!state.pythonEnvironmentSetup && !!parseWestConfigManifest(state.setupPath)?.path;
+}
+
+/**
+ * `initializeDtsExt` for every way a workspace becomes ready (setup,
+ * adoption, Mark as Complete, Configure Environment). Does nothing until
+ * `isWorkspaceReadyForDts`. Never rejects.
+ */
+export function initializeDtsExtIfReady(state: SetupState, wsConfig: WorkspaceConfig): Promise<void> {
+  return isWorkspaceReadyForDts(state) ? initializeDtsExt(state, wsConfig) : Promise.resolve();
 }
 
 /**

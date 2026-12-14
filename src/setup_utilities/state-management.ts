@@ -20,10 +20,9 @@ import * as fs from "fs-extra";
 import * as path from "upath";
 import * as crypto from "crypto";
 import { getRootPathFs, reloadEnvironmentVariables, isWSL, getPlatformName, syncActiveRunnerDiscoveryKey } from "../utilities/utils";
-import { initializeDtsExt } from "./dts_interface";
+import { initializeDtsExtIfReady } from "./dts_interface";
 import { GlobalConfig, WorkspaceConfig, SetupState, generateSetupState, isActiveWorkspaceInitialized } from "./types";
 import { loadProjectsFromFile, setWorkspaceSettings, generateGitIgnore, generateExtensionsRecommendations } from "./workspace-config";
-import { parseWestConfigManifest } from "./west-config-parser";
 import { readZephyrIdeJson, writeZephyrIdeJson } from "./zephyr_ide_json";
 import { splitArgs } from "../project_utilities/runner_profiles";
 import { outputError } from "../utilities/output";
@@ -767,14 +766,9 @@ export async function setSetupState(context: vscode.ExtensionContext, wsConfig: 
   syncActiveRunnerDiscoveryKey(wsConfig.activeSetupState);
 
   if (wsConfig.activeSetupState) {
-    // Only initialize DTS extension if the Python environment is ready and west is
-    // already set up (.west/config exists with a valid manifest section). During
-    // initial workspace creation the venv and west init have not yet been run, so
-    // calling initializeDtsExt would trigger west list errors.
-    const manifest = parseWestConfigManifest(wsConfig.activeSetupState.setupPath);
-    if (wsConfig.activeSetupState.pythonEnvironmentSetup && manifest && manifest.path) {
-      void initializeDtsExt(wsConfig.activeSetupState, wsConfig);
-    }
+    // During initial workspace creation the venv and west init have not run
+    // yet; setup connects dts-lsp once they have (see westUpdate).
+    void initializeDtsExtIfReady(wsConfig.activeSetupState, wsConfig);
   }
 
   await setWorkspaceState(context, wsConfig);

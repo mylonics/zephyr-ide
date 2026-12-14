@@ -149,6 +149,7 @@ import {
 import { detectExistingWorkspace, adoptExistingWorkspace, runAutoSetupOnActivation } from "./setup_utilities/auto-setup";
 import {
   initializeDtsExt,
+  initializeDtsExtIfReady,
   printContexts,
   registerDtsLspListeners,
   syncDtsContext,
@@ -1279,6 +1280,7 @@ export async function activate(context: vscode.ExtensionContext) {
       }
       reloadEnvironmentVariables(context, setupState);
       await saveSetupState(context, wsConfig, globalConfig);
+      void initializeDtsExtIfReady(setupState, wsConfig);
       void vscode.commands.executeCommand("zephyr-ide.update-web-view");
       if (venvConfigured && zephyrFound) {
         void vscode.window.showInformationMessage(vscode.l10n.t("Zephyr environment configured. Zephyr directory: {0}", setupState.zephyrDir));

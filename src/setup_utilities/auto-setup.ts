@@ -36,7 +36,7 @@ import { configureExistingVenvEnvironment, getVenvPath, loadProjectsFromFile, re
 import { findWestTopDir, parseWestConfigManifest, parseWestConfigZephyrBase } from "./west-config-parser";
 import { getModuleVersion, scanAndSetZephyrDirAndVersion, ZephyrVersionNumber } from "./modules";
 import { listAvailableSDKs } from "./west_sdk";
-import { initializeDtsExt } from "./dts_interface";
+import { initializeDtsExtIfReady } from "./dts_interface";
 import { reloadEnvironmentVariables } from "../utilities/utils";
 import { outputInfo, outputWarning, showOutput } from "../utilities/output";
 
@@ -255,9 +255,7 @@ export async function adoptExistingWorkspace(
   await saveSetupState(context, wsConfig, globalConfig);
   await setWorkspaceState(context, wsConfig);
   await loadProjectsFromFile(wsConfig);
-  if (venvConfigured) {
-    void initializeDtsExt(setupState, wsConfig);
-  }
+  void initializeDtsExtIfReady(setupState, wsConfig);
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
   return true;
 }
@@ -297,6 +295,7 @@ export async function markDirectoryAsSetup(
   await saveSetupState(context, wsConfig, globalConfig);
   await setWorkspaceState(context, wsConfig);
   await loadProjectsFromFile(wsConfig);
+  void initializeDtsExtIfReady(setupState, wsConfig);
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
   return true;
 }
