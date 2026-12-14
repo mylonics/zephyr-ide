@@ -46,6 +46,7 @@ thread; requests that arrive meanwhile are answered from the previous tree
 
 import collections
 import gc
+import itertools
 import json
 import os
 import queue
@@ -765,6 +766,7 @@ def read_message() -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 DEFERRED = object()  # a handler's response is sent later
+CANCELLED = "cancelled"  # "loaded" error: the load was skipped, nothing needs the tree any more
 UNKNOWN_SESSION = -32001
 
 
@@ -812,7 +814,7 @@ class TreeEntry:
 PREBUILD_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kconfig_prebuild.py")
 
 
-def run_prebuild(ctx: Dict[str, Any], regenerate: bool) -> Optional[Dict[str, Any]]:
+def run_prebuild(ctx: Dict[str, Any], regenerate: bool, env: Dict[str, str]) -> Optional[Dict[str, Any]]:
     """
     Generates the all-hardware Kconfig inputs (see kconfig_prebuild.py).
     Returns its JSON result, or None when the Zephyr tree does not support
@@ -826,7 +828,7 @@ def run_prebuild(ctx: Dict[str, Any], regenerate: bool) -> Optional[Dict[str, An
         cmd += ["--west-topdir", ctx["westTopdir"]]
     if regenerate:
         cmd.append("--force")
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=300)
     if proc.returncode == 2:
         return None
     if proc.returncode != 0:
@@ -860,7 +862,12 @@ class Server:
         self.editor_key: Optional[str] = None
         self.sessions: Dict[str, str] = {}  # dashboard session id -> tree key
         self.next_session = 1
-        self.jobs: "queue.Queue[Tuple[str, int, Dict[str, Any], Dict[str, str], bool]]" = queue.Queue()
+        # Parses waiting for the worker: (priority, seq, job, prebuild result).
+        # Build trees (priority 0) go before the all-hardware tree (1).
+        self.jobs: "queue.PriorityQueue[Tuple[int, int, Tuple[str, int, Dict[str, Any], Dict[str, str], bool], Any]]" = queue.PriorityQueue()
+        self._job_seq = itertools.count()
+        # One all-hardware generator at a time: they share the output folder.
+        self._prebuild_lock = threading.Lock()
         self._current_id: Any = None
         self.shutdown_requested = False
         self.base_env = dict(os.environ)
@@ -908,23 +915,57 @@ class Server:
         if entry.key == self.editor_key:
             label = entry.ctx.get("label") or entry.ctx["kconfigRoot"]
             self.status("loading", f"Loading Kconfig tree for {label}")
-        self.jobs.put((entry.key, entry.gen, dict(entry.ctx), edits, regenerate))
+        job = (entry.key, entry.gen, dict(entry.ctx), edits, regenerate)
+        if entry.ctx.get("mode") == "allHardware":
+            # Generating the all-hardware inputs runs Zephyr's scripts over
+            # every board, which takes minutes on Windows when nothing is
+            # cached.  It runs off the worker so that build trees (the editor
+            # after the first build, dashboards) do not wait for it.
+            threading.Thread(target=self._prebuild, args=(job,), daemon=True).start()
+        else:
+            self.jobs.put((0, next(self._job_seq), job, None))
+
+    def _wanted(self, key: str, gen: int) -> bool:
+        """Whether a load is still needed: its tree has users and no newer load.
+
+        Called from the loader threads; the entries belong to the main
+        thread.  A user added right after this check is handled by
+        _on_loaded, which loads a skipped tree again when it has users.
+        """
+        entry = self.entries.get(key)
+        return entry is not None and entry.gen == gen and bool(entry.refs)
+
+    def _prebuild(self, job: Tuple[str, int, Dict[str, Any], Dict[str, str], bool]) -> None:
+        key, gen, ctx, _edits, regenerate = job
+        with self._prebuild_lock:
+            if not self._wanted(key, gen):
+                self.inbox.put(("loaded", (key, gen, None, None, CANCELLED, [])))
+                return
+            try:
+                pre = run_prebuild(ctx, regenerate, self.base_env)
+            except Exception as exc:  # noqa: BLE001
+                detail = f"{type(exc).__name__}: {exc} [Python: {sys.executable}]"
+                log(f"Kconfig load failed: {detail}\n{traceback.format_exc()}", 1)
+                self.inbox.put(("loaded", (key, gen, None, None, detail, [])))
+                return
+        self.jobs.put((1, next(self._job_seq), job, pre))
 
     def _worker(self) -> None:
-        # Loads run one at a time: they modify os.environ.
+        # Parses run one at a time: they modify os.environ.
         while True:
-            key, gen, ctx, edits, regenerate = self.jobs.get()
+            _priority, _seq, (key, gen, ctx, edits, _regenerate), pre = self.jobs.get()
+            if not self._wanted(key, gen):
+                self.inbox.put(("loaded", (key, gen, None, None, CANCELLED, [])))
+                continue
             notes: List[str] = []
             try:
                 os.environ.clear()
                 os.environ.update(self.base_env)
                 env = dict(ctx.get("env") or {})
                 kconfig_root = ctx["kconfigRoot"]
-                if ctx.get("mode") == "allHardware":
-                    pre = run_prebuild(ctx, regenerate)
-                    if pre is not None:
-                        env.update(pre["env"])
-                        notes = pre.get("warnings") or []
+                if pre is not None:
+                    env.update(pre["env"])
+                    notes = pre.get("warnings") or []
                 session = helper.Session()
                 session.init({"kconfig_root": kconfig_root, "env": env,
                               "dot_config": ctx.get("dotConfig"),
@@ -947,6 +988,15 @@ class Server:
         if entry is None or gen != entry.gen:
             return
         entry.loading = False
+        if error == CANCELLED:
+            # Skipped because nothing needed the tree; load it after all when
+            # a user came back meanwhile.
+            pending, entry.pending = entry.pending, None
+            if entry.refs:
+                self.load(entry, **(pending or {"preserve": False, "regenerate": False}))
+            else:
+                self._drop(entry)
+            return
         if session is not None:
             entry.session = session
             entry.model = Model(entry.ctx, session, kl)

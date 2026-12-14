@@ -694,10 +694,14 @@ suite("Kconfig language server - before the first build", function () {
       "def find_v2_archs(args): return {'archs': []}", "",
     ].join("\n"));
     const counter = JSON.stringify(path.join(dir, "module-runs"));
+    // While this file exists the generator blocks, like a slow first run.
+    const hold = JSON.stringify(path.join(dir, "hold-generator"));
     const moduleKconfig = JSON.stringify(path.join(dir, "fakemod", "Kconfig").replace(/\\/g, "/"));
     fs.outputFileSync(path.join(dir, "fakemod", "Kconfig"), 'config FAKEMOD_FEATURE\n\tbool "Fake module feature"\n');
     w("scripts/zephyr_module.py", [
-      "import argparse, os",
+      "import argparse, os, time",
+      `t = time.time()`,
+      `while os.path.exists(${hold}) and time.time() - t < 30: time.sleep(0.05)`,
       "p = argparse.ArgumentParser()",
       "for a in ('--zephyr-base', '--kconfig-out', '--sysbuild-kconfig-out', '--settings-out'): p.add_argument(a)",
       "a = p.parse_args()",
@@ -761,6 +765,64 @@ suite("Kconfig language server - before the first build", function () {
     client.notify("zephyr-ide/kconfig/reload", {});
     await client.waitFor((m) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "ready");
     assert.strictEqual(runs(), 2, "regenerated");
+  });
+
+  test("a build's tree does not wait for the all-boards generator", async () => {
+    const hold = path.join(dir, "hold-generator");
+    const build = writeFixture();
+    const before = runs();
+    fs.outputFileSync(hold, "");
+    try {
+      client.clear();
+      client.notify("zephyr-ide/kconfig/reload", {});
+      await client.waitFor((m) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "loading");
+      // A dashboard on a configured build opens while the generator is blocked.
+      const opened = await client.request("zephyr-ide/kconfig/session", {
+        op: "open", fresh: false,
+        context: { label: "app/build", kconfigRoot: build.kconfig, env: {}, dotConfig: build.dotConfig, buildDir: build.buildDir },
+      });
+      assert.ok(opened.session);
+      assert.strictEqual(runs(), before, "the generator is still running");
+      await client.request("zephyr-ide/kconfig/session", { op: "close", session: opened.session });
+    } finally {
+      fs.removeSync(hold);
+      fs.removeSync(build.dir);
+    }
+    await client.waitFor((m) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "ready");
+    assert.strictEqual(runs(), before + 1);
+  });
+
+  test("an all-boards load the editor no longer needs is skipped and redone on return", async () => {
+    const hold = path.join(dir, "hold-generator");
+    const build = writeFixture();
+    const before = runs();
+    const ready = (m: Message) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "ready";
+    fs.outputFileSync(hold, "");
+    try {
+      client.clear();
+      client.notify("zephyr-ide/kconfig/reload", {});
+      await client.waitFor((m) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "loading");
+      // The first build finished: the editor moves to it while the generator is blocked.
+      client.notify("zephyr-ide/kconfig/setContext", { context: {
+        label: "app/build", kconfigRoot: build.kconfig, env: {}, dotConfig: build.dotConfig,
+        buildDir: build.buildDir, appDir: build.appDir, confFiles: [build.prjConf],
+      } });
+      assert.doesNotMatch((await client.waitFor(ready)).params.message, /all boards/);
+
+      fs.removeSync(hold);
+      for (const deadline = Date.now() + 20000; runs() === before && Date.now() < deadline;) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.strictEqual(runs(), before + 1, "the generator finished");
+      // Back on all boards: loaded again, from the generator's cache.
+      client.clear();
+      client.notify("zephyr-ide/kconfig/setContext", { context });
+      assert.match((await client.waitFor(ready)).params.message, /all boards/);
+      assert.strictEqual(runs(), before + 1, "cached");
+    } finally {
+      fs.removeSync(hold);
+      fs.removeSync(build.dir);
+    }
   });
 });
 
