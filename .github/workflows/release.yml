@@ -69,8 +69,9 @@ jobs:
           draft: false
           prerelease: true
           generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.PAT_GITHUB }}
+          # Must be the `token` input: it defaults to github.token (read-only here)
+          # and takes precedence over a GITHUB_TOKEN env var.
+          token: ${{ secrets.PAT_GITHUB }}
 
       - name: Publish Prerelease to Open VSX
         if: github.ref == 'refs/heads/pre-release'
@@ -130,5 +131,4 @@ jobs:
           generate_release_notes: true
           files: |
             *.vsix
-        env:
-          GITHUB_TOKEN: ${{ secrets.PAT_GITHUB }}
+          token: ${{ secrets.PAT_GITHUB }}
