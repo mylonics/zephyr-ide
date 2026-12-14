@@ -33,6 +33,12 @@ Typical symptoms:
 3. If your platform is not supported for automatic installation, follow the [Host Tools Installation](../getting-started/host-tools.md) guide and reopen VS Code.
 4. If the tools are already installed but not detected, click **Mark Tools as Available** in the Setup Panel to bypass the check.
 
+## CMake Is Too Old for Zephyr 4.5
+
+Zephyr 4.5 and later require CMake 3.28 or newer. When the host tools check finds an older CMake it still counts it as installed, because older Zephyr releases accept it, but it shows a warning. Builds of Zephyr 4.5 or later then stop with `CMake 3.28.0 or higher is required`.
+
+Ubuntu 22.04 and older ship CMake 3.22 or earlier, and reinstalling it from apt does not help. Install a newer CMake from the [Kitware APT repository](https://apt.kitware.com/) or with `pip install cmake`, then reopen VS Code. On macOS run `brew upgrade cmake`; on Windows run `winget upgrade Kitware.CMake`.
+
 ## SDK or Toolchain Not Available
 
 Typical symptoms:

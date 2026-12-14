@@ -1324,6 +1324,7 @@
   "{0} vars": "Переменных: {0}",
   "{0} vendor(s) available": "Доступно поставщиков: {0}",
   "{0} was installed but is not yet available. Please close and reopen VS Code completely (not just reload) for changes to take effect.": "{0} установлен, но еще недоступен. Полностью закройте и снова откройте VS Code (не просто перезагрузите окно), чтобы изменения вступили в силу.",
+  "{0} {1} is installed, but building Zephyr {2} or later requires {0} {3} or newer.": "Установлен {0} {1}, но для сборки Zephyr {2} и более поздних версий требуется {0} {3} или новее.",
   "{0}% of {1}": "{0}% от {1}",
   "{0}: command failed — {1}": "{0}: ошибка команды — {1}",
   "{0}: {1} bytes ({2}%)": "{0}: {1} Б ({2}%)",

@@ -1324,6 +1324,7 @@
   "{0} vars": "{0} Variablen",
   "{0} vendor(s) available": "{0} Anbieter verfügbar",
   "{0} was installed but is not yet available. Please close and reopen VS Code completely (not just reload) for changes to take effect.": "{0} wurde installiert, ist aber noch nicht verfügbar. Schließen Sie VS Code vollständig, und öffnen Sie es erneut (nicht nur neu laden), damit die Änderungen wirksam werden.",
+  "{0} {1} is installed, but building Zephyr {2} or later requires {0} {3} or newer.": "{0} {1} ist installiert, zum Erstellen von Zephyr {2} oder neuer wird jedoch {0} {3} oder neuer benötigt.",
   "{0}% of {1}": "{0} % von {1}",
   "{0}: command failed — {1}": "{0}: Befehl fehlgeschlagen – {1}",
   "{0}: {1} bytes ({2}%)": "{0}: {1} Bytes ({2} %)",

@@ -52,7 +52,7 @@ env:
   # Single source of truth for the SDK version under test — read by
   # test-runner.ts's getTestEnvConfig() as a fallback default, and by the
   # cache key below. Keeping it in one place means the two can never drift.
-  ZEPHYR_IDE_TEST_SDK_VERSION: v4.4.0
+  ZEPHYR_IDE_TEST_SDK_VERSION: v4.5.0
 
 jobs:
   # Determine if this workflow should run now.

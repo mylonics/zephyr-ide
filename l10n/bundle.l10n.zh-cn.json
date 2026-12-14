@@ -1324,6 +1324,7 @@
   "{0} vars": "{0} 个变量",
   "{0} vendor(s) available": "有 {0} 个可用厂商",
   "{0} was installed but is not yet available. Please close and reopen VS Code completely (not just reload) for changes to take effect.": "{0} 已安装，但暂时不可用。请重新打开 VS Code。",
+  "{0} {1} is installed, but building Zephyr {2} or later requires {0} {3} or newer.": "已安装 {0} {1}，但构建 Zephyr {2} 或更高版本需要 {0} {3} 或更高版本。",
   "{0}% of {1}": "占 {1} 的 {0}%",
   "{0}: command failed — {1}": "{0}：命令执行失败，{1}",
   "{0}: {1} bytes ({2}%)": "{0}：{1} 字节（{2}%）",

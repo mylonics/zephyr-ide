@@ -1324,6 +1324,7 @@
   "{0} vars": "변수 {0}개",
   "{0} vendor(s) available": "사용 가능한 공급업체 {0}개",
   "{0} was installed but is not yet available. Please close and reopen VS Code completely (not just reload) for changes to take effect.": "{0}이(가) 설치되었지만 아직 사용할 수 없습니다. 변경 내용을 적용하려면 VS Code를 완전히 닫았다가 다시 여십시오(다시 로드만으로는 부족합니다).",
+  "{0} {1} is installed, but building Zephyr {2} or later requires {0} {3} or newer.": "{0} {1}이(가) 설치되어 있지만 Zephyr {2} 이상을 빌드하려면 {0} {3} 이상이 필요합니다.",
   "{0}% of {1}": "{1}의 {0}%",
   "{0}: command failed — {1}": "{0}: 명령 실패 — {1}",
   "{0}: {1} bytes ({2}%)": "{0}: {1}바이트({2}%)",
