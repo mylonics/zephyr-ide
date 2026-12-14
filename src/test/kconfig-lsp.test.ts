@@ -411,10 +411,12 @@ suite("Kconfig language server - end-to-end over stdio", function () {
       "",
     ].join("\n"));
     const byLine = new Map<number, string[]>();
-    for (const d of await diagnosticsFor(fixture.prjConf)) {
+    const diags = await diagnosticsFor(fixture.prjConf);
+    for (const d of diags) {
       const line = d.range.start.line;
       byLine.set(line, [...(byLine.get(line) ?? []), d.code]);
     }
+    assert.match(diags.find((d) => d.range.start.line === 2)!.message, /Allowed range: \[1, 10\]/);
     assert.deepStrictEqual(Object.fromEntries([...byLine.entries()].sort((a, b) => a[0] - b[0])), {
       1: ["not-applied"],
       2: ["not-applied"],
@@ -435,6 +437,17 @@ suite("Kconfig language server - end-to-end over stdio", function () {
     assert.match(hover.contents.value, /CONFIG\\_FOO/);
     assert.match(hover.contents.value, /Foo help text/);
     assert.match(hover.contents.value, /Value \(app\/build\): `n`/);
+  });
+
+  test("hovers a symbol with a range", async () => {
+    // Zephyr's kconfiglib stores ranges as (low, high, cond, loc), upstream's
+    // as (low, high, cond); the server must handle both.
+    const hover = await client.request("textDocument/hover", {
+      textDocument: { uri: uri(fixture.prjConf) },
+      position: { line: 2, character: 9 },
+    });
+    assert.match(hover.contents.value, /CONFIG\\_BAZ/);
+    assert.match(hover.contents.value, /Range: `\[1, 10\]`/);
   });
 
   test("checks other fragments for syntax only", async () => {
@@ -462,6 +475,9 @@ suite("Kconfig language server - end-to-end over stdio", function () {
     const resolved = await client.request("completionItem/resolve",
       names.items.find((i: { label: string }) => i.label === "CONFIG_FOO"));
     assert.match(resolved.documentation.value, /Foo help text/);
+    const resolvedRange = await client.request("completionItem/resolve",
+      names.items.find((i: { label: string }) => i.label === "CONFIG_BAZ"));
+    assert.match(resolvedRange.documentation.value, /Range: `\[1, 10\]`/);
 
     client.notify("textDocument/didChange", {
       textDocument: { uri: uri(fixture.prjConf), version: 2 },

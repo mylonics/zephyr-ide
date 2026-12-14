@@ -402,7 +402,9 @@ class Model:
             if weak and weak != "n":
                 facts.append(f"Implied by: `{weak}`")
             if item.ranges:
-                rng = ", ".join(f"[{self.expr(lo)}, {self.expr(hi)}]" for lo, hi, _ in item.ranges)
+                # Index rather than unpack: upstream kconfiglib stores
+                # (low, high, cond) but Zephyr's fork appends the location.
+                rng = ", ".join(f"[{self.expr(r[0])}, {self.expr(r[1])}]" for r in item.ranges)
                 facts.append(f"Range: `{rng}`")
         if facts:
             parts.append("  \n".join(facts))
@@ -618,9 +620,9 @@ def simulate(model: Model, checks: List[Tuple[Assignment, Any]]) -> List[Dict[st
                     if unmet:
                         msg += " Unsatisfied dependencies: " + ", ".join(unmet) + "."
                 elif sym.ranges:
-                    for lo, hi, cond in sym.ranges:
-                        if kl.expr_value(cond):
-                            msg += f" Allowed range: [{model.expr(lo)}, {model.expr(hi)}]."
+                    for r in sym.ranges:  # (low, high, cond[, loc]): see hover_markdown
+                        if kl.expr_value(r[2]):
+                            msg += f" Allowed range: [{model.expr(r[0])}, {model.expr(r[1])}]."
                             break
             diags.append(_diag(a.line, a.name_start, a.name_end, SEV_WARNING, msg,
                                "not-applied"))
