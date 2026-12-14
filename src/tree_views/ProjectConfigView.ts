@@ -101,7 +101,7 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
   }
 
   private makeConfigGroup(projectName: string, buildName: string | undefined, confFiles: ConfigFiles | undefined, isKConfig: boolean): ConfigItem {
-    const label = isKConfig ? "Kconfig" : "Devicetree Overlay";
+    const label = isKConfig ? "Kconfig" : vscode.l10n.t("Devicetree overlay");
     const icon = isKConfig ? "settings" : "circuit-board";
     const level = buildName ? 'build' : 'project';
     const type = isKConfig ? 'kconfig' : 'overlay';

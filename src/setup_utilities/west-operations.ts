@@ -163,7 +163,7 @@ export async function westInit(context: vscode.ExtensionContext, wsConfig: Works
   const westInited = await checkWestInit(setupState);
 
   if (westInited) {
-    const selection = await notifyWarningWithActions('West Init', vscode.l10n.t("Zephyr IDE: West already initialized. Call West Update instead. If you would like to reinitialize the .west folder will be deleted"), ['Reinitialize', 'Cancel']);
+    const selection = await notifyWarningWithActions('West Init', vscode.l10n.t("Zephyr IDE: West already initialized. Call West Update instead. If you reinitialize, the .west folder will be deleted."), ['Reinitialize', 'Cancel']);
     if (selection !== 'Reinitialize') {
       return true;
     }

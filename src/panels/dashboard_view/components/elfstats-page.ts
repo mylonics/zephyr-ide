@@ -4,7 +4,7 @@ Author Rijesh Augustine
 SPDX-License-Identifier: Apache-2.0
 */
 
-import { panelText } from "../../webview_shared/panel-text";
+import { panelText, panelParts } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
@@ -29,7 +29,7 @@ export class ElfStatsPage extends ZephyrLitElement {
             <div class="empty-state">
               <span class="codicon codicon-file-binary" style="font-size:24px;opacity:0.5"></span>
               <p>${panelText("No ELF stats available.")}</p>
-              <p style="font-size:12px">${panelText("The")} <code>zephyr.stat</code> ${panelText("file is generated during a normal build.")}</p>
+              <p style="font-size:12px">${panelParts(panelText("The {0} file is generated during a normal build."), html`<code>zephyr.stat</code>`)}</p>
             </div>
           `}
     `;

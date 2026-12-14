@@ -1336,7 +1336,7 @@ export class KconfigPage extends ZephyrLitElement {
           ${hits.map((h) => this._renderSearchHit(h))}
         </ul>
         ${this._searchTruncated
-          ? html`<p class="kconfig-info">${panelText("Showing first")} ${hits.length} ${panelText("matches — refine your query for more.")}</p>`
+          ? html`<p class="kconfig-info">${panelText("Showing first {0} matches — refine your query for more.", hits.length)}</p>`
           : nothing}
       `;
     }
@@ -1679,7 +1679,7 @@ export class KconfigPage extends ZephyrLitElement {
   private _renderChoiceNode(node: KconfigNode, depth: number): TemplateResult {
     const options = (node.children ?? []).filter((c) => c.is_symbol);
     const selected = options.find((o) => o.value === "y");
-    const choiceLabel = node.prompt || node.name || "(choice)";
+    const choiceLabel = node.prompt || node.name || panelText("(choice)");
     const locked = !node.visible;
     const modified = options.some((o) => this._isModified(o.name));
     const isSelected = this._selectedChoiceNode?.id === node.id;
@@ -1703,7 +1703,7 @@ export class KconfigPage extends ZephyrLitElement {
           <span class="kconfig-tree-label" title=${choiceLabel}>
             ${choiceLabel}
             ${locked && node.direct_dep
-        ? html`<span class="badge badge-muted" title="${panelText("Requires:")} ${node.direct_dep}${panelText(". Selecting an option will enable it.")}">${panelText("requires:")} ${node.direct_dep}</span>`
+        ? html`<span class="badge badge-muted" title="${panelText("Requires: {0}. Selecting an option will enable it.", node.direct_dep)}">${panelText("requires:")} ${node.direct_dep}</span>`
         : nothing}
           </span>
           <span class="kconfig-tree-value">
@@ -1974,7 +1974,7 @@ export class KconfigPage extends ZephyrLitElement {
         ${locked && choiceNode.direct_dep
         ? html`<p class="kconfig-info" style="margin:0 0 6px">
             <span class="codicon codicon-lock" style="margin-right:4px"></span>
-            ${panelText("Requires")} <strong>${choiceNode.direct_dep}</strong> ${panelText("— selecting an option will enable it.")}
+            ${panelParts(panelText("Requires {0} — selecting an option will enable it."), html`<strong>${choiceNode.direct_dep}</strong>`)}
           </p>`
         : nothing}
         <div class="kconfig-detail-editor-row">
@@ -2096,13 +2096,13 @@ export class KconfigPage extends ZephyrLitElement {
       <h1>
         ${panelText("Kconfig")}
         <span style="font-weight:400;font-size:0.75em;opacity:0.7">
-          (${entries.length} ${panelText("symbols")}${dirtyCount > 0 ? `, ${dirtyCount} edited` : ""})
+          (${dirtyCount > 0 ? panelText("{0} symbols, {1} edited", entries.length, dirtyCount) : panelText("{0} symbols", entries.length)})
         </span>
       </h1>
       ${this._treeError
         ? html`<p class="kconfig-status kconfig-status-error">
             <span class="codicon codicon-warning"></span>
-            ${panelText("Live editor unavailable:")} ${this._treeError}${panelText(". Showing fallback table view.")}
+            ${panelText("Live editor unavailable: {0}. Showing fallback table view.", this._treeError)}
           </p>`
         : nothing}
       ${this._renderSourceFiles()}

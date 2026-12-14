@@ -1616,7 +1616,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const domains = getSysbuildDomains(buildFolder);
     if (!domains || domains.length === 0) {
       vscode.window.showInformationMessage(
-        vscode.l10n.t("No sysbuild domains found for this build. Build the project first, or this is not a sysbuild project.")
+        vscode.l10n.t("No sysbuild domains found for this build. Build the project first; if it is already built, it is not a sysbuild project.")
       );
       return;
     }
