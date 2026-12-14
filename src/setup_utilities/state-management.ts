@@ -674,11 +674,14 @@ export async function migrateLegacyRunnersToProfiles(
 }
 
 export async function setWorkspaceState(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig) {
-  if (isActiveWorkspaceInitialized(wsConfig)) {
+  const filePath = path.join(wsConfig.rootPath, ".vscode", "zephyr-ide.json");
+  // Do not create the file just to hold an empty project list: binding a
+  // folder to a workspace alone writes nothing into it.
+  const hasProjects = Object.keys(wsConfig.projects ?? {}).length > 0;
+  if (isActiveWorkspaceInitialized(wsConfig) && (hasProjects || fs.pathExistsSync(filePath))) {
     // Merge the projects field into any existing zephyr-ide.json so we don't
     // wipe out other top-level keys (e.g. `toolchains`, `blobs`, custom vars)
     // that the user may have added or that other helpers manage.
-    const filePath = path.join(wsConfig.rootPath, ".vscode", "zephyr-ide.json");
     let existing: Record<string, any> = {};
     try {
       if (fs.pathExistsSync(filePath)) {
