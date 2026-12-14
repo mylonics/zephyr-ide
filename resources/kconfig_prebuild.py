@@ -17,7 +17,8 @@ usage: kconfig_prebuild.py ZEPHYR_BASE OUT_DIR [--west-topdir DIR] [--force]
 
 Prints one JSON object on stdout:
     {"env": {...}, "cached": bool, "boards": N, "socs": N, "modules": N,
-     "warnings": [...]}
+     "warnings": [...], "timings": {"modules": s, "boards": s, "devicetree": s}}
+("timings" only when the inputs were generated, not reused.)
 Exit status 2 means the Zephyr tree is too old for this mode (no hardware
 model v2 scripts); the caller falls back to syntax-only support.
 
@@ -33,6 +34,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Dict, List
 
@@ -122,7 +124,7 @@ def _modules(zb: Path, out: Path, topdir: Path, warnings: List[str]) -> int:
            "--settings-out", str(out / "settings_file.txt")]
     env = dict(os.environ, ZEPHYR_BASE=str(zb))
     try:
-        subprocess.run(cmd, check=True, cwd=str(topdir or zb), env=env,
+        subprocess.run(cmd, check=True, cwd=str(topdir or zb), env=env, stdin=subprocess.DEVNULL,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
         detail = getattr(exc, "output", b"") or b""
@@ -205,7 +207,8 @@ def _devicetree(zb: Path, out: Path, warnings: List[str]) -> None:
            "--kconfig-out", str(out / "Kconfig.dts"), "--bindings-dirs",
            *[str(b) for b in bindings if b.is_dir()]]
     try:
-        subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+        subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
         warnings.append(f"Devicetree symbols unavailable: {exc}")
         (out / "Kconfig.dts").write_text("")
@@ -252,12 +255,25 @@ def main() -> int:
     else:
         out.mkdir(parents=True, exist_ok=True)
         warnings: List[str] = []
+        timings: Dict[str, float] = {}
+        started = time.monotonic()
+
+        def lap(step: str) -> None:
+            nonlocal started
+            now = time.monotonic()
+            timings[step] = round(now - started, 2)
+            started = now
+
         modules = _modules(zb, out, topdir, warnings)
+        lap("modules")
         summary = _hardware(zb, out)
+        lap("boards")
         _devicetree(zb, out, warnings)
+        lap("devicetree")
         summary.update({"modules": modules, "warnings": warnings})
         stamp_file.write_text(json.dumps({"stamp": stamp, "summary": summary}))
         result.update(summary)
+        result["timings"] = timings
 
     # ZEPHYR_<NAME>_MODULE_DIR variables for the module Kconfig files.
     try:

@@ -149,6 +149,7 @@ import {
 import { detectExistingWorkspace, adoptExistingWorkspace, runAutoSetupOnActivation } from "./setup_utilities/auto-setup";
 import {
   initializeDtsExt,
+  initializeDtsExtIfReady,
   printContexts,
   registerDtsLspListeners,
   syncDtsContext,
@@ -315,6 +316,11 @@ function resolveLocalBindSlot(contextValue: string): "flash" | "debug" | "attach
     return "debug";
   }
   return undefined;
+}
+
+/** Status bar text for the active project: just the icon when there is none. */
+function activeProjectStatusText(wsConfig: WorkspaceConfig): string {
+  return wsConfig.activeProject ? `$(folder) ${wsConfig.activeProject}` : "$(folder)";
 }
 
 function createStatusBarButton(
@@ -790,8 +796,8 @@ export async function activate(context: vscode.ExtensionContext) {
 
   /** Update status bar buttons to reflect the currently active project/build/runner. */
   function refreshStatusBar(updateProject = false) {
-    if (updateProject && wsConfig.activeProject) {
-      activeProjectDisplay.text = `$(folder) ${wsConfig.activeProject}`;
+    if (updateProject) {
+      activeProjectDisplay.text = activeProjectStatusText(wsConfig);
     }
     const resolved = resolveActiveProjectBuild(wsConfig);
     if (resolved) {
@@ -847,9 +853,9 @@ export async function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.update-status", () => {
-      if (wsConfig.activeProject) {
-        refreshStatusBar(true);
-      }
+      // Also without an active project, so a removed project or build is
+      // not left on the status bar.
+      refreshStatusBar(true);
       // Runs after every UI refresh, so it also catches an active build that
       // was removed or changed, and builds run outside Zephyr IDE. It only
       // contacts dts-lsp when the active build or its build_info.yml changed.
@@ -1155,7 +1161,7 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   activeProjectDisplay = createStatusBarButton(context,
-    "zephyr-ide.set-active-project", `$(folder) ${wsConfig.activeProject}`, vscode.l10n.t("Zephyr IDE Select Active Project"));
+    "zephyr-ide.set-active-project", activeProjectStatusText(wsConfig), vscode.l10n.t("Zephyr IDE Select Active Project"));
 
   activeBuildDisplay = createStatusBarButton(context,
     "zephyr-ide.set-active-build", ``, vscode.l10n.t("Select Active Build"));
@@ -1279,6 +1285,7 @@ export async function activate(context: vscode.ExtensionContext) {
       }
       reloadEnvironmentVariables(context, setupState);
       await saveSetupState(context, wsConfig, globalConfig);
+      void initializeDtsExtIfReady(setupState, wsConfig);
       void vscode.commands.executeCommand("zephyr-ide.update-web-view");
       if (venvConfigured && zephyrFound) {
         void vscode.window.showInformationMessage(vscode.l10n.t("Zephyr environment configured. Zephyr directory: {0}", setupState.zephyrDir));

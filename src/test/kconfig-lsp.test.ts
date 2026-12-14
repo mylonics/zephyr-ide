@@ -23,6 +23,7 @@ import { pathToFileURL } from "url";
 import {
   boardFileStems,
   contextAllHardware,
+  contextForActiveBuild,
   contextFromBuildDir,
   listBuildFragments,
 } from "../kconfig_lsp/kconfig-lsp-context";
@@ -32,6 +33,7 @@ import type { SetupState, WorkspaceConfig } from "../setup_utilities/types";
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const SERVER = path.join(REPO_ROOT, "resources", "kconfig_lsp.py");
+const PREBUILD = path.join(REPO_ROOT, "resources", "kconfig_prebuild.py");
 
 // ---------------------------------------------------------------------------
 // Fixture
@@ -226,6 +228,20 @@ suite("Kconfig language server - build context", () => {
     assert.strictEqual(ctx.env["BOARD"], "acme");
     assert.ok(ctx.dotConfig?.endsWith(path.join("zephyr", ".config")));
   });
+
+  test("contextForActiveBuild keeps the build's context while Build Pristine has removed its cache", () => {
+    const buildDir = path.join(dir, "build");
+    fs.outputFileSync(path.join(dir, "zephyr", "Kconfig"), "");
+    fs.outputFileSync(path.join(buildDir, "CMakeCache.txt"), `ZEPHYR_BASE:PATH=${path.join(dir, "zephyr")}\n`);
+    const ctx = contextForActiveBuild(buildDir, "app/build", undefined);
+    assert.ok(ctx);
+
+    fs.removeSync(buildDir);
+    assert.strictEqual(contextForActiveBuild(buildDir, "app/build", ctx), ctx, "pristine build in progress");
+    assert.strictEqual(contextForActiveBuild(buildDir, "app/build", undefined), undefined, "nothing to keep");
+    assert.strictEqual(contextForActiveBuild(path.join(dir, "other"), "app/other", ctx), undefined,
+      "another build is not configured yet");
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -411,10 +427,12 @@ suite("Kconfig language server - end-to-end over stdio", function () {
       "",
     ].join("\n"));
     const byLine = new Map<number, string[]>();
-    for (const d of await diagnosticsFor(fixture.prjConf)) {
+    const diags = await diagnosticsFor(fixture.prjConf);
+    for (const d of diags) {
       const line = d.range.start.line;
       byLine.set(line, [...(byLine.get(line) ?? []), d.code]);
     }
+    assert.match(diags.find((d) => d.range.start.line === 2)!.message, /Allowed range: \[1, 10\]/);
     assert.deepStrictEqual(Object.fromEntries([...byLine.entries()].sort((a, b) => a[0] - b[0])), {
       1: ["not-applied"],
       2: ["not-applied"],
@@ -435,6 +453,17 @@ suite("Kconfig language server - end-to-end over stdio", function () {
     assert.match(hover.contents.value, /CONFIG\\_FOO/);
     assert.match(hover.contents.value, /Foo help text/);
     assert.match(hover.contents.value, /Value \(app\/build\): `n`/);
+  });
+
+  test("hovers a symbol with a range", async () => {
+    // Zephyr's kconfiglib stores ranges as (low, high, cond, loc), upstream's
+    // as (low, high, cond); the server must handle both.
+    const hover = await client.request("textDocument/hover", {
+      textDocument: { uri: uri(fixture.prjConf) },
+      position: { line: 2, character: 9 },
+    });
+    assert.match(hover.contents.value, /CONFIG\\_BAZ/);
+    assert.match(hover.contents.value, /Range: `\[1, 10\]`/);
   });
 
   test("checks other fragments for syntax only", async () => {
@@ -462,6 +491,9 @@ suite("Kconfig language server - end-to-end over stdio", function () {
     const resolved = await client.request("completionItem/resolve",
       names.items.find((i: { label: string }) => i.label === "CONFIG_FOO"));
     assert.match(resolved.documentation.value, /Foo help text/);
+    const resolvedRange = await client.request("completionItem/resolve",
+      names.items.find((i: { label: string }) => i.label === "CONFIG_BAZ"));
+    assert.match(resolvedRange.documentation.value, /Range: `\[1, 10\]`/);
 
     client.notify("textDocument/didChange", {
       textDocument: { uri: uri(fixture.prjConf), version: 2 },
@@ -663,7 +695,12 @@ suite("Kconfig language server - before the first build", function () {
       "config CORE_OPTION", '\tbool "Core option"', "",
     ].join("\n"));
     w("boards/acme/Kconfig.acme", 'config ACME_BOARD_OPTION\n\tbool "Acme option"\n');
+    // The generator and its scripts read stdin to EOF: a process that
+    // inherited the server's LSP pipe would block (on Windows even Python
+    // startup does). list_boards runs inside the generator's own process.
     w("scripts/list_boards.py", [
+      "import os, sys",
+      "if not os.environ.get('ZIDE_TEST_STDIN_OPEN'): sys.stdin.read()",
       "from pathlib import Path",
       "class B:",
       "    def __init__(self, name, d): self.name = name; self.directories = [d]",
@@ -678,10 +715,15 @@ suite("Kconfig language server - before the first build", function () {
       "def find_v2_archs(args): return {'archs': []}", "",
     ].join("\n"));
     const counter = JSON.stringify(path.join(dir, "module-runs"));
+    // While this file exists the generator blocks, like a slow first run.
+    const hold = JSON.stringify(path.join(dir, "hold-generator"));
     const moduleKconfig = JSON.stringify(path.join(dir, "fakemod", "Kconfig").replace(/\\/g, "/"));
     fs.outputFileSync(path.join(dir, "fakemod", "Kconfig"), 'config FAKEMOD_FEATURE\n\tbool "Fake module feature"\n');
     w("scripts/zephyr_module.py", [
-      "import argparse, os",
+      "import argparse, os, sys, time",
+      "sys.stdin.read()",
+      `t = time.time()`,
+      `while os.path.exists(${hold}) and time.time() - t < 30: time.sleep(0.05)`,
       "p = argparse.ArgumentParser()",
       "for a in ('--zephyr-base', '--kconfig-out', '--sysbuild-kconfig-out', '--settings-out'): p.add_argument(a)",
       "a = p.parse_args()",
@@ -696,6 +738,7 @@ suite("Kconfig language server - before the first build", function () {
     ].join("\n"));
     w("scripts/dts/gen_driver_kconfig_dts.py", [
       "import sys",
+      "sys.stdin.read()",
       "out = sys.argv[sys.argv.index('--kconfig-out') + 1]",
       "open(out, 'w').write('config DT_HAS_FAKE_ENABLED\\n\\tdef_bool y\\n')", "",
     ].join("\n"));
@@ -745,6 +788,81 @@ suite("Kconfig language server - before the first build", function () {
     client.notify("zephyr-ide/kconfig/reload", {});
     await client.waitFor((m) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "ready");
     assert.strictEqual(runs(), 2, "regenerated");
+  });
+
+  test("a build's tree does not wait for the all-boards generator", async () => {
+    const hold = path.join(dir, "hold-generator");
+    const build = writeFixture();
+    const before = runs();
+    fs.outputFileSync(hold, "");
+    try {
+      client.clear();
+      client.notify("zephyr-ide/kconfig/reload", {});
+      await client.waitFor((m) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "loading");
+      // A dashboard on a configured build opens while the generator is blocked.
+      const opened = await client.request("zephyr-ide/kconfig/session", {
+        op: "open", fresh: false,
+        context: { label: "app/build", kconfigRoot: build.kconfig, env: {}, dotConfig: build.dotConfig, buildDir: build.buildDir },
+      });
+      assert.ok(opened.session);
+      assert.strictEqual(runs(), before, "the generator is still running");
+      await client.request("zephyr-ide/kconfig/session", { op: "close", session: opened.session });
+    } finally {
+      fs.removeSync(hold);
+      fs.removeSync(build.dir);
+    }
+    await client.waitFor((m) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "ready");
+    assert.strictEqual(runs(), before + 1);
+  });
+
+  test("an all-boards load the editor no longer needs is skipped and redone on return", async () => {
+    const hold = path.join(dir, "hold-generator");
+    const build = writeFixture();
+    const before = runs();
+    const ready = (m: Message) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "ready";
+    fs.outputFileSync(hold, "");
+    try {
+      client.clear();
+      client.notify("zephyr-ide/kconfig/reload", {});
+      await client.waitFor((m) => m.method === "zephyr-ide/kconfig/status" && m.params.state === "loading");
+      // The first build finished: the editor moves to it while the generator is blocked.
+      client.notify("zephyr-ide/kconfig/setContext", { context: {
+        label: "app/build", kconfigRoot: build.kconfig, env: {}, dotConfig: build.dotConfig,
+        buildDir: build.buildDir, appDir: build.appDir, confFiles: [build.prjConf],
+      } });
+      assert.doesNotMatch((await client.waitFor(ready)).params.message, /all boards/);
+
+      fs.removeSync(hold);
+      for (const deadline = Date.now() + 20000; runs() === before && Date.now() < deadline;) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.strictEqual(runs(), before + 1, "the generator finished");
+      // Back on all boards: loaded again, from the generator's cache.
+      client.clear();
+      client.notify("zephyr-ide/kconfig/setContext", { context });
+      assert.match((await client.waitFor(ready)).params.message, /all boards/);
+      assert.strictEqual(runs(), before + 1, "cached");
+    } finally {
+      fs.removeSync(hold);
+      fs.removeSync(build.dir);
+    }
+  });
+
+  test("the generator's own steps do not inherit its stdin", async () => {
+    // Started with a stdin pipe that stays open, like the server's.
+    const child = spawn(py!.executable, [PREBUILD, zephyr, path.join(dir, "direct"), "--force"],
+      { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ZIDE_TEST_STDIN_OPEN: "1" } });
+    let stdout = "";
+    child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
+    const code = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => { child.kill(); resolve(null); }, 20000);
+      child.on("exit", (exitCode) => { clearTimeout(timer); resolve(exitCode); });
+    });
+    child.stdin.end();
+    assert.strictEqual(code, 0, "the generator finished");
+    const result = JSON.parse(stdout);
+    assert.deepStrictEqual(result.warnings, []);
+    assert.deepStrictEqual(Object.keys(result.timings), ["modules", "boards", "devicetree"]);
   });
 });
 

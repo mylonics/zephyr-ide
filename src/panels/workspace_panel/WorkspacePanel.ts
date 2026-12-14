@@ -27,6 +27,7 @@ import { parseWestConfigManifestPath, findWestTopDir } from "../../setup_utiliti
 import { detectExistingWorkspace, adoptExistingWorkspace, formatDetectedWorkspace } from "../../setup_utilities/auto-setup";
 import { configureExistingVenvEnvironment, getVenvPath } from "../../setup_utilities/workspace-config";
 import { setSetupState, setWorkspaceState, setExternalSetupState } from "../../setup_utilities/state-management";
+import { initializeDtsExtIfReady } from "../../setup_utilities/dts_interface";
 import { reloadEnvironmentVariables } from "../../utilities/utils";
 import {
   workspaceSetupFromWestGit,
@@ -400,6 +401,7 @@ export class WorkspacePanel {
           this.currentWsConfig.activeSetupState.setupPath,
           this.currentWsConfig.activeSetupState,
         );
+        void initializeDtsExtIfReady(this.currentWsConfig.activeSetupState, this.currentWsConfig);
       }
       await setWorkspaceState(this._context, this.currentWsConfig);
       this._uiMode = undefined;

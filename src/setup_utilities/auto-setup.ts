@@ -36,7 +36,7 @@ import { configureExistingVenvEnvironment, getVenvPath, loadProjectsFromFile, re
 import { findWestTopDir, parseWestConfigManifest, parseWestConfigZephyrBase } from "./west-config-parser";
 import { getModuleVersion, scanAndSetZephyrDirAndVersion, ZephyrVersionNumber } from "./modules";
 import { listAvailableSDKs } from "./west_sdk";
-import { initializeDtsExt } from "./dts_interface";
+import { initializeDtsExtIfReady } from "./dts_interface";
 import { reloadEnvironmentVariables } from "../utilities/utils";
 import { outputInfo, outputWarning, showOutput } from "../utilities/output";
 
@@ -85,6 +85,23 @@ function sdkSource(): DetectedSdk["source"] {
   return "default";
 }
 
+/** Zephyr base of a west workspace: `[zephyr] base` in `.west/config`, else `<topDir>/zephyr`. */
+function westZephyrBase(topDir: string): string {
+  const base = parseWestConfigZephyrBase(topDir);
+  return base ? (path.isAbsolute(base) ? base : path.join(topDir, base)) : path.join(topDir, "zephyr");
+}
+
+/** Whether `folder` is `tree` or inside it (case-insensitive on Windows). */
+function isSameOrInside(folder: string, tree: string): boolean {
+  const comparable = (p: string) => {
+    const normalized = path.normalize(p).replace(/\/+$/, "");
+    return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+  };
+  const f = comparable(folder);
+  const t = comparable(tree);
+  return f === t || f.startsWith(t + "/");
+}
+
 /**
  * Inspect `startDir` (and its parents, the way `west` itself does) for an
  * existing west workspace. Read-only.
@@ -128,8 +145,7 @@ export async function detectExistingWorkspace(startDir: string, explicitTopDir?:
     result.manifestFileExists = fs.pathExistsSync(result.manifestFile);
   }
 
-  const base = parseWestConfigZephyrBase(topDir);
-  const zephyrBase = base ? (path.isAbsolute(base) ? base : path.join(topDir, base)) : path.join(topDir, "zephyr");
+  const zephyrBase = westZephyrBase(topDir);
   const zephyrVersion = getModuleVersion(zephyrBase);
   if (zephyrVersion) {
     result.zephyrBase = zephyrBase;
@@ -219,6 +235,7 @@ function logDetectedWorkspace(label: string, info: DetectedWorkspace) {
  * directory and version, and the readiness flags. Runs no west or pip
  * commands that change the workspace and asks nothing.
  *
+ * @param options.applyWorkspaceFiles see `setSetupState` (default true).
  * @returns false when `info` has no west workspace to adopt.
  */
 export async function adoptExistingWorkspace(
@@ -227,12 +244,13 @@ export async function adoptExistingWorkspace(
   globalConfig: GlobalConfig,
   info: DetectedWorkspace,
   label = "Workspace Detection",
+  options: { applyWorkspaceFiles?: boolean } = {},
 ): Promise<boolean> {
   if (!info.topDir) { return false; }
   outputInfo(label, `Using existing west workspace at ${info.topDir}`);
   logDetectedWorkspace(label, info);
 
-  await setSetupState(context, wsConfig, globalConfig, info.topDir);
+  await setSetupState(context, wsConfig, globalConfig, info.topDir, options);
   const setupState = wsConfig.activeSetupState;
   if (!setupState) { return false; }
 
@@ -255,9 +273,7 @@ export async function adoptExistingWorkspace(
   await saveSetupState(context, wsConfig, globalConfig);
   await setWorkspaceState(context, wsConfig);
   await loadProjectsFromFile(wsConfig);
-  if (venvConfigured) {
-    void initializeDtsExt(setupState, wsConfig);
-  }
+  void initializeDtsExtIfReady(setupState, wsConfig);
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
   return true;
 }
@@ -273,12 +289,13 @@ export async function markDirectoryAsSetup(
   globalConfig: GlobalConfig,
   dir: string,
   label = "Workspace Setup",
+  options: { applyWorkspaceFiles?: boolean } = {},
 ): Promise<boolean> {
   if (!fs.pathExistsSync(dir)) {
     outputWarning(label, `Cannot mark workspace as set up: ${dir} does not exist.`);
     return false;
   }
-  await setSetupState(context, wsConfig, globalConfig, dir);
+  await setSetupState(context, wsConfig, globalConfig, dir, options);
   const setupState = wsConfig.activeSetupState;
   if (!setupState) { return false; }
 
@@ -297,6 +314,7 @@ export async function markDirectoryAsSetup(
   await saveSetupState(context, wsConfig, globalConfig);
   await setWorkspaceState(context, wsConfig);
   await loadProjectsFromFile(wsConfig);
+  void initializeDtsExtIfReady(setupState, wsConfig);
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
   return true;
 }
@@ -382,9 +400,19 @@ export async function runAutoSetupOnActivation(
   );
   outputInfo(label, `zephyr-ide.autoSetup is "${mode}"; setting up ${configuredPath ?? wsConfig.rootPath}`);
 
+  // Opening Zephyr's own repository (e.g. the zephyr folder of the west
+  // workspace) binds it like any other folder, but it is not an application
+  // folder: write no settings, .gitignore or extensions.json into it.
+  const zephyrTreeOptions = (topDir: string) => {
+    const zephyrBase = westZephyrBase(topDir);
+    if (!isSameOrInside(wsConfig.rootPath, zephyrBase)) { return {}; }
+    outputInfo(label, `The open folder is part of the Zephyr tree (${zephyrBase}); not writing workspace files into it.`);
+    return { applyWorkspaceFiles: false };
+  };
+
   if (mode === "mark-as-setup") {
     const dir = configuredPath ?? findWestTopDir(wsConfig.rootPath) ?? wsConfig.rootPath;
-    return await markDirectoryAsSetup(context, wsConfig, globalConfig, dir, label);
+    return await markDirectoryAsSetup(context, wsConfig, globalConfig, dir, label, zephyrTreeOptions(dir));
   }
 
   const info = await detectExistingWorkspace(wsConfig.rootPath, configuredPath);
@@ -396,7 +424,7 @@ export async function runAutoSetupOnActivation(
     return false;
   }
 
-  const adopted = await adoptExistingWorkspace(context, wsConfig, globalConfig, info, label);
+  const adopted = await adoptExistingWorkspace(context, wsConfig, globalConfig, info, label, zephyrTreeOptions(info.topDir));
   const missing = describeMissing(info);
   if (adopted && missing.length > 0) {
     void showAutoSetupWarning(vscode.l10n.t(

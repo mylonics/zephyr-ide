@@ -16,9 +16,11 @@ limitations under the License.
 */
 
 import * as assert from "assert";
+import * as fs from "fs-extra";
+import * as os from "os";
 import * as path from "upath";
 
-import { getBuildFolder, ProjectConfig } from "../project_utilities/project";
+import { deletableBuildFolder, getBuildFolder, ProjectConfig } from "../project_utilities/project";
 import type { BuildConfig } from "../project_utilities/build_selector";
 import type { WorkspaceConfig } from "../setup_utilities/types";
 
@@ -138,5 +140,37 @@ suite("getBuildFolder Test Suite", () => {
         path.join("/workspace", "apps/myapp", "my_build"),
       );
     }
+  });
+});
+
+suite("deletableBuildFolder Test Suite", () => {
+  let root: string;
+
+  setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "zide-remove-build-")); });
+  teardown(() => { fs.removeSync(root); });
+
+  function workspace(builds: Record<string, string | undefined>): WorkspaceConfig {
+    const project = makeProject("app");
+    for (const [name, relPath] of Object.entries(builds)) {
+      project.buildConfigs[name] = makeBuild(name, relPath);
+    }
+    return { rootPath: root, projects: { app: project } } as unknown as WorkspaceConfig;
+  }
+
+  test("offers a configured build folder", () => {
+    fs.outputFileSync(path.join(root, "app", "b1", "CMakeCache.txt"), "");
+    assert.strictEqual(deletableBuildFolder(workspace({ b1: undefined }), "app", "b1"), path.join(root, "app", "b1"));
+  });
+
+  test("never offers a folder that is not a CMake build folder", () => {
+    // A build relPath pointing at the project's sources.
+    fs.outputFileSync(path.join(root, "app", "CMakeLists.txt"), "");
+    assert.strictEqual(deletableBuildFolder(workspace({ b1: "app" }), "app", "b1"), undefined);
+    assert.strictEqual(deletableBuildFolder(workspace({ b2: undefined }), "app", "b2"), undefined, "missing folder");
+  });
+
+  test("does not offer a folder another build uses", () => {
+    fs.outputFileSync(path.join(root, "out", "CMakeCache.txt"), "");
+    assert.strictEqual(deletableBuildFolder(workspace({ b1: "out", b2: "out" }), "app", "b1"), undefined);
   });
 });

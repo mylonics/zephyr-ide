@@ -21,8 +21,10 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 
-import { getUseClangd } from "../setup_utilities/workspace-config";
+import { getUseClangd, loadProjectsFromFile } from "../setup_utilities/workspace-config";
 import { detectInstalledSDKVersion, listAvailableSDKs } from "../setup_utilities/west_sdk";
+import { setWorkspaceState } from "../setup_utilities/state-management";
+import { WorkspaceConfig } from "../setup_utilities/types";
 
 /**
  * Opening a window must not change user settings or create folders. These
@@ -82,6 +84,33 @@ suite("Activation Side Effects Test Suite", () => {
                 await config().update("zephyr-ide.toolchainDirectory", savedToolchainDir.globalValue, vscode.ConfigurationTarget.Global);
             }
             fs.rmSync(fakeHome, { recursive: true, force: true });
+        }
+    });
+
+    test("binding a folder without projects does not create .vscode/zephyr-ide.json", async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "zide-bind-"));
+        const file = path.join(root, ".vscode", "zephyr-ide.json");
+        const context = { workspaceState: { update: async () => { /* no-op */ } } } as unknown as vscode.ExtensionContext;
+        const ws = {
+            rootPath: root, projects: {}, projectStates: {},
+            activeSetupState: { initialized: true, setupPath: path.dirname(root) },
+        } as unknown as WorkspaceConfig;
+        try {
+            // What binding a folder does (startup, automatic setup): load, then save.
+            await loadProjectsFromFile(ws);
+            await setWorkspaceState(context, ws);
+            assert.strictEqual(fs.existsSync(file), false, "an empty project list is not written");
+
+            ws.projects = { app: { name: "app" } } as unknown as WorkspaceConfig["projects"];
+            await setWorkspaceState(context, ws);
+            assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).projects), ["app"]);
+
+            ws.projects = {};
+            await setWorkspaceState(context, ws);
+            assert.deepStrictEqual(JSON.parse(fs.readFileSync(file, "utf8")).projects, {},
+                "removing the last project still updates an existing file");
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
         }
     });
 });

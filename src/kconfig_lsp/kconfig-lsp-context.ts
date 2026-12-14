@@ -138,6 +138,26 @@ export function contextFromBuildDir(buildDir: string, label: string): KconfigLsp
 }
 
 /**
+ * The editor's context for the active build. While its CMake cache is
+ * missing because Build Pristine deleted the build folder, the build's
+ * previous context is kept, so the server keeps that tree (and reloads it
+ * when Kconfig writes the new .config) instead of switching to every board.
+ */
+export function contextForActiveBuild(
+  buildDir: string,
+  label: string,
+  previous: KconfigLspContext | undefined,
+): KconfigLspContext | undefined {
+  const ctx = contextFromBuildDir(buildDir, label);
+  if (ctx || !previous?.buildDir || previous.label !== label) { return ctx; }
+  const comparable = (p: string) => {
+    const normalized = path.normalize(p);
+    return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+  };
+  return comparable(previous.buildDir) === comparable(buildDir) ? previous : undefined;
+}
+
+/**
  * Context when the active build has not been configured yet: the "all
  * hardware" tree - every board, SoC, arch and module of the workspace - as
  * Zephyr's CI compliance check parses it.  The server generates the inputs
