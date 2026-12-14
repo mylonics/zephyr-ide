@@ -20,8 +20,6 @@ import * as path from "upath";
 import * as nativePath from "path";
 import * as fs from "fs-extra";
 import * as https from "https";
-import * as http from "http";
-import * as crypto from "crypto";
 import * as os from "os";
 import * as cp from "child_process";
 
@@ -34,6 +32,8 @@ import { sdkVersions, toolchainTargets } from "../defines";
 import { SetupProgressTracker } from "./setup-progress";
 import { MultiStepInput, InputStep } from "../utilities/multistepQuickPick";
 import { compareVersions } from "compare-versions";
+import { downloadFile, computeSha256 } from "../utilities/download";
+import { ensure7zr } from "./managed_tools";
 
 /** Event emitter for SDK install progress, mirroring the workspace setup progress pattern. */
 const _onSDKProgress = new vscode.EventEmitter<import("./setup-progress").SetupProgressEvent>();
@@ -140,56 +140,6 @@ function httpsGet(url: string, headers: Record<string, string> = {}): Promise<{ 
     });
 }
 
-function downloadFile(
-    url: string,
-    destPath: string,
-    headers: Record<string, string> = {},
-    onProgress?: (downloaded: number, total: number) => void
-): Promise<void> {
-    return new Promise((resolve, reject) => {
-        // originHost is used to strip auth headers on cross-origin redirects
-        // (GitHub asset URLs redirect to S3/CloudFront CDN).
-        const originHost = new URL(url).hostname;
-
-        const follow = (currentUrl: string) => {
-            const parsed = new URL(currentUrl);
-            const mod: typeof https | typeof http = parsed.protocol === "https:" ? https : http;
-            // Strip auth headers when redirected to a different hostname to
-            // avoid leaking the GitHub token to third-party CDNs.
-            const safeHeaders = parsed.hostname === originHost
-                ? { "User-Agent": "zephyr-ide-vscode", ...headers }
-                : { "User-Agent": "zephyr-ide-vscode" };
-            const options = {
-                hostname: parsed.hostname,
-                path: parsed.pathname + parsed.search,
-                headers: safeHeaders,
-            };
-            const req = mod.get(options, (res) => {
-                if (res.statusCode === 301 || res.statusCode === 302 || res.statusCode === 307 || res.statusCode === 308) {
-                    const location = res.headers.location;
-                    if (location) { follow(location); return; }
-                }
-                if (res.statusCode !== 200) {
-                    reject(new Error(`HTTP ${res.statusCode} downloading ${currentUrl}`));
-                    return;
-                }
-                const total = parseInt(res.headers["content-length"] ?? "0", 10);
-                let downloaded = 0;
-                const out = fs.createWriteStream(destPath);
-                res.on("data", (chunk: Buffer) => {
-                    downloaded += chunk.length;
-                    if (onProgress) { onProgress(downloaded, total); }
-                });
-                res.pipe(out);
-                out.on("finish", () => resolve());
-                out.on("error", reject);
-                res.on("error", reject);
-            });
-            req.on("error", reject);
-        };
-        follow(url);
-    });
-}
 
 // ---------------------------------------------------------------------------
 // GitHub releases
@@ -307,6 +257,29 @@ function is7ZipAvailable(): boolean {
 }
 
 /**
+ * Ensure the managed 7zr.exe is installed and also available as `7z.exe` in
+ * the same folder, so tools that call `7z x ...` (the SDK's setup.cmd) use it.
+ * Returns that folder, or undefined if 7zr.exe could not be installed.
+ */
+async function ensure7zrAs7z(): Promise<string | undefined> {
+    const sevenZr = await ensure7zr();
+    if (!sevenZr) {
+        return undefined;
+    }
+    const dir = nativePath.dirname(sevenZr);
+    const alias = nativePath.join(dir, "7z.exe");
+    try {
+        if (!(await fs.pathExists(alias))) {
+            await fs.copy(sevenZr, alias);
+        }
+        return dir;
+    } catch (err) {
+        outputWarning("SDK Setup", `Could not create 7z.exe alias for ${sevenZr}: ${String(err)}`);
+        return undefined;
+    }
+}
+
+/**
  * Returns the path to the bundled shims directory containing `7z.cmd`.
  * The shim delegates `7z x` to Windows bsdtar (libarchive) so that setup.cmd
  * works on machines without a standalone 7-Zip install.
@@ -352,10 +325,20 @@ async function extractArchive(archivePath: string, outDir: string): Promise<void
 
     outputInfo("SDK Install", `tar failed (exit ${tarResult.code}), trying 7z fallback...`);
 
-    // Fall back to 7-Zip if installed (older Windows or tar unavailable)
+    // Fall back to 7-Zip. Windows bsdtar exits 1 on some SDK .7z archives
+    // (e.g. entries with non-ASCII names), so a 7-Zip extractor is needed even
+    // on Windows 11. Use an installed 7-Zip if present, otherwise download the
+    // pinned standalone 7zr.exe into ~/.zephyr_ide/tools (no admin, no PATH change).
     const ext = archivePath.toLowerCase();
     if (ext.endsWith(".7z") || ext.endsWith(".zip")) {
-        const sevenZResult = await runProcessSync("7z", ["x", archivePath, `-o${outDir}`, "-y"], outDir);
+        let sevenZip = "7z";
+        if (!is7ZipAvailable() && os.platform() === "win32" && ext.endsWith(".7z")) {
+            const sevenZr = await ensure7zr();
+            if (sevenZr) {
+                sevenZip = sevenZr;
+            }
+        }
+        const sevenZResult = await runProcessSync(sevenZip, ["x", archivePath, `-o${outDir}`, "-y"], outDir);
         if (sevenZResult.code === 0) {
             return;
         }
@@ -386,11 +369,18 @@ async function runSdkSetup(
     }
 
     // On Windows, setup.cmd uses 7-Zip internally to extract toolchain archives.
-    // If 7-Zip is not on PATH, prepend the bundled shim directory (resources/shims/7z.cmd)
-    // which delegates `7z x` to Windows bsdtar (libarchive) — available on Windows 11+.
+    // If 7-Zip is not on PATH, prepend the managed 7zr.exe folder; if that cannot
+    // be downloaded, fall back to the bundled shim (resources/shims/7z.cmd), which
+    // delegates `7z x` to Windows bsdtar (libarchive) — available on Windows 11+.
     let setupEnv: NodeJS.ProcessEnv | undefined;
     if (isWindows && !is7ZipAvailable()) {
-        if (extensionPath) {
+        // Prefer a real 7-Zip: the managed 7zr.exe, exposed as `7z` via a
+        // copy in its own folder. bsdtar (the shim) fails on some entries.
+        const sevenZrDir = await ensure7zrAs7z();
+        if (sevenZrDir) {
+            outputInfo("SDK Setup", `7-Zip not found; using managed 7zr.exe at ${sevenZrDir}`);
+            setupEnv = prependWindowsPath(process.env, sevenZrDir);
+        } else if (extensionPath) {
             const shimDir = get7zShimDir(extensionPath);
             outputInfo("SDK Setup", `7-Zip not found; using bsdtar shim at ${shimDir}`);
             setupEnv = prependWindowsPath(process.env, shimDir);
@@ -441,15 +431,6 @@ async function runSdkSetup(
 // SHA-256 verification
 // ---------------------------------------------------------------------------
 
-async function computeSha256(filePath: string): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const hash = crypto.createHash("sha256");
-        const stream = fs.createReadStream(filePath);
-        stream.on("data", (chunk: Buffer) => hash.update(chunk));
-        stream.on("end", () => resolve(hash.digest("hex")));
-        stream.on("error", reject);
-    });
-}
 
 function parseSha256File(content: string, filename: string): string | undefined {
     for (const line of content.split("\n")) {
@@ -639,7 +620,8 @@ const MIN_SUPPORTED_VERSION = "0.14.1";
  * own setup script to register CMake packages and install the requested toolchains.
  *
  * No Python / west / venv required — uses the GitHub REST API and system
- * tar / 7z for extraction, both of which are installed as host tools.
+ * tar for extraction, falling back to 7-Zip (an installed copy, or the
+ * managed 7zr.exe downloaded on Windows) when tar cannot extract the archive.
  *
  * @param sdkVersion  Explicit semver string, or undefined to install "latest".
  * @param toolchains  ["all"] to install all toolchains, or specific names.

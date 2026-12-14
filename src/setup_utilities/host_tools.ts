@@ -20,6 +20,7 @@ import * as fs from "fs-extra";
 import { executeTaskHelper, getPlatformArch, getPlatformNameAsync, executeShellCommand, logDual } from "../utilities/utils";
 import { outputInfo, outputWarning, outputError, notifyWarning } from "../utilities/output";
 import manifestData from "./host-tools-manifest.json";
+import { getPythonBackend } from "./managed_tools";
 
 // Interfaces for the manifest structure
 export interface PackageManager {
@@ -48,7 +49,21 @@ export interface PythonVersionCheck {
 export interface PlatformPackage {
   name: string;
   package: string;
+  /**
+   * Shell command whose success means the package is present. The token
+   * `{python}` is replaced with the interpreter selected by the platform's
+   * Python `version_check` entry, so checks such as "are the headers
+   * installed" run against the same Python the venv is built from.
+   */
   check_command: string;
+  /**
+   * Only needed when the workspace venv is built from the system Python
+   * (`zephyr-ide.pythonBackend: "system"`). With the default uv backend the
+   * venv uses a uv-managed Python, so these entries are not required.
+   */
+  system_python_only?: boolean;
+  /** winget only: install scope (`user` avoids a UAC prompt). */
+  install_scope?: "user" | "machine";
   architectures?: string[];
   post_install_step?: string;
   /**
@@ -441,9 +456,25 @@ async function addDeadsnakesPPAIfNeeded(): Promise<boolean> {
 }
 
 /**
- * Get platform packages for the current platform
+ * Host tools required for the current platform and Python backend. Entries
+ * marked `system_python_only` are left out under the uv backend, so the
+ * panel, headless install/check and tools validation don't ask for a system
+ * Python the workspace won't use.
  */
 export async function getPlatformPackages(): Promise<PlatformPackage[]> {
+  const packages = await getAllPlatformPackages();
+  if (getPythonBackend() === "system") {
+    return packages;
+  }
+  return packages.filter(pkg => !pkg.system_python_only);
+}
+
+/**
+ * Every manifest package for the current platform, including the system
+ * Python entries. Used to locate the system interpreter (for the system
+ * backend, the uv fallback and `{python}` checks).
+ */
+async function getAllPlatformPackages(): Promise<PlatformPackage[]> {
   const manifest = loadHostToolsManifest();
   const manager = await getPackageManagerForPlatformAsync();
 
@@ -545,10 +576,17 @@ async function checkPythonVersion(
   minimum: [number, number]
 ): Promise<PythonVersionResult> {
   try {
-    const result = await executeShellCommand(`${pythonCommand} --version`, "", false);
+    // On Windows the probe runs through PowerShell, which reports a missing
+    // command as CLIXML progress/error records on stderr. Silence progress
+    // output so nothing but Python's own banner comes back.
+    const probe = process.platform === "win32"
+      ? `$ProgressPreference='SilentlyContinue'; ${pythonCommand} --version`
+      : `${pythonCommand} --version`;
+    const result = await executeShellCommand(probe, "", false);
 
-    // The shell command failed entirely (e.g. command not found).
-    if (result.stdout === undefined && !result.stderr) {
+    // The shell command failed (e.g. command not found). Python 2 prints its
+    // banner on stderr, so only treat stderr as meaningful if it has one.
+    if (result.stdout === undefined && !parsePythonVersion(result.stderr || "")) {
       return { valid: false, executable: pythonCommand, error: "Executable not found" };
     }
 
@@ -663,7 +701,7 @@ function parseMinimumVersion(s: string): [number, number] {
  * whatever generic `python3` resolves to on PATH.
  */
 export async function getDefaultPythonExecutable(): Promise<string> {
-  const packages = await getPlatformPackages();
+  const packages = await getAllPlatformPackages();
   const pythonPkg = packages.find(p => p.version_check !== undefined);
 
   if (pythonPkg?.version_check) {
@@ -682,6 +720,63 @@ export async function getDefaultPythonExecutable(): Promise<string> {
   // Fallback: use the same platform default as the pre-existing logic
   const platformName = await getPlatformNameAsync();
   return platformName === "linux" || platformName === "macos" ? "python3" : "python";
+}
+
+const PYTHON_PLACEHOLDER = "{python}";
+
+/**
+ * Replace the `{python}` token in a check command. Multi-token commands such
+ * as `py -3.12` are inserted as-is; paths with spaces are quoted.
+ */
+export function substitutePythonPlaceholder(command: string, python: string): string {
+  const needsQuotes = /\s/.test(python) && !/^py\s+-\d/.test(python);
+  const value = needsQuotes ? (process.platform === "win32" ? `& "${python}"` : `"${python}"`) : python;
+  return command.split(PYTHON_PLACEHOLDER).join(value);
+}
+
+/**
+ * The interpreter the platform's Python `version_check` entry selects, used
+ * to evaluate `{python}` checks. Falls back to whatever passes the floor-less
+ * probe so a check can still run (and fail meaningfully) on an old Python.
+ */
+async function getSelectedPythonForChecks(): Promise<string | undefined> {
+  const packages = await getAllPlatformPackages();
+  const pythonPkg = packages.find(p => p.version_check !== undefined);
+  if (!pythonPkg?.version_check) {
+    return undefined;
+  }
+  const minimum = parseMinimumVersion(pythonPkg.version_check.minimum);
+  const picked = await pickPythonExecutable(pythonPkg.version_check.candidates, minimum);
+  if (picked.valid && picked.executable) {
+    return picked.executable;
+  }
+  const any = await pickPythonExecutable(pythonPkg.version_check.candidates, [3, 0]);
+  return any.valid ? any.executable : undefined;
+}
+
+/**
+ * Build the winget install command. Packages are always matched by exact id
+ * (`--id <id> --exact`): bare names are resolved by winget's search, which
+ * can match nothing or the wrong package (e.g. `python` stopped resolving
+ * once Python.PythonInstallManager was published).
+ */
+export function buildWingetInstallCommand(pkg: Pick<PlatformPackage, "package" | "install_scope">): string {
+  const scope = pkg.install_scope ? ` --scope ${pkg.install_scope}` : "";
+  return `winget install --id ${pkg.package} --exact${scope} --accept-package-agreements --accept-source-agreements`;
+}
+
+/**
+ * dnf: headers must match the interpreter the venv is built from. When the
+ * selected Python is a versioned binary (e.g. `python3.12` next to a newer
+ * default `python3`), install `python3.12-devel` instead of `python3-devel`.
+ */
+async function resolveDnfPackage(pkg: PlatformPackage): Promise<string> {
+  if (pkg.package !== "python3-devel") {
+    return pkg.package;
+  }
+  const python = await getSelectedPythonForChecks();
+  const m = python?.match(/python3\.(\d+)$/);
+  return m ? `python3.${m[1]}-devel` : pkg.package;
 }
 
 /**
@@ -720,7 +815,16 @@ export async function checkPackageAvailable(pkg: PlatformPackage): Promise<Packa
       };
     }
 
-    const result = await executeShellCommand(pkg.check_command, "", false);
+    let checkCommand = pkg.check_command;
+    if (checkCommand.includes(PYTHON_PLACEHOLDER)) {
+      const python = await getSelectedPythonForChecks();
+      if (!python) {
+        return { name: pkg.name, package: pkg.package, available: false, error: "Python not found" };
+      }
+      checkCommand = substitutePythonPlaceholder(checkCommand, python);
+    }
+
+    const result = await executeShellCommand(checkCommand, "", false);
     // Command succeeded if stdout is not undefined (even if empty)
     const available = result.stdout !== undefined;
 
@@ -759,19 +863,21 @@ interface AptInstallPlan {
  *
  * @param pkg - The package to resolve.
  * @param minorVersionOverride - When set, used as the Python minor version for
- *   version-matched packages (python3-venv, python3-tk) instead of detecting
- *   the currently installed version. Pass this in batch installs where
- *   python3-dev (which installs 3.12) is resolved before venv/tk packages.
+ *   version-matched packages (python3-dev, python3-venv, python3-tk) instead of
+ *   detecting the currently installed version. Pass this in batch installs where
+ *   the Python3 entry (which installs 3.12) is resolved before the others.
  */
 async function resolveAptInstallPlan(pkg: PlatformPackage, minorVersionOverride?: number): Promise<AptInstallPlan> {
   let aptPackages = [pkg.package];
   const postAptSteps: Array<{ label: string; command: string }> = [];
 
-  if (pkg.package === "python3-dev") {
-    // Ensure python3.12 is reachable via apt (adds deadsnakes PPA on 22.04).
+  if (pkg.version_check) {
+    // The Python interpreter entry. Ensure python3.12 is reachable via apt
+    // (adds deadsnakes PPA on 22.04) and install it together with its headers.
     const ppaOk = await addDeadsnakesPPAIfNeeded();
     if (!ppaOk) {
-      outputWarning("Host Tools", "Could not ensure python3.12 apt availability; falling back to python3-dev");
+      outputWarning("Host Tools", "Could not ensure python3.12 apt availability; falling back to python3 and python3-dev");
+      aptPackages = [pkg.package, "python3-dev"];
     } else {
       aptPackages = ["python3.12", "python3.12-dev"];
       // After install, make `python3` point to the new 3.12 binary.
@@ -779,6 +885,13 @@ async function resolveAptInstallPlan(pkg: PlatformPackage, minorVersionOverride?
         label: vscode.l10n.t("Register python3.12 as default python3"),
         command: "sudo update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.12 1",
       });
+    }
+  } else if (pkg.package === "python3-dev") {
+    // Headers must match the interpreter the venv is built from: install the
+    // version-matched package as well (e.g. python3.12-dev from deadsnakes).
+    const minor = minorVersionOverride ?? await detectPython3MinorVersion();
+    if (minor !== undefined) {
+      aptPackages = [pkg.package, `python3.${minor}-dev`];
     }
   } else if (pkg.package === "python3-venv") {
     // Plain `python3-venv` may not include ensurepip on all distros; use
@@ -848,7 +961,7 @@ export async function installPackage(pkg: PlatformPackage, resolvedManager?: { n
       break;
     }
     case "dnf":
-      installCommand = conditionalSudoCmd(`dnf install -y ${pkg.package}`);
+      installCommand = conditionalSudoCmd(`dnf install -y ${await resolveDnfPackage(pkg)}`);
       break;
     case "pacman":
       installCommand = conditionalSudoCmd(`pacman -S --noconfirm ${pkg.package}`);
@@ -857,7 +970,7 @@ export async function installPackage(pkg: PlatformPackage, resolvedManager?: { n
       installCommand = conditionalSudoCmd(`swupd bundle-add ${pkg.package}`);
       break;
     case "winget":
-      installCommand = `winget install --accept-package-agreements --accept-source-agreements ${pkg.package}`;
+      installCommand = buildWingetInstallCommand(pkg);
       break;
     default:
       outputWarning("Host Tools", `Unknown package manager: ${manager.name}`);
@@ -926,7 +1039,9 @@ export async function installPackagesBatch(packages: PlatformPackage[], resolved
 
   if (manager.name === "dnf" || manager.name === "pacman") {
     // Batch install with a single command for dnf and pacman
-    const packageList = packages.map(p => p.package).join(" ");
+    const packageList = manager.name === "dnf"
+      ? (await Promise.all(packages.map(p => resolveDnfPackage(p)))).join(" ")
+      : packages.map(p => p.package).join(" ");
     const installCmd = manager.name === "dnf"
       ? `dnf install -y ${packageList}`
       : `pacman -S --noconfirm ${packageList}`;
@@ -961,15 +1076,15 @@ export async function installPackagesBatch(packages: PlatformPackage[], resolved
 
   const aptPackageSet = new Set<string>();
   const postAptSteps: Array<{ label: string; command: string }> = [];
-  // Tracks the Python minor version selected by the python3-dev step so that
-  // subsequent python3-venv / python3-tk resolutions use the same version
+  // Tracks the Python minor version selected by the Python3 step so that
+  // subsequent python3-dev / python3-venv / python3-tk resolutions use the same version
   // rather than the pre-install system Python (which may be older on 22.04).
   let resolvedPythonMinor: number | undefined;
 
   for (const pkg of packages) {
     const plan = await resolveAptInstallPlan(pkg, resolvedPythonMinor);
-    // If python3-dev resolved to python3.12-dev, track version for venv/tk.
-    if (pkg.package === "python3-dev" && plan.aptPackages.includes("python3.12-dev")) {
+    // If the Python entry resolved to python3.12, track version for dev/venv/tk.
+    if (pkg.version_check && plan.aptPackages.includes("python3.12-dev")) {
       resolvedPythonMinor = 12;
     }
     for (const aptPkg of plan.aptPackages) {

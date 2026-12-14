@@ -1162,7 +1162,7 @@
   "What do you want to change?": "要更改哪项绑定？",
   "What would you like to do with \"{0}\"?": "要对“{0}”执行哪项操作？",
   "Which slot should use a locally overridden runner?": "要为哪项操作单独设置本机运行器？",
-  "Windows 11's built-in {0} (libarchive) can extract {1} archives natively, so the extension uses it by default.": "Windows 11 自带的 {0}（libarchive）可以直接解压 {1} 归档文件，因此扩展默认使用此工具。",
+  "The extension extracts {1} archives with Windows' built-in {0}. If an archive cannot be extracted that way, it downloads the standalone 7-Zip extractor (7zr.exe) automatically.": "扩展使用 Windows 内置的 {0} 解压 {1} 存档。如果存档无法以这种方式解压，将自动下载独立的 7-Zip 解压工具 (7zr.exe)。",
   "Windows long path support has been enabled. No restart is required.": "已启用 Windows 长路径支持，即刻生效。",
   "Without long path support, building Python packages from source (such as {0}) may fail because the build directories created by pip can exceed Windows' default 260-character path limit.": "如果未启用长路径支持，从源码构建 Python 包（例如 {0}）可能会失败，因为 pip 创建的构建目录路径可能超过 Windows 默认的 260 字符限制。",
   "Workspace": "工作区",
@@ -1400,5 +1400,6 @@
   "Log directory": "日志目录",
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "保存在此构建的 zephyr-ide.json 配置中。每次构建都会将 stdout 和 stderr 写入带时间戳的文件，同时保留终端输出。目录默认为 logs，相对于工作区根目录；也支持绝对路径。请将日志保存在构建目录之外，以免全新构建（pristine）时删除日志。",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} 和 {1} 是 {2} 中的单个构建设置，而不是用户或工作区扩展首选项。请在“项目构建”面板中选择一个构建，并展开“构建输出日志”进行编辑。",
-  "Configure Build Logging": "配置构建日志"
+  "Configure Build Logging": "配置构建日志",
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "位于 {0} 的 Python 环境已损坏：其 Python 安装 {1} 已不存在。请重新初始化该环境以重新创建。"
 }

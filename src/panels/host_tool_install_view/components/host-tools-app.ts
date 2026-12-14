@@ -102,7 +102,7 @@ export class HostToolsApp extends ZephyrLitElement {
         <div class="info-box">
           <p>
             <strong>${panelText("7-Zip is no longer required for Zephyr IDE SDK installation.")}</strong>
-            ${panelParts(panelText("Windows 11's built-in {0} (libarchive) can extract {1} archives natively, so the extension uses it by default."), html`<code>tar.exe</code>`, html`<code>.7z</code>`)}
+            ${panelParts(panelText("The extension extracts {1} archives with Windows' built-in {0}. If an archive cannot be extracted that way, it downloads the standalone 7-Zip extractor (7zr.exe) automatically."), html`<code>tar.exe</code>`, html`<code>.7z</code>`)}
           </p>
           <p>
             ${panelParts(panelText("If you plan to use the {0} command-line tool directly, you may want 7-Zip available on your PATH."), html`<code>west sdk</code>`)}

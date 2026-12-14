@@ -1162,7 +1162,7 @@
   "What do you want to change?": "Que voulez-vous modifier ?",
   "What would you like to do with \"{0}\"?": "Que voulez-vous faire de « {0} » ?",
   "Which slot should use a locally overridden runner?": "Quel emplacement doit utiliser un runner remplacé localement ?",
-  "Windows 11's built-in {0} (libarchive) can extract {1} archives natively, so the extension uses it by default.": "L'outil {0} intégré à Windows 11 (libarchive) peut extraire nativement les archives {1} ; l'extension l'utilise donc par défaut.",
+  "The extension extracts {1} archives with Windows' built-in {0}. If an archive cannot be extracted that way, it downloads the standalone 7-Zip extractor (7zr.exe) automatically.": "L'extension extrait les archives {1} avec le {0} intégré à Windows. Si une archive ne peut pas être extraite ainsi, elle télécharge automatiquement l'extracteur autonome de 7-Zip (7zr.exe).",
   "Windows long path support has been enabled. No restart is required.": "La prise en charge des chemins longs Windows a été activée. Aucun redémarrage n'est nécessaire.",
   "Without long path support, building Python packages from source (such as {0}) may fail because the build directories created by pip can exceed Windows' default 260-character path limit.": "Sans prise en charge des chemins longs, la génération de packages Python à partir des sources (comme {0}) risque d'échouer, car les répertoires de build créés par pip peuvent dépasser la limite de 260 caractères par défaut de Windows pour les chemins.",
   "Workspace": "Espace de travail",
@@ -1392,5 +1392,6 @@
   "Log directory": "Répertoire des journaux",
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "Enregistré dans la configuration zephyr-ide.json de ce build. Chaque build écrit stdout et stderr dans un fichier horodaté tout en conservant la sortie du terminal. Le répertoire par défaut est logs, relatif à la racine de l'espace de travail ; les chemins absolus sont pris en charge. Conservez les journaux en dehors du répertoire de build afin que les builds pristine ne les suppriment pas.",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} et {1} sont des paramètres par build dans {2}, et non des préférences d'extension Utilisateur ou Espace de travail. Sélectionnez un build dans le panneau Build du projet et développez Journalisation de la sortie du build pour les modifier.",
-  "Configure Build Logging": "Configurer la journalisation du build"
+  "Configure Build Logging": "Configurer la journalisation du build",
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "L'environnement Python situé dans {0} est endommagé : son installation Python {1} n'existe plus. Réinitialisez l'environnement pour le recréer."
 }

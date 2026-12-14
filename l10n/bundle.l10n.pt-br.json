@@ -1162,7 +1162,7 @@
   "What do you want to change?": "O que você deseja alterar?",
   "What would you like to do with \"{0}\"?": "O que você deseja fazer com \"{0}\"?",
   "Which slot should use a locally overridden runner?": "Qual slot deve usar um runner com substituição local?",
-  "Windows 11's built-in {0} (libarchive) can extract {1} archives natively, so the extension uses it by default.": "O {0} (libarchive) integrado ao Windows 11 consegue extrair arquivos {1} nativamente, por isso a extensão o usa por padrão.",
+  "The extension extracts {1} archives with Windows' built-in {0}. If an archive cannot be extracted that way, it downloads the standalone 7-Zip extractor (7zr.exe) automatically.": "A extensão extrai arquivos {1} com o {0} integrado do Windows. Se um arquivo não puder ser extraído dessa forma, ela baixa automaticamente o extrator autônomo do 7-Zip (7zr.exe).",
   "Windows long path support has been enabled. No restart is required.": "O suporte a caminhos longos do Windows foi habilitado. Não é necessário reiniciar.",
   "Without long path support, building Python packages from source (such as {0}) may fail because the build directories created by pip can exceed Windows' default 260-character path limit.": "Sem suporte a caminhos longos, compilar pacotes Python a partir do código-fonte (como {0}) pode falhar porque os diretórios de build criados pelo pip podem exceder o limite padrão de 260 caracteres de caminho do Windows.",
   "Workspace": "Workspace",
@@ -1392,5 +1392,6 @@
   "Log directory": "Diretório de logs",
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "Salvo na configuração zephyr-ide.json deste build. Cada build grava stdout e stderr em um arquivo com carimbo de data/hora, mantendo a saída no terminal. O diretório padrão é logs, relativo à raiz do workspace; caminhos absolutos são suportados. Mantenha os logs fora do diretório de build para que builds do zero não os excluam.",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} e {1} são configurações por build em {2}, e não preferências da extensão nos escopos Usuário ou Workspace. Selecione um build no painel de build do projeto e expanda Registro em Log da Saída do Build para editá-las.",
-  "Configure Build Logging": "Configurar Registro em Log do Build"
+  "Configure Build Logging": "Configurar Registro em Log do Build",
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "O ambiente Python em {0} está corrompido: a instalação do Python {1} não existe mais. Reinicialize o ambiente para recriá-lo."
 }

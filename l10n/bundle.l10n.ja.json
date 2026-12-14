@@ -1162,7 +1162,7 @@
   "What do you want to change?": "何を変更しますか?",
   "What would you like to do with \"{0}\"?": "\"{0}\" をどうしますか?",
   "Which slot should use a locally overridden runner?": "ローカルでオーバーライドしたランナーを使用するスロットはどれですか?",
-  "Windows 11's built-in {0} (libarchive) can extract {1} archives natively, so the extension uses it by default.": "Windows 11 に組み込まれている {0} (libarchive) は {1} アーカイブをネイティブに展開できるため、拡張機能は既定でこれを使用します。",
+  "The extension extracts {1} archives with Windows' built-in {0}. If an archive cannot be extracted that way, it downloads the standalone 7-Zip extractor (7zr.exe) automatically.": "拡張機能は Windows 組み込みの {0} で {1} アーカイブを展開します。この方法で展開できないアーカイブがある場合は、スタンドアロンの 7-Zip 展開ツール (7zr.exe) を自動的にダウンロードします。",
   "Windows long path support has been enabled. No restart is required.": "Windows の長いパスのサポートが有効になりました。再起動は不要です。",
   "Without long path support, building Python packages from source (such as {0}) may fail because the build directories created by pip can exceed Windows' default 260-character path limit.": "長いパスのサポートがない場合、pip が作成するビルド ディレクトリが Windows の既定のパス長制限 (260 文字) を超えることがあるため、ソースからの Python パッケージ ({0} など) のビルドが失敗する可能性があります。",
   "Workspace": "ワークスペース",
@@ -1392,5 +1392,6 @@
   "Log directory": "ログ ディレクトリ",
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "このビルドの zephyr-ide.json 構成に保存されます。各ビルドは、ターミナル出力を維持したまま、stdout と stderr をタイムスタンプ付きのファイルに書き込みます。ディレクトリの既定値はワークスペース ルートからの相対パス logs で、絶対パスもサポートされています。Pristine ビルドで削除されないように、ログはビルド ディレクトリの外に保存してください。",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} と {1} は {2} 内のビルドごとの設定であり、ユーザーまたはワークスペースの拡張機能設定ではありません。編集するには、プロジェクト ビルド パネルでビルドを選択し、「ビルド出力のログ記録」を展開してください。",
-  "Configure Build Logging": "ビルドのログ記録を構成"
+  "Configure Build Logging": "ビルドのログ記録を構成",
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "{0} の Python 環境が壊れています: その Python インストール {1} が存在しません。環境を再初期化して再作成してください。"
 }

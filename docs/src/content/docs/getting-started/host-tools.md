@@ -12,7 +12,7 @@ Click the Host Tools card to access the Host Tools sub-page. This page helps you
 The extension verifies that required build dependencies are available on your PATH, including:
 
 - **CMake** - Build system
-- **Python3** - Scripting and tools
+- **Python3** - Scripting and tools (only with `zephyr-ide.pythonBackend: "system"`; see below)
 - **Devicetree Compiler (DTC)** - Device tree compilation
 - **gcc** - Compiler
 
@@ -26,6 +26,20 @@ To install missing tools:
 2. Review the list of detected and missing tools
 3. Click **Install Host Tools** button
 4. The extension will use your system's package manager to install missing tools
+
+The **Zephyr IDE: Install Host Tools** command opens this page and installs all missing tools straight away. **Zephyr IDE: Host Tools** only opens the page.
+
+## Python and Helper Tools Managed by Zephyr IDE
+
+Zephyr IDE downloads a few helpers itself instead of installing them through your package manager. Each one is a pinned version, checked against a SHA-256 checksum, and stored under `~/.zephyr_ide`. Nothing needs admin rights or changes your PATH.
+
+- **uv and Python 3.12.** By default (`zephyr-ide.pythonBackend: "uv"`), the workspace Python environment is created with [uv](https://docs.astral.sh/uv/) on a uv-managed Python 3.12. That Python includes the headers and tkinter, so the environment does not depend on your system Python's version or packages. uv is stored in `~/.zephyr_ide/tools/uv`, Python in `~/.zephyr_ide/python` and the download cache in `~/.zephyr_ide/uv-cache`. uv uses your operating system's certificate store and the standard `HTTP_PROXY`/`HTTPS_PROXY` variables. If uv cannot be downloaded or fails, setup falls back to the system Python. Set `zephyr-ide.pythonBackend` to `"system"` to always use the system Python with `python -m venv`. Existing environments are not changed; the setting applies when an environment is created or reinitialized.
+
+  With the uv backend, the Host Tools page does not list the system Python packages (Python 3, its headers, venv and Tkinter), and they are not required for host tools to count as installed. Switching to `"system"` adds them back. The fallback to the system Python still uses whatever Python 3.12+ is installed.
+- **Offline machines and devcontainer images.** If uv cannot be downloaded, Zephyr IDE uses a `uv` already on PATH. To avoid downloads altogether, run the extension once with network access and keep `~/.zephyr_ide/tools/uv` and `~/.zephyr_ide/python` in the image, or install `uv` in the image; uv's own variables such as `UV_PYTHON_INSTALL_MIRROR` are honoured.
+- **7-Zip extractor (Windows).** The SDK is unpacked with Windows' built-in `tar.exe`. If that fails, for example on archive entries with non-ASCII names, Zephyr IDE downloads the standalone `7zr.exe` into `~/.zephyr_ide/tools/7zip` and uses it for the archive and for the SDK's own setup script. You don't need to install 7-Zip.
+
+Moving or deleting `~/.zephyr_ide/python` breaks environments created from it. When a workspace opens with such an environment, Zephyr IDE warns and offers **Reinitialize**, which recreates it.
 
 ## Manual Installation
 
