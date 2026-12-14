@@ -23,6 +23,7 @@ import { pathToFileURL } from "url";
 import {
   boardFileStems,
   contextAllHardware,
+  contextForActiveBuild,
   contextFromBuildDir,
   listBuildFragments,
 } from "../kconfig_lsp/kconfig-lsp-context";
@@ -226,6 +227,20 @@ suite("Kconfig language server - build context", () => {
     assert.strictEqual(path.normalize(ctx.kconfigRoot), path.normalize(kconfigRoot));
     assert.strictEqual(ctx.env["BOARD"], "acme");
     assert.ok(ctx.dotConfig?.endsWith(path.join("zephyr", ".config")));
+  });
+
+  test("contextForActiveBuild keeps the build's context while Build Pristine has removed its cache", () => {
+    const buildDir = path.join(dir, "build");
+    fs.outputFileSync(path.join(dir, "zephyr", "Kconfig"), "");
+    fs.outputFileSync(path.join(buildDir, "CMakeCache.txt"), `ZEPHYR_BASE:PATH=${path.join(dir, "zephyr")}\n`);
+    const ctx = contextForActiveBuild(buildDir, "app/build", undefined);
+    assert.ok(ctx);
+
+    fs.removeSync(buildDir);
+    assert.strictEqual(contextForActiveBuild(buildDir, "app/build", ctx), ctx, "pristine build in progress");
+    assert.strictEqual(contextForActiveBuild(buildDir, "app/build", undefined), undefined, "nothing to keep");
+    assert.strictEqual(contextForActiveBuild(path.join(dir, "other"), "app/other", ctx), undefined,
+      "another build is not configured yet");
   });
 });
 
