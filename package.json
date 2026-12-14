@@ -78,6 +78,29 @@
         "type": "zephyr-ide"
       }
     ],
+    "languages": [
+      {
+        "id": "kconfig",
+        "aliases": [
+          "Kconfig",
+          "kconfig"
+        ],
+        "filenames": [
+          "Kconfig"
+        ],
+        "filenamePatterns": [
+          "Kconfig.*"
+        ],
+        "configuration": "./resources/kconfig/language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "kconfig",
+        "scopeName": "source.kconfig",
+        "path": "./resources/kconfig/kconfig.tmLanguage.json"
+      }
+    ],
     "configuration": {
       "type": "object",
       "title": "Zephyr IDE",
@@ -305,6 +328,21 @@
           ],
           "default": false,
           "description": "%settings.zephyr-ide.useClangd.description%"
+        },
+        "zephyr-ide.kconfig.languageServer": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "enabled",
+            "disabled"
+          ],
+          "enumDescriptions": [
+            "%settings.zephyr-ide.kconfig.languageServer.auto%",
+            "%settings.zephyr-ide.kconfig.languageServer.enabled%",
+            "%settings.zephyr-ide.kconfig.languageServer.disabled%"
+          ],
+          "default": "auto",
+          "description": "%settings.zephyr-ide.kconfig.languageServer.description%"
         },
         "zephyr-ide.compileCommandsMode": {
           "type": "string",
@@ -1056,6 +1094,14 @@
       {
         "command": "zephyr-ide.reint-dts",
         "title": "%zephyr-ide.reint-dts.title%"
+      },
+      {
+        "command": "zephyr-ide.kconfig-lsp-restart",
+        "title": "%zephyr-ide.kconfig-lsp-restart.title%"
+      },
+      {
+        "command": "zephyr-ide.kconfig-lsp-reload",
+        "title": "%zephyr-ide.kconfig-lsp-reload.title%"
       },
       {
         "command": "zephyr-ide.add-test",
@@ -2673,7 +2719,7 @@
     "mocha-multi-reporters": "^1.5.1",
     "typescript": "^6.0.2",
     "typescript-eslint": "^8.58.1",
-    "vscode-languageclient": "^9.0.1"
+    "vscode-languageclient": "^8.1.0"
   },
   "dependencies": {
     "@vscode-elements/elements": "^2.5.1",

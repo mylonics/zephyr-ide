@@ -26,6 +26,38 @@ After each build, run `Zephyr IDE: Zephyr Dashboard Report` to refresh the dashb
 
 ![Build Dashboard — Kconfig](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/kconfig_editor.png)
 
+## Kconfig Language Support
+
+Zephyr IDE includes a Kconfig language server for `Kconfig` / `Kconfig.*` files and for configuration fragments such as `prj.conf`, `boards/*.conf`, `*_defconfig` and the build's `zephyr/.config`. It runs in the workspace's Python virtual environment and reads the same Kconfig tree as the Build Dashboard, so it knows about the active build's board, SoC, modules and devicetree.
+
+- **Completion** — `CONFIG_` symbol names (with type, prompt and help) and their values (`y`/`n` for bools, the current value for ints, hex values and strings). In `Kconfig` files: keywords and symbol names.
+- **Hover** — type, prompt, help text, value in the active build, `depends on`, `select`/`imply` sources, ranges and the defining files.
+- **Go to Definition** — jumps from a `CONFIG_` assignment or a symbol reference to its `config` entry, and from `source`/`rsource` statements to the sourced file.
+- **Find All References** — every use of a symbol across the build's Kconfig files and open documents.
+- **Workspace symbols** — `Ctrl+T` / `Cmd+T` searches every Kconfig symbol.
+- **Diagnostics** in configuration fragments:
+  - malformed lines and values that do not match the symbol's type (for example an unquoted string);
+  - undefined symbols;
+  - assignments that will not take effect in the active build, with the reason: unsatisfied dependencies, a symbol with no prompt, a symbol forced by `select`, or a value outside its `range`.
+
+The checks against the active build apply to the fragments that build merges (`CONF_FILE`, `EXTRA_CONF_FILE`, `boards/<board>.conf` and the board defconfig). Other fragments — for example `boards/<other_board>.conf` — are checked for syntax only, and undefined symbols there are reported as warnings.
+
+**Before the first build.** Zephyr's Kconfig tree sources files that CMake generates for the board, SoC, modules and devicetree. Until the active build has been configured, the server generates those inputs itself for *every* board, SoC, architecture and module of the west workspace — the same way Zephyr's CI compliance check parses the tree — so completion, hover, go to definition, references and undefined-symbol warnings work in a brand-new project. Values are not shown in this mode (every board is loaded at once, so they would not match any real build), and the "will not take effect" checks are off. The status item reads **Kconfig: all boards (not built yet)**. The generated inputs are cached in the extension's storage until Zephyr's commit or the west manifest changes; `Zephyr IDE: Reload Kconfig Tree` regenerates them. Zephyr versions without hardware model v2 get the syntax checks only until the first build.
+
+**After a build**, the server switches to that build's tree and reloads automatically whenever `zephyr/.config` changes.
+
+The server starts the first time a `Kconfig` file or a fragment containing `CONFIG_` lines is opened, or when a Build Dashboard's Kconfig page loads. The **Kconfig** item in the status bar's language area shows which tree is loaded.
+
+**Shared with the Build Dashboard.** The server keeps one parsed tree per build, and the Build Dashboard's Kconfig page uses the same server: when the dashboard and the editor show the same build, they share one tree (the dashboard then opens instantly), and the editor's hovers and diagnostics reflect the dashboard's unsaved edits. Reloading after a build keeps those edits; the dashboard's **Reload** discards them, as before. A dashboard for a different build gets its own tree, freed when the dashboard closes. When the language server is disabled, the dashboard uses its own Python process as before.
+
+For a complete Zephyr tree (about 33,000 symbols) the server uses roughly 120 MiB of memory and takes about one second to load (about two seconds the first time before a build, while the inputs are generated).
+
+Settings and commands:
+
+- `zephyr-ide.kconfig.languageServer` — `auto` (default) enables the server unless Nordic's nRF Kconfig extension is installed, to avoid duplicate results; `enabled` or `disabled` override this.
+- `Zephyr IDE: Restart Kconfig Language Server`
+- `Zephyr IDE: Reload Kconfig Tree`
+
 ### ROM / RAM Reports
 
 Stand-alone text reports generated in the terminal:

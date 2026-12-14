@@ -62,6 +62,7 @@ You can read about the motivation behind the project [here](https://mylonics.com
 - Native VS Code tree view for projects, builds, runner profiles, and tests
 - Active project status bar control with automatic targeting based on the open file
 - Build Dashboard — interactive memory explorer, Kconfig viewer, and devicetree viewer
+- Kconfig language server — completion, hover, go to definition, references, and build-aware diagnostics for `Kconfig` files and `prj.conf`-style fragments
 - MenuConfig and GuiConfig editors
 - ROM and RAM usage reports
 - DTSh devicetree shell

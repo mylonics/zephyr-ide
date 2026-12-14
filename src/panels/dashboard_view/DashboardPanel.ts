@@ -22,7 +22,7 @@ import * as vscode from "vscode";
 
 import type { DashboardData, DashboardMemoryRefresh } from "./dashboard-data";
 import { generateNonce } from "../webview_shared/nonce";
-import type { KconfigSession } from "../../build_data/kconfig-session";
+import type { KconfigSessionApi } from "../../build_data/kconfig-session";
 import { outputError } from "../../utilities/output";
 
 /** Callback invoked when the user requests a memory report refresh. */
@@ -115,8 +115,10 @@ export interface KconfigChange {
  *
  * The factory is responsible for spawning the helper AND calling `init()` so
  * the returned session is ready to receive `tree`/`symbol`/`set` requests.
+ * `fresh` is set for the dashboard's Reload: the Kconfig tree must be
+ * re-parsed from disk even if a shared copy is already loaded.
  */
-export type KconfigSessionFactory = () => Promise<KconfigSession>;
+export type KconfigSessionFactory = (opts?: { fresh?: boolean }) => Promise<KconfigSessionApi>;
 
 /**
  * VS Code webview panel that displays the Zephyr build dashboard natively.
@@ -134,7 +136,7 @@ export class DashboardPanel {
   private readonly _kconfigCallbacks: DashboardKconfigCallbacks | undefined;
   private readonly _kconfigSessionFactory: KconfigSessionFactory | undefined;
   /** In-flight or completed session promise. Reused across concurrent requests. */
-  private _kconfigSessionPromise: Promise<KconfigSession> | undefined;
+  private _kconfigSessionPromise: Promise<KconfigSessionApi> | undefined;
   private _memoryRefreshing = false;
   private _disposed = false;
   private _disposables: vscode.Disposable[] = [];
@@ -316,7 +318,7 @@ export class DashboardPanel {
    * the rejection is surfaced and the cache is cleared so the next request
    * may retry from scratch.
    */
-  private _getOrInitSession(): Promise<KconfigSession> {
+  private _getOrInitSession(fresh = false): Promise<KconfigSessionApi> {
     if (this._disposed) {
       return Promise.reject(new Error("Dashboard panel is disposed."));
     }
@@ -324,7 +326,7 @@ export class DashboardPanel {
       return Promise.reject(new Error("Kconfig editor is not available for this dashboard."));
     }
     if (!this._kconfigSessionPromise) {
-      this._kconfigSessionPromise = this._kconfigSessionFactory().catch((err) => {
+      this._kconfigSessionPromise = this._kconfigSessionFactory({ fresh }).catch((err) => {
         this._kconfigSessionPromise = undefined;
         throw err;
       });
@@ -359,7 +361,7 @@ export class DashboardPanel {
           this._kconfigSessionPromise.then((s) => s.dispose()).catch(() => {});
           this._kconfigSessionPromise = undefined;
         }
-        await this._getOrInitSession();
+        await this._getOrInitSession(true);
         await this._panel.webview.postMessage({
           command: replyCommand,
           ok: true,

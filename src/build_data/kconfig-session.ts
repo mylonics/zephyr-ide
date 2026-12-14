@@ -331,6 +331,23 @@ export function resolveVenvPython(setupState: SetupState | undefined): string {
   return process.platform === "win32" ? "python" : "python3";
 }
 
+/**
+ * Environment for Python helpers spawned from the extension: the extension
+ * host's env with the Zephyr venv activated (VIRTUAL_ENV set, venv bin dir
+ * prepended to PATH) so kconfiglib is imported from the venv.
+ */
+export function buildPythonSpawnEnv(setupState: SetupState | undefined): NodeJS.ProcessEnv {
+  const spawnEnv: NodeJS.ProcessEnv = { ...process.env };
+  if (setupState?.env?.["VIRTUAL_ENV"]) {
+    spawnEnv["VIRTUAL_ENV"] = setupState.env["VIRTUAL_ENV"];
+  }
+  if (setupState?.env?.["PATH"]) {
+    const pathKey = Object.keys(spawnEnv).find((k) => k.toLowerCase() === "path") ?? "PATH";
+    spawnEnv[pathKey] = setupState.env["PATH"] + (spawnEnv[pathKey] ?? "");
+  }
+  return spawnEnv;
+}
+
 // ---------------------------------------------------------------------------
 // JSON-RPC pump
 // ---------------------------------------------------------------------------
@@ -339,6 +356,26 @@ interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
   method: string;
+}
+
+/**
+ * What the Build Dashboard needs from a Kconfig session.  Implemented by
+ * KconfigSession (a dedicated kconfig_helper.py process) and by
+ * SharedKconfigSession (a session on the Kconfig language server's tree,
+ * shared with the editor; see src/kconfig_lsp/shared-kconfig-session.ts).
+ */
+export interface KconfigSessionApi {
+  tree(): Promise<{ top_menu: KconfigNode }>;
+  symbol(name: string): Promise<KconfigSymbolDetail>;
+  set(name: string, value: string): Promise<{ changed: KconfigChange[] }>;
+  diff(): Promise<{ changes: KconfigChange[] }>;
+  save(filePath: string, minimal?: boolean): Promise<{ path: string }>;
+  search(
+    query: string,
+    opts?: { include_help?: boolean; include_hidden?: boolean; limit?: number },
+  ): Promise<KconfigSearchResult>;
+  /** Releases the session.  Idempotent; must not throw. */
+  dispose(): void;
 }
 
 export type KconfigSessionLogListener = (

@@ -38,7 +38,13 @@ import {
   resolveKconfigRoot,
   resolveKconfigSrctree,
   resolveVenvPython,
+  buildPythonSpawnEnv,
 } from "./build_data/kconfig-session";
+import {
+  KconfigLanguageService,
+  KCONFIG_LSP_RELOAD_COMMAND,
+  KCONFIG_LSP_RESTART_COMMAND,
+} from "./kconfig_lsp/kconfig-language-client";
 import { SettingsPanel } from "./panels/settings_view/SettingsPanel";
 import { SDKPanel } from "./panels/sdk_panel/SDKPanel";
 import { ZephyrIDEManagerPanel } from "./panels/zephyr_ide_manager/ZephyrIDEManagerPanel";
@@ -561,6 +567,7 @@ async function startDebugSession(
 
 let wsConfig: WorkspaceConfig;
 let globalConfig: GlobalConfig;
+let kconfigLanguageServiceInstance: KconfigLanguageService | undefined;
 
 let activeProjectDisplay: vscode.StatusBarItem;
 let activeBuildDisplay: vscode.StatusBarItem;
@@ -820,6 +827,22 @@ export async function activate(context: vscode.ExtensionContext) {
     return resolved;
   }
 
+  // Kconfig language server: follows the active build (or Zephyr's own
+  // Kconfig tree before the first build).  Refreshed with the status bar.
+  const kconfigLanguageService = new KconfigLanguageService(
+    context.extensionPath,
+    () => ({ wsConfig, setupState: wsConfig.activeSetupState }),
+    undefined,
+    context.globalStorageUri.fsPath,
+  );
+  kconfigLanguageServiceInstance = kconfigLanguageService;
+  context.subscriptions.push(
+    kconfigLanguageService,
+    vscode.commands.registerCommand(KCONFIG_LSP_RESTART_COMMAND, () => kconfigLanguageService.restart()),
+    vscode.commands.registerCommand(KCONFIG_LSP_RELOAD_COMMAND, () => kconfigLanguageService.reload()),
+  );
+  kconfigLanguageService.refresh();
+
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.update-status", () => {
       if (wsConfig.activeProject) {
@@ -829,6 +852,9 @@ export async function activate(context: vscode.ExtensionContext) {
       // was removed or changed, and builds run outside Zephyr IDE. It only
       // contacts dts-lsp when the active build or its build_info.yml changed.
       void syncDtsContext(wsConfig);
+      // Same for the Kconfig language server (debounced; only notifies the
+      // server when the active build's context changed).
+      kconfigLanguageService.refresh();
     })
   );
 
@@ -2026,7 +2052,7 @@ export async function activate(context: vscode.ExtensionContext) {
         } : undefined,
         // Lazy Kconfig session factory: spawned on first kconfig request from
         // the webview, kept alive for the panel's lifetime, disposed on close.
-        () => {
+        async (opts) => {
           // result.buildFolder is the top-level build dir; resolve the sysbuild
           // domain (if any) so a sysbuild build's Kconfig session reads/writes
           // the actual per-image CMakeCache.txt/.config instead of the
@@ -2035,24 +2061,31 @@ export async function activate(context: vscode.ExtensionContext) {
           const env = buildEnvFromCMakeCache(buildFolder);
           const kconfigRoot = resolveKconfigRoot(env);
           if (!kconfigRoot) {
-            return Promise.reject(new Error(
+            throw new Error(
               "Could not resolve KCONFIG_ROOT from this build's CMakeCache.txt. " +
               "Re-run a clean build and try again.",
-            ));
+            );
+          }
+          // Prefer a session on the Kconfig language server: it shares one
+          // parsed tree with the editor when both use this build, instead of
+          // a second Python process holding its own copy (~120 MiB).
+          const shared = await kconfigLanguageService.openDashboardSession({
+            label: `${result.projectName}/${result.buildName}`,
+            kconfigRoot,
+            srctree: resolveKconfigSrctree(env),
+            env,
+            dotConfig: resolveDotConfig(buildFolder),
+            buildDir: buildFolder,
+          }, opts?.fresh ?? false);
+          if (shared) {
+            return shared;
           }
           const setupState = wsConfig.activeSetupState;
           const helperScript = getKconfigHelperPath(context.extensionPath);
           // Build env for the Python child: prepend venv bin to PATH so the
           // helper imports kconfiglib from the Zephyr venv rather than a
           // system Python.
-          const spawnEnv: NodeJS.ProcessEnv = { ...process.env };
-          if (setupState?.env?.["VIRTUAL_ENV"]) {
-            spawnEnv["VIRTUAL_ENV"] = setupState.env["VIRTUAL_ENV"];
-          }
-          if (setupState?.env?.["PATH"]) {
-            const pathKey = Object.keys(spawnEnv).find((k) => k.toLowerCase() === "path") ?? "PATH";
-            spawnEnv[pathKey] = setupState.env["PATH"] + (spawnEnv[pathKey] ?? "");
-          }
+          const spawnEnv = buildPythonSpawnEnv(setupState);
           const session = new KconfigSession({
             helperScript,
             pythonExecutable: resolveVenvPython(setupState),
@@ -2669,6 +2702,7 @@ async function printWorkspaceStructure(rootPath: string): Promise<string> {
   }
 }
 
-export function deactivate() {
+export function deactivate(): Thenable<void> | undefined {
   stopLoggedBuilds();
+  return kconfigLanguageServiceInstance?.stop();
 }

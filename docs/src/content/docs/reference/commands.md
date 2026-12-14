@@ -68,6 +68,8 @@ Most IDE for Zephyr actions are available from the command palette (`Ctrl+Shift+
 - `Zephyr IDE: Modify Commands (zephyr-ide.json)` - Edit platform-specific post-setup commands stored in `.vscode/zephyr-ide.json`
 - `Zephyr IDE: Run Commands from zephyr-ide.json` - Prompt for and run selected post-setup commands from `.vscode/zephyr-ide.json`
 - `Zephyr IDE: Reinitialize DTS Language Server` - Reinitialize the Devicetree language server integration
+- `Zephyr IDE: Restart Kconfig Language Server` - Restart the Kconfig language server with the active build's context
+- `Zephyr IDE: Reload Kconfig Tree` - Re-read the Kconfig tree of the active build (for example after editing Kconfig files outside the editor); before the first build this also regenerates the all-boards inputs
 
 ## Project Management
 
