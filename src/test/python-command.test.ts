@@ -21,6 +21,15 @@ import * as path from "path";
 import * as os from "os";
 import { getPythonCommand, resetPythonCommand } from "../setup_utilities/west-operations";
 
+/**
+ * True for a python3 command, whether bare (`python3`, `python3.12`) or an
+ * absolute path from the manifest candidates (e.g. Homebrew's
+ * `/opt/homebrew/opt/python@3/bin/python3`).
+ */
+function isPython3Command(cmd: string): boolean {
+    return path.basename(cmd).startsWith("python3");
+}
+
 suite("Python Command Test Suite", () => {
     
     // Store original environment variables
@@ -63,7 +72,7 @@ suite("Python Command Test Suite", () => {
         // and any python* on Windows.
         const platform = os.platform();
         if (platform === "linux" || platform === "darwin") {
-            assert.ok(pythonCmd.startsWith("python3"), `Should return a python3 variant on Linux/macOS, got: ${pythonCmd}`);
+            assert.ok(isPython3Command(pythonCmd), `Should return a python3 variant on Linux/macOS, got: ${pythonCmd}`);
         } else if (platform === "win32") {
             assert.ok(pythonCmd.startsWith("python") || pythonCmd.startsWith("py"), `Should return a python variant on Windows, got: ${pythonCmd}`);
         }
@@ -109,7 +118,7 @@ suite("Python Command Test Suite", () => {
             
             // Should have expanded the environment variable
             assert.ok(!pythonCmd.includes("${env:HOME}"), "Should not contain unexpanded variable");
-            assert.ok(pythonCmd.includes(testHome) || pythonCmd.startsWith("python3") || pythonCmd.startsWith("python") || pythonCmd.startsWith("py"), 
+            assert.ok(pythonCmd.includes(testHome) || isPython3Command(pythonCmd) || pythonCmd.startsWith("python") || pythonCmd.startsWith("py"), 
                 "Should either expand the variable or fall back to a platform default");
         } finally {
             // Clean up temp files and directories
@@ -129,7 +138,7 @@ suite("Python Command Test Suite", () => {
         // (e.g. python3.12) when one meets the manifest minimum requirement.
         const platform = os.platform();
         if (platform === "linux" || platform === "darwin") {
-            assert.ok(pythonCmd.startsWith("python3"), `Should fall back to a python3 variant when env var expansion fails, got: ${pythonCmd}`);
+            assert.ok(isPython3Command(pythonCmd), `Should fall back to a python3 variant when env var expansion fails, got: ${pythonCmd}`);
         } else if (platform === "win32") {
             assert.ok(pythonCmd.startsWith("python") || pythonCmd.startsWith("py"), `Should fall back to a python variant when env var expansion fails, got: ${pythonCmd}`);
         }
@@ -145,7 +154,7 @@ suite("Python Command Test Suite", () => {
         // (e.g. python3.12) when one meets the manifest minimum requirement.
         const platform = os.platform();
         if (platform === "linux" || platform === "darwin") {
-            assert.ok(pythonCmd.startsWith("python3"), `Should fall back to a python3 variant when path doesn't exist, got: ${pythonCmd}`);
+            assert.ok(isPython3Command(pythonCmd), `Should fall back to a python3 variant when path doesn't exist, got: ${pythonCmd}`);
         } else if (platform === "win32") {
             assert.ok(pythonCmd.startsWith("python") || pythonCmd.startsWith("py"), `Should fall back to a python variant when path doesn't exist, got: ${pythonCmd}`);
         }
@@ -163,7 +172,7 @@ suite("Python Command Test Suite", () => {
         const withOverride = await getPythonCommand("/nonexistent/override/python");
         const platform = os.platform();
         if (platform === "linux" || platform === "darwin") {
-            assert.ok(withOverride.startsWith("python3"), `Override that doesn't exist should fall back to a python3 variant, got: ${withOverride}`);
+            assert.ok(isPython3Command(withOverride), `Override that doesn't exist should fall back to a python3 variant, got: ${withOverride}`);
         } else if (platform === "win32") {
             assert.ok(withOverride.startsWith("python") || withOverride.startsWith("py"), `Override that doesn't exist should fall back to a python variant on Windows, got: ${withOverride}`);
         }
@@ -182,7 +191,7 @@ suite("Python Command Test Suite", () => {
         // (e.g. python3.12) when one meets the manifest minimum requirement.
         const platform = os.platform();
         if (platform === "linux" || platform === "darwin") {
-            assert.ok(pythonCmd.startsWith("python3"), `Should fall back to a python3 variant for non-whitelisted env var, got: ${pythonCmd}`);
+            assert.ok(isPython3Command(pythonCmd), `Should fall back to a python3 variant for non-whitelisted env var, got: ${pythonCmd}`);
         } else if (platform === "win32") {
             assert.ok(pythonCmd.startsWith("python") || pythonCmd.startsWith("py"), `Should fall back to a python variant for non-whitelisted env var, got: ${pythonCmd}`);
         }
@@ -199,7 +208,7 @@ suite("Python Command Test Suite", () => {
         // (e.g. python3.12) when one meets the manifest minimum requirement.
         const platform = os.platform();
         if (platform === "linux" || platform === "darwin") {
-            assert.ok(pythonCmd.startsWith("python3"), `Should fall back to a python3 variant for empty config, got: ${pythonCmd}`);
+            assert.ok(isPython3Command(pythonCmd), `Should fall back to a python3 variant for empty config, got: ${pythonCmd}`);
         } else if (platform === "win32") {
             assert.ok(pythonCmd.startsWith("python") || pythonCmd.startsWith("py"), `Should fall back to a python variant for empty config, got: ${pythonCmd}`);
         }
@@ -213,7 +222,7 @@ suite("Python Command Test Suite", () => {
         // (e.g. python3.12) when one meets the manifest minimum requirement.
         const platform = os.platform();
         if (platform === "linux" || platform === "darwin") {
-            assert.ok(pythonCmd.startsWith("python3"), `Should fall back to a python3 variant for whitespace-only config, got: ${pythonCmd}`);
+            assert.ok(isPython3Command(pythonCmd), `Should fall back to a python3 variant for whitespace-only config, got: ${pythonCmd}`);
         } else if (platform === "win32") {
             assert.ok(pythonCmd.startsWith("python") || pythonCmd.startsWith("py"), `Should fall back to a python variant for whitespace-only config, got: ${pythonCmd}`);
         }

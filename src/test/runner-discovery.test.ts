@@ -52,18 +52,58 @@ async function makeFakeZephyrBase(runnerNameAttr: string): Promise<string> {
     return zephyrBase;
 }
 
+/**
+ * Discovery runs `python <script>`, as it would inside the workspace venv.
+ * These tests have no venv, and many Linux/macOS hosts only provide
+ * `python3`, so when `python` is missing a temp folder holding a `python`
+ * symlink to `python3` is put first on the setup state's PATH.
+ */
+let pythonShimDir: string | undefined;
+
+function findOnPath(name: string): string | undefined {
+    const exts = os.platform() === "win32" ? (process.env.PATHEXT ?? ".EXE").split(";") : [""];
+    for (const dir of (process.env.PATH ?? "").split(path.delimiter).filter(Boolean)) {
+        for (const ext of exts) {
+            const candidate = path.join(dir, name + ext);
+            if (fs.existsSync(candidate)) { return candidate; }
+        }
+    }
+    return undefined;
+}
+
+async function ensurePythonOnPath(): Promise<boolean> {
+    if (findOnPath("python")) { return true; }
+    const python3 = os.platform() === "win32" ? undefined : findOnPath("python3");
+    if (!python3) { return false; }
+    pythonShimDir = await fs.mkdtemp(path.join(os.tmpdir(), "zide-python-shim-"));
+    await fs.symlink(python3, path.join(pythonShimDir, "python"));
+    return true;
+}
+
 function makeSetupState(zephyrDir: string, setupPath: string): SetupState {
     return {
         pythonEnvironmentSetup: true,
         westUpdated: true,
         zephyrDir,
-        env: {},
+        env: pythonShimDir ? { PATH: pythonShimDir + path.delimiter } : {},
         setupPath,
     };
 }
 
 suite("Dynamic Runner Discovery Test Suite", () => {
     const tempDirs: string[] = [];
+    let hasPython = false;
+
+    suiteSetup(async () => {
+        hasPython = await ensurePythonOnPath();
+    });
+
+    suiteTeardown(async () => {
+        if (pythonShimDir) {
+            await fs.remove(pythonShimDir).catch(() => { /* best-effort cleanup */ });
+            pythonShimDir = undefined;
+        }
+    });
 
     setup(() => {
         _resetRunnerDiscoveryForTests();
@@ -78,6 +118,7 @@ suite("Dynamic Runner Discovery Test Suite", () => {
 
     test("discoverRunnersAsync populates getDiscoveredRunners with an out-of-tree runner", async function () {
         this.timeout(20000);
+        if (!hasPython) { this.skip(); }
         const zephyrBase = await makeFakeZephyrBase("my-custom-runner");
         tempDirs.push(zephyrBase);
 
@@ -110,6 +151,7 @@ suite("Dynamic Runner Discovery Test Suite", () => {
 
     test("discoverRunnersAsync keeps discovered runners isolated per Zephyr base", async function () {
         this.timeout(20000);
+        if (!hasPython) { this.skip(); }
         const zephyrBaseA = await makeFakeZephyrBase("runner-a");
         const zephyrBaseB = await makeFakeZephyrBase("runner-b");
         tempDirs.push(zephyrBaseA, zephyrBaseB);
@@ -123,6 +165,7 @@ suite("Dynamic Runner Discovery Test Suite", () => {
 
     test("concurrent discoverRunnersAsync calls share a single in-flight scan", async function () {
         this.timeout(20000);
+        if (!hasPython) { this.skip(); }
         const zephyrBase = await makeFakeZephyrBase("my-custom-runner");
         tempDirs.push(zephyrBase);
         const setupState = makeSetupState(zephyrBase, zephyrBase);
@@ -138,6 +181,7 @@ suite("Dynamic Runner Discovery Test Suite", () => {
 
     test("discoverRunnersAsync allows a fresh rescan after the prior scan settles", async function () {
         this.timeout(20000);
+        if (!hasPython) { this.skip(); }
         const zephyrBase = await makeFakeZephyrBase("my-custom-runner");
         tempDirs.push(zephyrBase);
         const setupState = makeSetupState(zephyrBase, zephyrBase);
