@@ -25,11 +25,13 @@ import type { IDeviceTreeAPI } from "devicetree-language-server-vscode-types";
 
 import { BuildConfig } from "../project_utilities/build_selector";
 import { ProjectConfig } from "../project_utilities/project";
-import { WorkspaceConfig } from "../setup_utilities/types";
+import { SetupState, WorkspaceConfig } from "../setup_utilities/types";
 import {
   buildDefaultDtsSettings,
   checkDtsContext,
   forgetDtsContext,
+  initializeDtsExtIfReady,
+  isWorkspaceReadyForDts,
   resetDtsIntegrationForTesting,
   syncDtsContext,
 } from "../setup_utilities/dts_interface";
@@ -553,6 +555,28 @@ suite("dts-lsp integration Test Suite", () => {
     await forgetDtsContext(fixture.project, fixture.project.buildConfigs.b1);
 
     assert.strictEqual(fake.calls.length, 0);
+  });
+
+  test("a workspace that is not ready yet does not contact dts-lsp", async () => {
+    const state = { setupPath: fixture.rootPath, pythonEnvironmentSetup: false } as unknown as SetupState;
+    await initializeDtsExtIfReady(state, fixture.wsConfig);
+    assert.strictEqual(fake.calls.length, 0);
+  });
+});
+
+suite("isWorkspaceReadyForDts Test Suite", () => {
+  let dir: string;
+  const state = (pythonEnvironmentSetup: boolean) =>
+    ({ setupPath: dir, pythonEnvironmentSetup } as unknown as SetupState);
+
+  setup(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "zide-dts-ready-")); });
+  teardown(() => { fs.removeSync(dir); });
+
+  test("needs the Python environment and an initialized west workspace", () => {
+    assert.strictEqual(isWorkspaceReadyForDts(state(true)), false, "no .west/config yet");
+    fs.outputFileSync(path.join(dir, ".west", "config"), "[manifest]\npath = app\nfile = west.yml\n");
+    assert.strictEqual(isWorkspaceReadyForDts(state(false)), false, "no Python environment yet");
+    assert.strictEqual(isWorkspaceReadyForDts(state(true)), true);
   });
 });
 

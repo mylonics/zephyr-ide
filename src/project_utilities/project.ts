@@ -31,7 +31,7 @@ import { getSetupState } from "../setup_utilities/workspace-config";
 import { getZephyrIdeSampleProjects } from "../setup_utilities/zephyr_ide_json";
 import { joinBuildArgs, normalizeBuildArgs, quoteCMakeDef } from "./build_args";
 import { MultiStepInput, noOpValidate } from "../utilities/multistepQuickPick";
-import { getRunnersYamlHint } from "../zephyr_utilities/runners-yaml";
+import { getRunnersYamlHint, invalidateRunnersYamlCache } from "../zephyr_utilities/runners-yaml";
 
 
 import { TwisterConfig, TwisterConfigDictionary, twisterSelector, TwisterStateDictionary } from "./twister_selector";
@@ -658,8 +658,10 @@ export async function removeProject(context: vscode.ExtensionContext, wsConfig: 
     }
   }
   if (projectName in wsConfig.projects) {
-    const selection = await vscode.window.showWarningMessage(vscode.l10n.t("Remove project \"{0}\"?", projectName), vscode.l10n.t("Yes"), vscode.l10n.t("Cancel"));
-    if (selection !== vscode.l10n.t("Yes")) {
+    const remove = vscode.l10n.t("Remove");
+    const selection = await vscode.window.showWarningMessage(vscode.l10n.t("Remove project \"{0}\"?", projectName),
+      { modal: true, detail: vscode.l10n.t("Its files stay on disk.") }, remove);
+    if (selection !== remove) {
       return;
     }
     delete wsConfig.projects[projectName];
@@ -920,26 +922,42 @@ export async function addBuild(wsConfig: WorkspaceConfig, context: vscode.Extens
 }
 
 /**
- * Generic helper to confirm removal of a named item, delete it from config and state
- * dictionaries, clear the active selection if it matches, and persist state.
+ * Deletes a named item from its config and state dictionaries, clears the
+ * active selection if it matches, and persists state.
  */
-async function confirmAndRemoveItem(
+async function removeItem(
   context: vscode.ExtensionContext,
   wsConfig: WorkspaceConfig,
   itemName: string,
   configDict: Record<string, any>,
   stateDict: Record<string, any>,
   activeRef: { value: string | undefined },
-): Promise<boolean | undefined> {
-  if (!(itemName in configDict)) { return; }
-  const selection = await vscode.window.showWarningMessage(
-    vscode.l10n.t("Are you sure you want to remove \"{0}\"?", itemName), vscode.l10n.t("Yes"), vscode.l10n.t("Cancel"));
-  if (selection !== vscode.l10n.t("Yes")) { return; }
+): Promise<void> {
   delete configDict[itemName];
   delete stateDict[itemName];
   if (activeRef.value === itemName) { activeRef.value = undefined; }
   await setWorkspaceState(context, wsConfig);
-  return true;
+}
+
+/**
+ * The build's folder when Remove Build may offer to delete it: it exists, is
+ * a CMake build folder (so never a source folder), and no other build uses it.
+ */
+export function deletableBuildFolder(wsConfig: WorkspaceConfig, projectName: string, buildName: string): string | undefined {
+  const project = wsConfig.projects[projectName];
+  const build = project?.buildConfigs[buildName];
+  if (!build) { return undefined; }
+  const folder = getBuildFolder(wsConfig, project, build);
+  if (!fs.pathExistsSync(path.join(folder, "CMakeCache.txt"))) { return undefined; }
+  const comparable = (p: string) => {
+    const normalized = path.normalize(p);
+    return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+  };
+  const shared = Object.values(wsConfig.projects).some((other) =>
+    Object.values(other.buildConfigs).some((otherBuild) =>
+      (other.name !== projectName || otherBuild.name !== buildName)
+      && comparable(getBuildFolder(wsConfig, other, otherBuild)) === comparable(folder)));
+  return shared ? undefined : folder;
 }
 
 export async function removeBuild(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, projectName?: string, buildName?: string) {
@@ -951,11 +969,36 @@ export async function removeBuild(context: vscode.ExtensionContext, wsConfig: Wo
     buildName = await askUserForBuild(wsConfig, projectName);
     if (buildName === undefined) { return; }
   }
+  const project = wsConfig.projects[projectName];
+  if (!project || !(buildName in project.buildConfigs)) { return; }
+
+  const folder = deletableBuildFolder(wsConfig, projectName, buildName);
+  const remove = vscode.l10n.t("Remove");
+  const removeAndDelete = vscode.l10n.t("Remove and Delete Build Folder");
+  const choice = await vscode.window.showWarningMessage(
+    vscode.l10n.t("Remove build \"{0}\" from project \"{1}\"?", buildName, projectName),
+    {
+      modal: true,
+      detail: folder ? vscode.l10n.t("The build folder {0} is kept unless you also delete it.", folder) : undefined,
+    },
+    ...(folder ? [removeAndDelete, remove] : [remove]),
+  );
+  if (choice !== remove && choice !== removeAndDelete) { return; }
+
   const ps = wsConfig.projectStates[projectName];
-  return confirmAndRemoveItem(context, wsConfig, buildName,
-    wsConfig.projects[projectName].buildConfigs, ps.buildStates,
+  await removeItem(context, wsConfig, buildName, project.buildConfigs, ps.buildStates,
     { get value() { return ps.activeBuildConfig; }, set value(v) { ps.activeBuildConfig = v; } },
   );
+  if (choice === removeAndDelete && folder) {
+    try {
+      await fs.remove(folder);
+      invalidateRunnersYamlCache(folder);
+    } catch (err) {
+      notifyError("Remove Build", vscode.l10n.t("The build was removed, but its folder {0} could not be deleted: {1}",
+        folder, err instanceof Error ? err.message : String(err)));
+    }
+  }
+  return true;
 }
 
 
@@ -1011,11 +1054,17 @@ export async function removeTest(context: vscode.ExtensionContext, wsConfig: Wor
     testName = await askUserForTest(wsConfig, projectName);
     if (testName === undefined) { return; }
   }
+  const twisterConfigs = wsConfig.projects[projectName]?.twisterConfigs;
+  if (!twisterConfigs || !(testName in twisterConfigs)) { return; }
+  const remove = vscode.l10n.t("Remove");
+  const choice = await vscode.window.showWarningMessage(
+    vscode.l10n.t("Remove test \"{0}\" from project \"{1}\"?", testName, projectName), { modal: true }, remove);
+  if (choice !== remove) { return; }
   const ps = wsConfig.projectStates[projectName];
-  return confirmAndRemoveItem(context, wsConfig, testName,
-    wsConfig.projects[projectName].twisterConfigs, ps.twisterStates,
+  await removeItem(context, wsConfig, testName, twisterConfigs, ps.twisterStates,
     { get value() { return ps.activeTwisterConfig; }, set value(v) { ps.activeTwisterConfig = v; } },
   );
+  return true;
 }
 
 // =============================================================================

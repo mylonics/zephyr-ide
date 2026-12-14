@@ -34,7 +34,7 @@ import { outputInfo } from "../utilities/output";
 import {
   KconfigLspContext,
   contextAllHardware,
-  contextFromBuildDir,
+  contextForActiveBuild,
   contextKey,
 } from "./kconfig-lsp-context";
 import {
@@ -218,7 +218,8 @@ export class KconfigLanguageService implements vscode.Disposable {
     if (resolved) {
       const buildDir = resolveEffectiveBuildDir(
         getBuildFolder(wsConfig, resolved.project, resolved.build));
-      const ctx = contextFromBuildDir(buildDir, `${resolved.project.name}/${resolved.build.name}`);
+      const ctx = contextForActiveBuild(buildDir, `${resolved.project.name}/${resolved.build.name}`,
+        this.currentContext);
       if (ctx) { return ctx; }
     }
     const zephyrBase = setupState

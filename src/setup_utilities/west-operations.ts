@@ -22,6 +22,7 @@ import * as path from "upath";
 import { output, executeTaskHelperInPythonEnv, executeTaskHelper, reloadEnvironmentVariables, getPythonVenvBinaryFolder, getPlatformNameAsync, discoverRunnersAsync } from "../utilities/utils";
 import { outputInfo, outputWarning, notifyError, notifyWarningWithActions } from "../utilities/output";
 import { scanAndSetZephyrDirAndVersion } from "./modules";
+import { initializeDtsExt } from "./dts_interface";
 import { westSelector, WestLocation } from "./west_selector";
 import { WorkspaceConfig, GlobalConfig, SetupState } from "./types";
 import { saveSetupState, setSetupState, setWorkspaceState } from "./state-management";
@@ -303,6 +304,12 @@ export async function westUpdate(context: vscode.ExtensionContext, wsConfig: Wor
     // Best-effort, non-blocking rescan for custom/out-of-tree runners now
     // that ZEPHYR_BASE/venv are (re)established (issue #631, Option B).
     void discoverRunnersAsync(setupState);
+
+    // Connect dts-lsp now that west and the modules are in place. During
+    // first-time setup this is the first point where that works (setSetupState
+    // skipped it), and it also lets dts-lsp be picked up if it is installed
+    // later. After later updates it refreshes the module paths.
+    void initializeDtsExt(setupState, wsConfig);
 
     const useZephyrExport = configuration.get<boolean>('westZephyrExport', false);
     if (useZephyrExport) {

@@ -289,7 +289,10 @@ function projectLoader(config: WorkspaceConfig, projects: any): boolean {
 export async function getVariable(config: WorkspaceConfig, variable_name: string, project_name?: string, build_name?: string) {
   const zephyrIdeSettingFilePath = path.join(config.rootPath, ".vscode", "zephyr-ide.json");
   try {
-    const object = JSON.parse(fs.readFileSync(zephyrIdeSettingFilePath, 'utf8'));
+    // No file yet (nothing has been recorded): no variables are defined.
+    const object = fs.existsSync(zephyrIdeSettingFilePath)
+      ? JSON.parse(fs.readFileSync(zephyrIdeSettingFilePath, 'utf8'))
+      : {};
     if (project_name) {
       const projects = object.projects;
       if (build_name) {
@@ -307,10 +310,10 @@ export async function getVariable(config: WorkspaceConfig, variable_name: string
 export async function loadProjectsFromFile(config: WorkspaceConfig) {
   const zephyrIdeSettingFilePath = path.join(config.rootPath, ".vscode", "zephyr-ide.json");
   try {
-    if (!fs.pathExistsSync(zephyrIdeSettingFilePath)) {
-      await markZephyrIdeJsonWrite(() => fs.outputFile(zephyrIdeSettingFilePath, JSON.stringify({ projects: {} }, null, 2), { flag: 'w+' }));
-      outputInfo('Workspace Config', 'Created zephyr-ide file');
-    } else {
+    // A missing file means no projects yet. It is created when there is
+    // something to record (setWorkspaceState), not on load: loading runs
+    // when a folder is merely opened or bound to a workspace.
+    if (fs.pathExistsSync(zephyrIdeSettingFilePath)) {
       const object = JSON.parse(fs.readFileSync(zephyrIdeSettingFilePath, 'utf8'));
       const projects = object.projects ?? {};
       const migrated = projectLoader(config, projects);
