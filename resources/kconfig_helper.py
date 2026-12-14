@@ -84,6 +84,7 @@ def _try_import_kconfiglib():
         try:
             subprocess.check_call(
                 [sys.executable, "-m", "pip", "install", "--quiet", "kconfiglib"],
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.STDOUT,
             )

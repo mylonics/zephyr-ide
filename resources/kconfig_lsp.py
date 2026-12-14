@@ -54,6 +54,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import traceback
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
@@ -828,16 +829,27 @@ def run_prebuild(ctx: Dict[str, Any], regenerate: bool, env: Dict[str, str]) -> 
         cmd += ["--west-topdir", ctx["westTopdir"]]
     if regenerate:
         cmd.append("--force")
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=300)
+    # stdin=DEVNULL: the server's stdin is the LSP pipe, which the reader
+    # thread is always blocked on.  On Windows a child that inherits it
+    # stalls during Python startup until VS Code sends the next message.
+    started = time.monotonic()
+    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, env=env, timeout=300)
+    elapsed = time.monotonic() - started
     if proc.returncode == 2:
         return None
     if proc.returncode != 0:
         raise RuntimeError("Generating the Kconfig tree failed: "
                            + proc.stderr.decode("utf-8", "replace").strip()[-600:])
     result = json.loads(proc.stdout.decode("utf-8"))
-    log(f"All-hardware Kconfig inputs {'reused' if result.get('cached') else 'generated'}: "
+    # The total includes Python startup, which the steps do not.
+    steps = ", ".join(f"{step} {secs:.1f} s" for step, secs in (result.get("timings") or {}).items())
+    log(f"All-hardware Kconfig inputs {'reused' if result.get('cached') else 'generated'} "
+        f"in {elapsed:.1f} s{f' ({steps})' if steps else ''}: "
         f"{result.get('boards')} boards, {result.get('socs')} SoC folders, "
         f"{result.get('modules')} modules", 3)
+    for warning in result.get("warnings") or []:
+        log(f"All-hardware Kconfig inputs: {warning}", 2)
     return result
 
 
@@ -966,6 +978,7 @@ class Server:
                 if pre is not None:
                     env.update(pre["env"])
                     notes = pre.get("warnings") or []
+                started = time.monotonic()
                 session = helper.Session()
                 session.init({"kconfig_root": kconfig_root, "env": env,
                               "dot_config": ctx.get("dotConfig"),
@@ -976,6 +989,9 @@ class Server:
                     sym = session.kconf.syms.get(name)
                     if sym is not None and sym.set_value(value):
                         session.user_set_syms.add(name)
+                log(f"Parsed the Kconfig tree for {ctx.get('label') or kconfig_root} in "
+                    f"{time.monotonic() - started:.1f} s "
+                    f"({len(session.kconf.unique_defined_syms)} symbols)", 3)
                 self.inbox.put(("loaded", (key, gen, session, helper.kconfiglib, None, notes)))
             except Exception as exc:  # noqa: BLE001
                 detail = f"{type(exc).__name__}: {exc} [Python: {sys.executable}]"

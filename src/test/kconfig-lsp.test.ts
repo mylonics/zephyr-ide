@@ -32,6 +32,7 @@ import type { SetupState, WorkspaceConfig } from "../setup_utilities/types";
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const SERVER = path.join(REPO_ROOT, "resources", "kconfig_lsp.py");
+const PREBUILD = path.join(REPO_ROOT, "resources", "kconfig_prebuild.py");
 
 // ---------------------------------------------------------------------------
 // Fixture
@@ -679,7 +680,12 @@ suite("Kconfig language server - before the first build", function () {
       "config CORE_OPTION", '\tbool "Core option"', "",
     ].join("\n"));
     w("boards/acme/Kconfig.acme", 'config ACME_BOARD_OPTION\n\tbool "Acme option"\n');
+    // The generator and its scripts read stdin to EOF: a process that
+    // inherited the server's LSP pipe would block (on Windows even Python
+    // startup does). list_boards runs inside the generator's own process.
     w("scripts/list_boards.py", [
+      "import os, sys",
+      "if not os.environ.get('ZIDE_TEST_STDIN_OPEN'): sys.stdin.read()",
       "from pathlib import Path",
       "class B:",
       "    def __init__(self, name, d): self.name = name; self.directories = [d]",
@@ -699,7 +705,8 @@ suite("Kconfig language server - before the first build", function () {
     const moduleKconfig = JSON.stringify(path.join(dir, "fakemod", "Kconfig").replace(/\\/g, "/"));
     fs.outputFileSync(path.join(dir, "fakemod", "Kconfig"), 'config FAKEMOD_FEATURE\n\tbool "Fake module feature"\n');
     w("scripts/zephyr_module.py", [
-      "import argparse, os, time",
+      "import argparse, os, sys, time",
+      "sys.stdin.read()",
       `t = time.time()`,
       `while os.path.exists(${hold}) and time.time() - t < 30: time.sleep(0.05)`,
       "p = argparse.ArgumentParser()",
@@ -716,6 +723,7 @@ suite("Kconfig language server - before the first build", function () {
     ].join("\n"));
     w("scripts/dts/gen_driver_kconfig_dts.py", [
       "import sys",
+      "sys.stdin.read()",
       "out = sys.argv[sys.argv.index('--kconfig-out') + 1]",
       "open(out, 'w').write('config DT_HAS_FAKE_ENABLED\\n\\tdef_bool y\\n')", "",
     ].join("\n"));
@@ -823,6 +831,23 @@ suite("Kconfig language server - before the first build", function () {
       fs.removeSync(hold);
       fs.removeSync(build.dir);
     }
+  });
+
+  test("the generator's own steps do not inherit its stdin", async () => {
+    // Started with a stdin pipe that stays open, like the server's.
+    const child = spawn(py!.executable, [PREBUILD, zephyr, path.join(dir, "direct"), "--force"],
+      { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ZIDE_TEST_STDIN_OPEN: "1" } });
+    let stdout = "";
+    child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
+    const code = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => { child.kill(); resolve(null); }, 20000);
+      child.on("exit", (exitCode) => { clearTimeout(timer); resolve(exitCode); });
+    });
+    child.stdin.end();
+    assert.strictEqual(code, 0, "the generator finished");
+    const result = JSON.parse(stdout);
+    assert.deepStrictEqual(result.warnings, []);
+    assert.deepStrictEqual(Object.keys(result.timings), ["modules", "boards", "devicetree"]);
   });
 });
 
