@@ -1020,7 +1020,7 @@ export class KconfigPage extends ZephyrLitElement {
       ${this.entries
         ? html`<p class="kconfig-info">
             ${panelText("Falling back to read-only table view.")}
-            <vscode-button appearance="secondary" @click=${() => this._useFallback = true}>
+            <vscode-button secondary @click=${() => this._useFallback = true}>
               ${panelText("Open table view")}
             </vscode-button>
           </p>`
@@ -1041,7 +1041,7 @@ export class KconfigPage extends ZephyrLitElement {
     return html`
       <div class="kconfig-toolbar${reloading ? " kconfig-toolbar--reloading" : ""}">
         <vscode-button
-          appearance="icon"
+          appearance="icon" icon-only
           ?disabled=${!canBack}
           title="${panelText("Back (Alt+Left)")}"
           @click=${() => void this._historyBack()}
@@ -1049,7 +1049,7 @@ export class KconfigPage extends ZephyrLitElement {
           <span class="codicon codicon-arrow-left"></span>
         </vscode-button>
         <vscode-button
-          appearance="icon"
+          appearance="icon" icon-only
           ?disabled=${!canFwd}
           title="${panelText("Forward (Alt+Right)")}"
           @click=${() => void this._historyForward()}
@@ -1108,7 +1108,7 @@ export class KconfigPage extends ZephyrLitElement {
           </button>
         </div>
         <vscode-button
-          appearance="icon"
+          appearance="icon" icon-only
           ?disabled=${reloading || this._building || dirty > 0}
           @click=${this._onBuildAndReparse}
           title=${dirty > 0 ? panelText("Save changes before building") : panelText("Build project and re-parse Kconfig")}
@@ -1116,7 +1116,7 @@ export class KconfigPage extends ZephyrLitElement {
           <span class="codicon ${this._building ? "codicon-loading codicon-modifier-spin" : "codicon-play"}"></span>
         </vscode-button>
         <vscode-button
-          appearance="icon"
+          appearance="icon" icon-only
           ?disabled=${reloading || this._building}
           @click=${this._onReload}
           title="${panelText("Discard in-memory edits and re-parse the build's .config")}"
@@ -1125,7 +1125,7 @@ export class KconfigPage extends ZephyrLitElement {
         </vscode-button>
         ${this._renderSaveButton(saving || reloading, dirty)}
         <vscode-button
-          appearance="icon"
+          appearance="icon" icon-only
           ?disabled=${saving || reloading}
           @click=${() => this._onOpenExternal("menuconfig")}
           title="${panelText("Run 'west build -t menuconfig' in a terminal")}"
@@ -1133,7 +1133,7 @@ export class KconfigPage extends ZephyrLitElement {
           <span class="codicon codicon-terminal"></span>
         </vscode-button>
         <vscode-button
-          appearance="icon"
+          appearance="icon" icon-only
           ?disabled=${saving || reloading}
           @click=${() => this._onOpenExternal("guiconfig")}
           title="${panelText("Run 'west build -t guiconfig' in a terminal")}"
@@ -1161,7 +1161,7 @@ export class KconfigPage extends ZephyrLitElement {
           ${s.rebuildRequired ? html`
             <span style="margin-left:12px;opacity:0.8">${panelText("— Rebuild required to apply changes.")}</span>
             <vscode-button
-              appearance="secondary"
+              secondary
               style="margin-left:8px"
               @click=${() => this._onBuild(false)}
               title="${panelText("Run west build")}"
@@ -1225,7 +1225,7 @@ export class KconfigPage extends ZephyrLitElement {
       <span class="kconfig-save-split">
         <vscode-button
           class="kconfig-save-button"
-          appearance="primary"
+
           ?disabled=${disabled}
           title=${primaryTitle}
           @click=${primaryAction}
@@ -1237,7 +1237,7 @@ export class KconfigPage extends ZephyrLitElement {
         </vscode-button>
         <vscode-button
           class="kconfig-save-button kconfig-save-chevron"
-          appearance="primary"
+
           ?disabled=${disabled}
           title="${panelText("Choose save target…")}"
           @click=${(e: Event) => { e.stopPropagation(); void this._toggleSaveMenu(); }}
@@ -1567,7 +1567,7 @@ export class KconfigPage extends ZephyrLitElement {
       <span class="kconfig-row-actions" @click=${(e: Event) => e.stopPropagation()}>
         ${modified
         ? html`<vscode-button
-              appearance="icon"
+              appearance="icon" icon-only
               title="${panelText("Reset to original")}"
               @click=${() => void this._resetSymbol(node.name)}
             >
@@ -1576,7 +1576,7 @@ export class KconfigPage extends ZephyrLitElement {
         : nothing}
         ${node.name
         ? html`<vscode-button
-              appearance="icon"
+              appearance="icon" icon-only
               title="${panelText("Go to definition")}"
               @click=${() => void this._jumpToDefinition(node.name)}
             >
@@ -1712,7 +1712,7 @@ export class KconfigPage extends ZephyrLitElement {
           <span class="kconfig-row-actions" @click=${(e: Event) => e.stopPropagation()}>
             ${selected
         ? html`<vscode-button
-                  appearance="icon"
+                  appearance="icon" icon-only
                   title="${panelText("Go to definition")}"
                   @click=${() => void this._jumpToDefinition(selected.name)}
                 >
@@ -1761,7 +1761,7 @@ export class KconfigPage extends ZephyrLitElement {
               <td><code>${c.new || '""'}</code></td>
               <td>
                 <vscode-button
-                  appearance="icon"
+                  appearance="icon" icon-only
                   title="${panelText("Reset to original")}"
                   @click=${() => void this._setSymbol(c.name, c.old)}
                 >
@@ -2128,7 +2128,7 @@ export class KconfigPage extends ZephyrLitElement {
         </label>
         <span style="flex:1"></span>
         <vscode-button
-          appearance="primary"
+
           ?disabled=${dirtyCount === 0 || this._saveStatus.kind === "saving"}
           @click=${this._fallbackOnSave}
         >
@@ -2136,7 +2136,7 @@ export class KconfigPage extends ZephyrLitElement {
           ${panelText("Save fragment… ({0})", dirtyCount)}
         </vscode-button>
         <vscode-button
-          appearance="secondary"
+          secondary
           @click=${() => this._onOpenExternal("menuconfig")}
         >
           <span class="codicon codicon-terminal" style="margin-right:4px"></span>

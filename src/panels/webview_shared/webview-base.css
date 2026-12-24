@@ -28,6 +28,21 @@
   box-sizing: border-box;
 }
 
+/* Icon-only toolbar buttons.
+ *
+ * @vscode-elements/elements v2 has no `appearance` property: a <vscode-button>
+ * is primary unless it carries `secondary`. Panels mark small inline actions
+ * (remove, copy, help, …) with `appearance="icon" icon-only`; restyle them as
+ * transparent toolbar buttons, the way VS Code renders inline actions, instead
+ * of a row of filled primary buttons. The custom properties cascade into the
+ * button's shadow DOM. */
+vscode-button[appearance="icon"] {
+  --vscode-button-background: transparent;
+  --vscode-button-foreground: var(--vscode-icon-foreground, var(--vscode-foreground));
+  --vscode-button-border: transparent;
+  --vscode-button-hoverBackground: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
+}
+
 /* VS Code sets height:100% on the webview iframe's <html> element which can
    prevent body content from overflowing and scrolling.  Override it so the
    document height grows with content. */

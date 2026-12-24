@@ -303,15 +303,15 @@ export class SDKApp extends ZephyrLitElement {
               <vscode-icon slot="start-icon" name="cloud-download"></vscode-icon>
               ${panelText("Install / Update")}
             </vscode-button>
-            <vscode-button appearance="secondary" ?disabled=${this._buttonsDisabled} @click=${() => this._installZephyrIdeToolchains()} title="${panelText("Install toolchains declared in .vscode/zephyr-ide.json")}">
+            <vscode-button secondary ?disabled=${this._buttonsDisabled} @click=${() => this._installZephyrIdeToolchains()} title="${panelText("Install toolchains declared in .vscode/zephyr-ide.json")}">
               <vscode-icon slot="start-icon" name="symbol-array"></vscode-icon>
               ${panelText("Install from zephyr-ide.json")}
             </vscode-button>
-            <vscode-button appearance="secondary" @click=${() => this._openZephyrIdeManager()} title="${panelText("Open Zephyr IDE Manager for blobs, pip packages, and sample projects")}">
+            <vscode-button secondary @click=${() => this._openZephyrIdeManager()} title="${panelText("Open Zephyr IDE Manager for blobs, pip packages, and sample projects")}">
               <vscode-icon slot="start-icon" name="package"></vscode-icon>
               ${panelText("Open Zephyr IDE Manager")}
             </vscode-button>
-            <vscode-button appearance="secondary" ?disabled=${this._buttonsDisabled} @click=${() => this._listSDKs()}>
+            <vscode-button secondary ?disabled=${this._buttonsDisabled} @click=${() => this._listSDKs()}>
               <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
               ${panelText("Refresh")}
             </vscode-button>
@@ -359,7 +359,7 @@ export class SDKApp extends ZephyrLitElement {
         ${stepText ? html`<span class="progress-compact-sep">—</span><span class="progress-compact-step">${stepText}</span>` : nothing}
         ${data.message && (isComplete || isFailed) ? html`<span class="progress-compact-sep">·</span><span class="progress-compact-msg">${data.message}</span>` : nothing}
         <div style="flex:1"></div>
-        ${isFailed ? html`<vscode-button appearance="secondary" @click=${() => this._installSDK()}><vscode-icon slot="start-icon" name="refresh"></vscode-icon>${panelText("Retry")}</vscode-button>` : nothing}
+        ${isFailed ? html`<vscode-button secondary @click=${() => this._installSDK()}><vscode-icon slot="start-icon" name="refresh"></vscode-icon>${panelText("Retry")}</vscode-button>` : nothing}
         ${(isComplete || isFailed) ? html`<button class="progress-dismiss-btn" @click=${() => this._dismissProgress()} title="${panelText("Dismiss")}"><span class="codicon codicon-close"></span></button>` : nothing}
       </div>
     `;
@@ -381,7 +381,7 @@ export class SDKApp extends ZephyrLitElement {
           <div class="sdk-error-box">
             <strong>${panelText("Error:")}</strong> ${data.error || "Failed to list SDKs"}
             <div style="margin-top: 10px;">
-              <vscode-button appearance="secondary" @click=${() => this._listSDKs()}>
+              <vscode-button secondary @click=${() => this._listSDKs()}>
                 <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
                 ${panelText("Retry")}
               </vscode-button>
@@ -471,7 +471,7 @@ export class SDKApp extends ZephyrLitElement {
                 ${panelText("Apply")}
               </vscode-button>
               <vscode-button
-                appearance="secondary"
+                secondary
                 ?disabled=${this._buttonsDisabled}
                 @click=${() => this._discardChanges(ver)}
               >
@@ -484,7 +484,7 @@ export class SDKApp extends ZephyrLitElement {
             ${version.path
         ? html`
             <vscode-button
-              appearance="icon"
+              appearance="icon" icon-only
               ?disabled=${this._buttonsDisabled}
               @click=${() => this._removeSDKVersion(ver)}
               title="${panelText("Remove entire SDK")} ${ver} ${panelText("from disk")}"

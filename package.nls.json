@@ -63,6 +63,7 @@
   "zephyr-ide.change-launch-for-build.title": "Zephyr IDE: Change Debug Launch Configuration",
   "zephyr-ide.debug.title": "Zephyr IDE: Debug",
   "zephyr-ide.debug-attach.title": "Zephyr IDE: Debug Attach",
+  "zephyr-ide.show-resolved-debug-config.title": "Zephyr IDE: Show Resolved Debug Configuration",
   "zephyr-ide.build-debug.title": "Zephyr IDE: Build and Debug",
   "zephyr-ide.clean.title": "Zephyr IDE: Clean",
   "zephyr-ide.start-menu-config.title": "Zephyr IDE: Start Menu Config",

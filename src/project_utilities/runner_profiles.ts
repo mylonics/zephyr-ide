@@ -98,9 +98,14 @@ export type FlashBind =
  *   - "west-debug":    invoke `west debugserver` and connect cortex-debug as an
  *                      external GDB server. `extraArgs` are forwarded to the
  *                      `west debugserver` command line.
+ *
+ * Every kind except "launch" may carry `cortexDebugOptions`: extra cortex-debug
+ * launch fields (e.g. `swoConfig`, `rttConfig`, `showDevDebugOutput`) merged
+ * into the generated configuration, so SWO/RTT and other cortex-debug features
+ * can be enabled without a launch.json entry (issue #639).
  */
 export type DebugBind =
-  | { kind: "auto" }
+  | { kind: "auto"; cortexDebugOptions?: CortexDebugOptions }
   | { kind: "launch"; name: string }
   | {
     kind: "cortex-debug";
@@ -121,13 +126,40 @@ export type DebugBind =
      * Ignored for all other runners.
      */
     probe?: string;
+    cortexDebugOptions?: CortexDebugOptions;
   }
   | {
     kind: "west-debug";
     runner: string;
     /** Free-text arg tokens forwarded to `west debugserver` after the runner name. */
     extraArgs?: string[];
+    cortexDebugOptions?: CortexDebugOptions;
   };
+
+/**
+ * Extra cortex-debug launch-configuration fields attached to a debug bind.
+ *
+ * Top-level keys replace the values Zephyr IDE generates (so a `rttConfig`
+ * here replaces the one produced by the "Enable RTT" checkbox). A `launch.json`
+ * entry still wins over these. Keys that Zephyr IDE must control (`type`,
+ * `request`, `name`, `runner`, `rtos`, …) are ignored. String values support
+ * the same `${...}` variables as runner arguments; a value that is exactly one
+ * variable resolving to an integer (e.g. `"${kconfig:SYS_CLOCK_HW_CYCLES_PER_SEC}"`)
+ * becomes a number.
+ */
+export type CortexDebugOptions = Record<string, unknown>;
+
+/** Fields of a generated debug configuration that `cortexDebugOptions` may not change. */
+export const RESERVED_CORTEX_DEBUG_OPTION_KEYS: ReadonlySet<string> = new Set([
+  "type", "request", "name", "runner", "rtos",
+  "project", "build", "ask", "zephyrIdeBuildDebug", "zephyrIdePreview", "__zephyrIdeBridgeArgs",
+]);
+
+/** The bind's `cortexDebugOptions`, or undefined for launch binds / no options. */
+export function getCortexDebugOptions(bind: DebugBind | undefined): CortexDebugOptions | undefined {
+  if (!bind || bind.kind === "launch") { return undefined; }
+  return bind.cortexDebugOptions;
+}
 
 /**
  * Backward-compat alias — the old single `RunnerBind` union is the union of
@@ -290,7 +322,8 @@ function sanitizeProfiles(value: unknown): RunnerProfile[] {
   return out;
 }
 
-function sanitizeFlashBind(value: unknown): FlashBind | undefined {
+/** Coerce an untrusted value (settings, zephyr-ide.json, webview) into a `FlashBind`. */
+export function sanitizeFlashBind(value: unknown): FlashBind | undefined {
   if (!value || typeof value !== "object") { return undefined; }
   const v = value as Record<string, unknown>;
   if (v.kind === "auto") { return { kind: "auto" }; }
@@ -310,7 +343,26 @@ function sanitizeFlashBind(value: unknown): FlashBind | undefined {
   return undefined;
 }
 
-function sanitizeDebugBind(value: unknown): DebugBind | undefined {
+/** Keep `cortexDebugOptions` only when it is a non-empty plain object. */
+function sanitizeCortexDebugOptions(value: unknown): CortexDebugOptions | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) { return undefined; }
+  const out: CortexDebugOptions = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v !== undefined && !RESERVED_CORTEX_DEBUG_OPTION_KEYS.has(k)) { out[k] = v; }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Coerce an untrusted value (settings, zephyr-ide.json, webview) into a `DebugBind`. */
+export function sanitizeDebugBind(value: unknown): DebugBind | undefined {
+  const bind = sanitizeDebugBindKind(value);
+  if (!bind || bind.kind === "launch") { return bind; }
+  const options = sanitizeCortexDebugOptions((value as Record<string, unknown>).cortexDebugOptions);
+  if (options) { bind.cortexDebugOptions = options; }
+  return bind;
+}
+
+function sanitizeDebugBindKind(value: unknown): DebugBind | undefined {
   if (!value || typeof value !== "object") { return undefined; }
   const v = value as Record<string, unknown>;
   if (v.kind === "auto") { return { kind: "auto" }; }

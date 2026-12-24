@@ -63,6 +63,7 @@
   "zephyr-ide.change-launch-for-build.title": "Zephyr IDE: 更改调试启动配置",
   "zephyr-ide.debug.title": "Zephyr IDE: 调试",
   "zephyr-ide.debug-attach.title": "Zephyr IDE: 附加调试",
+  "zephyr-ide.show-resolved-debug-config.title": "Zephyr IDE: 显示解析后的调试配置",
   "zephyr-ide.build-debug.title": "Zephyr IDE: 构建并调试",
   "zephyr-ide.clean.title": "Zephyr IDE: 清理构建目录",
   "zephyr-ide.start-menu-config.title": "Zephyr IDE: 启动 menuconfig",

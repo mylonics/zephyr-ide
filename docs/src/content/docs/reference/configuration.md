@@ -258,22 +258,32 @@ This is the workspace file used for projects/builds/tests, runner profiles, and 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `name` | `string` | Yes | Profile name. |
-| `flash` | `RunnerBind` | Yes | Used by Flash/Build-and-Flash. |
-| `debug` | `RunnerBind` | Yes | Used by Debug and (default) Build-and-Debug. |
-| `attach` | `RunnerBind` | Yes | Used by Debug Attach. |
-| `buildDebug` | `RunnerBind` | No | Optional dedicated Build-and-Debug bind when `zephyr-ide.separateBuildDebugProfile` is enabled. |
+| `flash` | Flash bind | Yes | Used by Flash/Build-and-Flash. |
+| `debug` | Debug bind | Yes | Used by Debug and (default) Build-and-Debug. |
+| `attach` | Debug bind | Yes | Used by Debug Attach. |
+| `buildDebug` | Debug bind | No | Optional dedicated Build-and-Debug bind when `zephyr-ide.separateBuildDebugProfile` is enabled. |
 
-`RunnerBind` variants:
+Flash bind (`flash` slot):
 
-- `{ "kind": "auto" }`
-- `{ "kind": "runner", "runner": "openocd", "extraArgs": ["--foo", "bar"] }`
-- `{ "kind": "launch", "name": "My Launch Config" }` (debug/attach slots only)
+- `{ "kind": "auto" }` — runners.yaml `flash-runner`.
+- `{ "kind": "west-flash", "runner": "jlink", "extraArgs": ["--dev-id", "123456"] }`
+
+Debug bind (`debug`, `attach`, `buildDebug` slots):
+
+- `{ "kind": "auto" }` — runners.yaml `debug-runner`; runners without a native cortex-debug server are started through `west debugserver`.
+- `{ "kind": "cortex-debug", "runner": "openocd", "enableRtt": true, "probe": "interface/stlink.cfg" }` — `probe` applies to `openocd` (interface cfg) and `pyocd` (probe id).
+- `{ "kind": "west-debug", "runner": "nrfjprog", "extraArgs": ["--dev-id", "683000123"] }`
+- `{ "kind": "launch", "name": "My Launch Config" }`
+
+`auto`, `cortex-debug`, and `west-debug` binds also accept `cortexDebugOptions`: an object of extra cortex-debug launch fields (for example `swoConfig`, `rttConfig`, `svdFile`, `runToEntryPoint`) merged into the generated configuration. See [Customizing cortex-debug without launch.json](../user-guide/building-debugging.md#customizing-cortex-debug-without-launchjson-swo-rtt-svd-).
+
+The legacy `{ "kind": "runner", … }` form is still read and migrated (to `west-flash` in the flash slot, `cortex-debug` in debug slots).
 
 `BuildBindOverrides` shape:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `flash` | `{ extraArgs?: string[] }` | No | Appended only if slot resolves to `runner` kind. |
+| `flash` | `{ extraArgs?: string[] }` | No | Appended only if the slot resolves to a `west-flash` / `west-debug` bind. |
 | `buildDebug` | `{ extraArgs?: string[] }` | No | Same rule. |
 | `debug` | `{ extraArgs?: string[] }` | No | Same rule. |
 | `attach` | `{ extraArgs?: string[] }` | No | Same rule. |

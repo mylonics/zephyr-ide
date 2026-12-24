@@ -167,11 +167,11 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
         <div class="page-header">
           <h1 class="page-title">${panelText("Zephyr IDE Manager")}</h1>
           <div class="header-actions">
-            <vscode-button appearance="secondary" @click=${() => this.postCommand("openSdkPanel")}>
+            <vscode-button secondary @click=${() => this.postCommand("openSdkPanel")}>
               <vscode-icon slot="start-icon" name="tools"></vscode-icon>
               ${panelText("Open SDK Panel")}
             </vscode-button>
-            <vscode-button appearance="secondary" @click=${() => this._refresh()}>
+            <vscode-button secondary @click=${() => this._refresh()}>
               <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
               ${panelText("Refresh")}
             </vscode-button>
@@ -187,7 +187,7 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
             <div class="manager-card-header">
               <h2 class="manager-title">${panelText("SDK Toolchains")}</h2>
               <div class="manager-actions">
-                <vscode-button appearance="secondary" @click=${() => this.postCommand("modifyToolchains")}>${panelText("Modify")}</vscode-button>
+                <vscode-button secondary @click=${() => this.postCommand("modifyToolchains")}>${panelText("Modify")}</vscode-button>
                 <vscode-button @click=${() => this.postCommand("installToolchains")}>${panelText("Install")}</vscode-button>
               </div>
             </div>
@@ -200,8 +200,8 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
             <div class="manager-card-header">
               <h2 class="manager-title">${panelText("Pip Packages & Requirements")}</h2>
               <div class="manager-actions">
-                <vscode-button appearance="secondary" @click=${() => this.postCommand("modifyPipPackages")}>${panelText("Modify Packages")}</vscode-button>
-                <vscode-button appearance="secondary" @click=${() => this.postCommand("modifyPipRequirements")}>${panelText("Modify Requirements")}</vscode-button>
+                <vscode-button secondary @click=${() => this.postCommand("modifyPipPackages")}>${panelText("Modify Packages")}</vscode-button>
+                <vscode-button secondary @click=${() => this.postCommand("modifyPipRequirements")}>${panelText("Modify Requirements")}</vscode-button>
                 <vscode-button @click=${() => this.postCommand("installPipPackages")}>${panelText("Install All")}</vscode-button>
               </div>
             </div>
@@ -217,8 +217,8 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
             <div class="manager-card-header">
               <h2 class="manager-title">${panelText("West Blobs")}</h2>
               <div class="manager-actions">
-                <vscode-button appearance="secondary" @click=${() => this.postCommand("modifyBlobs")}>${panelText("Modify JSON List")}</vscode-button>
-                <vscode-button appearance="secondary" @click=${() => this.postCommand("installBlobsFromJson")}>${panelText("Install from JSON")}</vscode-button>
+                <vscode-button secondary @click=${() => this.postCommand("modifyBlobs")}>${panelText("Modify JSON List")}</vscode-button>
+                <vscode-button secondary @click=${() => this.postCommand("installBlobsFromJson")}>${panelText("Install from JSON")}</vscode-button>
                 <vscode-button ?disabled=${selectedCount === 0 || this._blobInstalling} @click=${() => this._installSelectedBlobs()}>
                   ${panelText("Fetch Selected (")}${selectedCount})
                 </vscode-button>
@@ -260,7 +260,7 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
             <div class="manager-card-header">
               <h2 class="manager-title">${panelText("Sample Projects")}</h2>
               <div class="manager-actions">
-                <vscode-button appearance="secondary" @click=${() => this.postCommand("modifySampleProjects")}>${panelText("Modify")}</vscode-button>
+                <vscode-button secondary @click=${() => this.postCommand("modifySampleProjects")}>${panelText("Modify")}</vscode-button>
               </div>
             </div>
             ${this._data.sampleProjects.length > 0
@@ -272,7 +272,7 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
             <div class="manager-card-header">
               <h2 class="manager-title">${panelText("Terminal Commands")}</h2>
               <div class="manager-actions">
-                <vscode-button appearance="secondary" @click=${() => this.postCommand("modifyCommands")}>Add/Modify/Delete</vscode-button>
+                <vscode-button secondary @click=${() => this.postCommand("modifyCommands")}>Add/Modify/Delete</vscode-button>
                 <vscode-button @click=${() => this.postCommand("runCommands")}>${panelText("Run Commands")}</vscode-button>
               </div>
             </div>

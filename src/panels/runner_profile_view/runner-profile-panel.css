@@ -224,7 +224,7 @@
   font-size: 0.85em;
   color: var(--vscode-descriptionForeground);
   white-space: nowrap;
-  min-width: 110px;
+  min-width: 96px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -535,4 +535,130 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* ── Debug slot: "How" + "Runner" rows ─────────────────────────────────── */
+
+.slot-field {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.slot-field-label {
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.profile-slot-header .slot-copy-button {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: normal;
+}
+
+/* ── cortex-debug options editor (issue #639) ──────────────────────────── */
+
+.cd-options {
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.cd-options[open] {
+  padding-bottom: 8px;
+}
+
+.cd-options > summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9em;
+  padding: 2px 0;
+  list-style: none;
+}
+
+.cd-options > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cd-options > summary::before {
+  content: "\203A";
+  display: inline-block;
+  width: 10px;
+  transition: transform var(--zephyr-webview-transition-fast, 0.15s ease);
+}
+
+.cd-options[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.cd-options > summary:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+.cd-options-summary {
+  margin-left: auto;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.cd-options-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.cd-options-text {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 2px;
+  padding: 4px 6px;
+  tab-size: 2;
+}
+
+.cd-options-text:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.cd-options-text.invalid {
+  border-color: var(--vscode-inputValidation-errorBorder);
+}
+
+.cd-options-error,
+.cd-options-warning {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85em;
+  margin-top: 4px;
+}
+
+.cd-options-error {
+  color: var(--vscode-errorForeground);
+}
+
+.cd-options-warning {
+  color: var(--vscode-editorWarning-foreground, var(--vscode-descriptionForeground));
+}
+
+.active-build-banner > span {
+  flex: 1 1 320px;
+}
+
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }

@@ -586,7 +586,7 @@ export class HostToolsClient {
           <div class="package-actions">
             <span class="status-badge ${info.statusClass}">${info.statusText}</span>
             ${info.showInstallButton
-              ? `<vscode-button class="install-inline-btn" appearance="secondary" data-action="installPackage" data-package="${escapeHtml(pkg.name)}">${escapeHtml(panelText("Install"))}</vscode-button>`
+              ? `<vscode-button class="install-inline-btn" secondary data-action="installPackage" data-package="${escapeHtml(pkg.name)}">${escapeHtml(panelText("Install"))}</vscode-button>`
               : ''}
           </div>
         </div>`;

@@ -39,7 +39,9 @@ The IDE for Zephyr ships with two built-in debugger types:
 - `zephyr-ide-cortex` reads `runners.yaml` from the active build and translates it into a `cortex-debug` / `bmp-debug` session automatically.
 - `zephyr-ide-west` starts `west debugserver` and attaches cortex-debug as an external GDB client.
 
-With these providers in place, the **Debug**, **Build and Debug**, and **Debug Attach** buttons work out of the box on a freshly-created build — no `launch.json` entries are required.
+With these providers in place, the **Debug**, **Build and Debug**, and **Debug Attach** buttons work out of the box on a freshly-created build — no `launch.json` entries are required. When the board's default debug runner has no native cortex-debug server (for example `nrfjprog`, `linkserver`, or `esp32`), the cortex provider starts it through `west debugserver` automatically, so the default works whether or not a runner profile is selected.
+
+To check what a Debug button will start, run **`Zephyr IDE: Show Resolved Debug Configuration`** (or click **Preview debug config** in the Runner Profiles panel). It opens the exact cortex-debug configuration for the active build, with a header saying which bind produced it and where that bind came from (local bind, runner profile, or runners.yaml defaults). Nothing is launched, and the output can be pasted into `launch.json` as a starting point.
 
 If you do create a `launch.json`, the simplest possible configuration is:
 
@@ -82,13 +84,15 @@ Each build can optionally reference one **active Runner Profile** that bundles b
 
 | Kind | Slots | Meaning |
 |---|---|---|
-| `auto` | all | Use `runners.yaml` defaults — `flash-runner` for Flash, `debug-runner` for Debug and Attach. |
+| `auto` | all | Use `runners.yaml` defaults — `flash-runner` for Flash, `debug-runner` for Debug and Attach. The editor shows which runner that currently is for the active build. |
 | `west-flash` | Flash | A Zephyr runner directly (`openocd`, `jlink`, `pyocd`, `blackmagicprobe`, …) with optional `extraArgs`, invoked as `west flash -r <runner>`. |
-| `cortex-debug` | Debug, Attach | A Zephyr runner auto-configured for cortex-debug (elf/gdb/target read from `runners.yaml`), with optional RTT and probe selection. |
+| `cortex-debug` | Debug, Attach | A Zephyr runner auto-configured for cortex-debug (elf/gdb/target read from `runners.yaml`), with optional RTT (openocd, jlink, pyocd, bmp) and probe selection. |
 | `west-debug` | Debug, Attach | A Zephyr runner run via `west debugserver`, bridged to cortex-debug as an external GDB server, with optional `extraArgs`. |
 | `launch` | Debug, Attach | A `launch.json` configuration by name. Not available for Flash because flash actions never start a debug session. |
 
 When **no** profile is active on a build, all slots fall back to `auto`. This is the default for newly-created builds — `Flash` / `Debug` / `Build and Debug` / `Debug Attach` just work using whatever Zephyr recorded in `runners.yaml`.
+
+In the Runner Profiles panel each Debug, Attach, and Build & Debug slot is set in two steps: **How** (Auto, cortex-debug with a chosen runner, west debugserver, or a launch.json configuration) and then the **Runner** or **Configuration**. A one-line note under each slot says what it will do for the active build.
 
 Profiles can be defined once (e.g. a Black Magic Probe wired to `/dev/ttyACM0`, or an OpenOCD ST-Link configuration) and shared across builds. The dedicated **`Zephyr IDE: Open Runner Profile Panel`** command gives you a full CRUD UI for both workspace-scope (`.vscode/zephyr-ide.json#runnerProfiles`) and user-scope (`zephyr-ide.runnerProfiles` setting) profiles.
 
@@ -152,6 +156,46 @@ Custom build and project variables are managed with **`Zephyr IDE: Manage Build 
 ```
 --gdb-serial=${kconfig:BOARD_BMP_GDB_PORT}
 ```
+
+## Customizing cortex-debug without launch.json (SWO, RTT, SVD, …)
+
+Every debug slot except `launch` accepts **cortex-debug options**: extra cortex-debug launch fields that are merged into the generated configuration. Use them for SWO/ITM output, custom RTT channels, a different SVD file, `runToEntryPoint`, `BMPGDBSerialPort`, `gdbTarget` for the `external` runner, or any other [cortex-debug setting](https://github.com/Marus/cortex-debug/blob/master/debug_attributes.md), without creating a `launch.json` entry.
+
+In the Runner Profiles panel, expand **cortex-debug options** under a slot. Buttons insert ready-made **SWO console**, **RTT console**, **SVD file**, and **Run to main** snippets that you can adjust. The JSON is validated as you type, and a profile cannot be saved while it is invalid.
+
+The same options can be written by hand in `.vscode/zephyr-ide.json` (or the `zephyr-ide.runnerProfiles` setting):
+
+```json
+{
+  "runnerProfiles": [
+    {
+      "name": "J-Link + SWO",
+      "flash": { "kind": "auto" },
+      "debug": {
+        "kind": "cortex-debug",
+        "runner": "jlink",
+        "cortexDebugOptions": {
+          "swoConfig": {
+            "enabled": true,
+            "source": "probe",
+            "cpuFrequency": "${kconfig:SYS_CLOCK_HW_CYCLES_PER_SEC}",
+            "swoFrequency": 2000000,
+            "decoders": [{ "type": "console", "port": 0, "label": "SWO" }]
+          }
+        }
+      },
+      "attach": { "kind": "auto" }
+    }
+  ]
+}
+```
+
+Rules:
+
+- Top-level keys replace the values Zephyr IDE generates. A `rttConfig` here replaces the one produced by **Enable RTT**.
+- A matching field in a `launch.json` entry still wins over the profile.
+- `type`, `request`, `name`, `runner`, and `rtos` are controlled by Zephyr IDE and are ignored.
+- Strings support the variables listed under [Variable Substitution](#runner-args-variable-substitution). A value that is exactly one variable and resolves to an integer becomes a number, so `"${kconfig:SYS_CLOCK_HW_CYCLES_PER_SEC}"` gives cortex-debug the numeric clock it expects. For SWO, check that this matches your core clock.
 
 ## Debug Prerequisites: Cortex-Debug
 

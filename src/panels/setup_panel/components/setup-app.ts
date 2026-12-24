@@ -291,7 +291,7 @@ export class SetupApp extends ZephyrLitElement {
           </div>
         </div>
         <div class="hero-actions">
-          <vscode-button appearance="secondary" @click=${(e: Event) => { e.stopPropagation(); this._deactivateWorkspace(); }}>${panelText("Deactivate Workspace")}</vscode-button>
+          <vscode-button secondary @click=${(e: Event) => { e.stopPropagation(); this._deactivateWorkspace(); }}>${panelText("Deactivate Workspace")}</vscode-button>
         </div>
       </div>`;
   }
@@ -319,7 +319,7 @@ export class SetupApp extends ZephyrLitElement {
 
     const headerActions = html`
       <span class="status ${headerStatusClass}">${status}</span>
-      <vscode-button appearance="secondary" @click=${() => this._cmd("createNewWestWorkspace")}>${panelText("New Workspace")}</vscode-button>
+      <vscode-button secondary @click=${() => this._cmd("createNewWestWorkspace")}>${panelText("New Workspace")}</vscode-button>
     `;
 
     if (showEmptyState) {
@@ -391,7 +391,7 @@ export class SetupApp extends ZephyrLitElement {
           </div>
         </div>
         <div class="workspace-list-actions">
-          <vscode-button appearance="icon" title=${pendingDelete ? panelText("Removing…") : panelText("Remove from registry")} ?disabled=${pendingDelete} @click=${(e: Event) => { e.stopPropagation(); this._deleteWorkspace(ws.path, ws.name); }}>
+          <vscode-button appearance="icon" icon-only title=${pendingDelete ? panelText("Removing…") : panelText("Remove from registry")} ?disabled=${pendingDelete} @click=${(e: Event) => { e.stopPropagation(); this._deleteWorkspace(ws.path, ws.name); }}>
             <vscode-icon name=${pendingDelete ? 'sync' : 'trash'}></vscode-icon>
           </vscode-button>
         </div>
@@ -441,7 +441,7 @@ export class SetupApp extends ZephyrLitElement {
           </div>
         </div>
         <div class="workspace-list-actions">
-          <vscode-button appearance="icon" title=${pendingRemove ? panelText("Removing…") : panelText("Remove project")} ?disabled=${pendingRemove} @click=${(e: Event) => { e.stopPropagation(); this._removeProject(project.name); }}>
+          <vscode-button appearance="icon" icon-only title=${pendingRemove ? panelText("Removing…") : panelText("Remove project")} ?disabled=${pendingRemove} @click=${(e: Event) => { e.stopPropagation(); this._removeProject(project.name); }}>
             <vscode-icon name=${pendingRemove ? 'sync' : 'trash'}></vscode-icon>
           </vscode-button>
         </div>

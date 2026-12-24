@@ -17,6 +17,7 @@ limitations under the License.
 
 import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from 'lit';
+import { live } from 'lit/directives/live.js';
 import { customElement, state } from 'lit/decorators.js';
 import { ZephyrLitElement } from '../../webview_shared/lit-base';
 import type {
@@ -24,13 +25,24 @@ import type {
   SetupProgressData,
   SetupProgressStep,
   WorkspacePanelCommand,
+  ManifestAnalysis,
 } from '../workspace-panel-data';
 
 @customElement('workspace-app')
 export class WorkspaceApp extends ZephyrLitElement {
   @state() private _data?: WorkspacePanelData;
-  @state() private _westYmlContent = '';
-  @state() private _westYmlDirty = false;
+  /** west.yml as last loaded from / saved to disk. */
+  @state() private _westYml: { loaded: boolean; baseline: string; mtime?: number; path?: string; error?: string } = { loaded: false, baseline: '' };
+  /** Current editor text (may differ from the baseline = unsaved edits). */
+  @state() private _westYmlText = '';
+  @state() private _westYmlAnalysis?: ManifestAnalysis;
+  /** Newer on-disk content that arrived while there were unsaved edits. */
+  @state() private _westYmlExternal?: { content: string; mtime?: number; analysis?: ManifestAnalysis };
+  @state() private _westYmlSaving = false;
+  @state() private _westYmlView: 'structured' | 'raw' = 'structured';
+  private _analysisTimer: ReturnType<typeof setTimeout> | null = null;
+  private _analysisRequest = 0;
+  private _tabReleased = false;
   @state() private _progressData?: SetupProgressData;
   @state() private _workspaceSetupActive = false;
   @state() private _statusAnnouncement = '';
@@ -47,7 +59,7 @@ export class WorkspaceApp extends ZephyrLitElement {
     super.disconnectedCallback();
     window.removeEventListener('message', this._onMessage);
     if (this._dismissTimer) { clearTimeout(this._dismissTimer); }
-    if (this._dirtyTimer) { clearTimeout(this._dirtyTimer); }
+    if (this._analysisTimer) { clearTimeout(this._analysisTimer); }
   }
 
   private _onMessage = (e: MessageEvent) => {
@@ -63,8 +75,17 @@ export class WorkspaceApp extends ZephyrLitElement {
         }
         break;
       case 'westYmlContent':
-        this._westYmlContent = msg.content ?? '';
-        this._westYmlDirty = false;
+        this._onWestYmlContent(msg);
+        break;
+      case 'westYmlSaved':
+        this._onWestYmlSaved(msg);
+        break;
+      case 'westYmlAnalysis':
+        if (msg.requestId === this._analysisRequest) { this._westYmlAnalysis = msg.analysis; }
+        break;
+      case 'westYmlEdited':
+        this._westYmlText = msg.content ?? this._westYmlText;
+        this._westYmlAnalysis = msg.analysis;
         break;
       case 'workspaceSetupProgress':
         this._handleProgress(msg.data as SetupProgressData);
@@ -107,13 +128,6 @@ export class WorkspaceApp extends ZephyrLitElement {
       this._workspaceSetupActive = true;
     }
     this._send(cmd);
-  }
-
-  private _saveAndUpdateWestYml() {
-    const editor = this.querySelector('#westYmlEditor') as HTMLTextAreaElement | null;
-    if (!editor) { return; }
-    this._send('saveAndUpdateWestYml', { content: editor.value });
-    this._westYmlDirty = false;
   }
 
   private _activateWorkspace(path: string) {
@@ -337,7 +351,7 @@ export class WorkspaceApp extends ZephyrLitElement {
           </div>
           ${d.readiness === 'ready' ? html`
             <div class="button-group" style="margin-top:12px;">
-              <vscode-button appearance="secondary" @click=${() => this._send('openProjectPanel')}>
+              <vscode-button secondary @click=${() => this._send('openProjectPanel')}>
                 <vscode-icon slot="start-icon" name="rocket"></vscode-icon>
                 ${panelText("Open Projects")}
               </vscode-button>
@@ -352,45 +366,249 @@ export class WorkspaceApp extends ZephyrLitElement {
 
         <div class="section-container">
           <h3>${panelText("West Configuration")}</h3>
-          <div class="west-yml-editor">
-            <div class="editor-header">
-              <label for="westYmlEditor">west.yml${this._westYmlDirty ? ' •' : ''}</label>
-              <vscode-button appearance="secondary" @click=${() => this._send('openWestYml')}>
-                <vscode-icon slot="start-icon" name="go-to-file"></vscode-icon>
-                ${panelText("Open in Editor")}
-              </vscode-button>
-            </div>
-            <textarea id="westYmlEditor" class="west-yml-textarea" rows="15"
-              placeholder="${panelText("Loading west.yml...")}"
-              ?readonly=${disabled}
-              .value=${this._westYmlContent}
-              @input=${this._onWestYmlInput}
-              @keydown=${this._onTextareaKeydown}></textarea>
-            ${disabled ? nothing : html`
-            <div class="editor-actions">
-              <vscode-button @click=${this._saveAndUpdateWestYml}
-                ?disabled=${!this._westYmlDirty}
-                title=${this._westYmlDirty ? panelText("Save edits and run west update") : panelText("No pending changes")}>
-                <vscode-icon slot="start-icon" name="save"></vscode-icon>
-                ${panelText("Save and West Update")}
-              </vscode-button>
-            </div>`}
-          </div>
+          ${this._renderWestYmlEditor(disabled)}
         </div>
 
         ${!d.isNonActive ? this._renderWorkspaceManagement() : nothing}
       </div>`;
   }
 
-  private _dirtyTimer: ReturnType<typeof setTimeout> | null = null;
+  // ── west.yml editor (issue #543) ──────────────────────────
+
+  private get _westYmlDirty(): boolean {
+    return this._westYml.loaded && !this._westYml.error && this._westYmlText !== this._westYml.baseline;
+  }
+
+  private _onWestYmlContent(msg: Record<string, any>) {
+    if (typeof msg.error === 'string') {
+      // Keep unsaved text, but never let it be saved over a file we can't read.
+      this._westYml = { ...this._westYml, loaded: true, error: msg.error, path: msg.path };
+      return;
+    }
+    const content = typeof msg.content === 'string' ? msg.content : '';
+    const hadError = !!this._westYml.error;
+    if (!this._westYml.loaded || hadError || !this._westYmlDirty) {
+      this._westYml = { loaded: true, baseline: content, mtime: msg.mtime, path: msg.path };
+      this._westYmlText = content;
+      this._westYmlAnalysis = msg.analysis;
+      this._westYmlExternal = undefined;
+    } else if (content !== this._westYml.baseline) {
+      // Changed on disk while the user has unsaved edits: ask, don't clobber.
+      this._westYmlExternal = { content, mtime: msg.mtime, analysis: msg.analysis };
+    }
+  }
+
+  private _onWestYmlSaved(msg: Record<string, any>) {
+    this._westYmlSaving = false;
+    if (msg.analysis) { this._westYmlAnalysis = msg.analysis; }
+    if (msg.ok && typeof msg.content === 'string') {
+      this._westYml = { ...this._westYml, baseline: msg.content, mtime: msg.mtime, error: undefined };
+      this._westYmlExternal = undefined;
+    }
+  }
 
   private _onWestYmlInput(e: Event) {
-    const ta = e.target as HTMLTextAreaElement;
-    if (this._dirtyTimer) { clearTimeout(this._dirtyTimer); }
-    this._dirtyTimer = setTimeout(() => {
-      this._westYmlDirty = ta.value !== this._westYmlContent;
-      this._dirtyTimer = null;
-    }, 200);
+    this._westYmlText = (e.target as HTMLTextAreaElement).value;
+    this._scheduleWestYmlAnalysis();
+  }
+
+  private _scheduleWestYmlAnalysis() {
+    if (this._analysisTimer) { clearTimeout(this._analysisTimer); }
+    this._analysisTimer = setTimeout(() => {
+      this._analysisTimer = null;
+      this._analysisRequest++;
+      this._send('analyzeWestYml', { content: this._westYmlText, requestId: this._analysisRequest });
+    }, 300);
+  }
+
+  private _saveWestYml(runUpdate: boolean) {
+    if (this._westYmlSaving || this._westYml.error) { return; }
+    this._westYmlSaving = true;
+    this._send('saveWestYml', { content: this._westYmlText, runUpdate, baseMtime: this._westYml.mtime });
+  }
+
+  private _revertWestYml() {
+    this._westYmlText = this._westYml.baseline;
+    this._scheduleWestYmlAnalysis();
+  }
+
+  private _reloadExternalWestYml() {
+    const ext = this._westYmlExternal;
+    if (!ext) { return; }
+    this._westYml = { ...this._westYml, baseline: ext.content, mtime: ext.mtime };
+    this._westYmlText = ext.content;
+    this._westYmlAnalysis = ext.analysis;
+    this._westYmlExternal = undefined;
+  }
+
+  private _keepWestYmlEdits() {
+    // Keep the user's text; the next save will warn before overwriting.
+    this._westYmlExternal = undefined;
+  }
+
+  private _editWestYml(op: 'addModules' | 'removeModule' | 'setRevision', project: string, entry?: string) {
+    this._send('editWestYml', { op, project, entry, content: this._westYmlText });
+  }
+
+  private _onTextareaKeydown(e: KeyboardEvent) {
+    // Escape releases the Tab key so keyboard users can leave the editor.
+    if (e.key === 'Escape') {
+      this._tabReleased = true;
+      return;
+    }
+    if (e.key === 'Tab' && !e.shiftKey && !this._tabReleased) {
+      e.preventDefault();
+      const ta = e.target as HTMLTextAreaElement;
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      ta.value = ta.value.substring(0, start) + '  ' + ta.value.substring(end);
+      ta.selectionStart = ta.selectionEnd = start + 2;
+      this._westYmlText = ta.value;
+      this._scheduleWestYmlAnalysis();
+      return;
+    }
+    this._tabReleased = false;
+  }
+
+  private _renderWestYmlEditor(readOnly: boolean) {
+    const st = this._westYml;
+    if (!st.loaded) {
+      return html`<p class="description">${panelText("Loading west.yml...")}</p>`;
+    }
+    if (st.error && !this._westYmlText) {
+      return html`
+        <div class="west-yml-message west-yml-message-error" role="alert">
+          <span class="codicon codicon-error"></span>
+          <span>${st.error}</span>
+          <vscode-button secondary @click=${() => this._send('reloadWestYml')}>${panelText("Retry")}</vscode-button>
+        </div>`;
+    }
+    const analysis = this._westYmlAnalysis;
+    const errors = analysis?.errors ?? [];
+    const dirty = this._westYmlDirty;
+    const canSave = !readOnly && !st.error && !this._westYmlSaving && errors.length === 0;
+
+    return html`
+      <div class="west-yml-editor">
+        <div class="editor-header">
+          <div class="west-yml-tabs" role="tablist" aria-label="${panelText("west.yml view")}">
+            <button type="button" role="tab" class="west-yml-tab ${this._westYmlView === 'structured' ? 'active' : ''}"
+              aria-selected=${this._westYmlView === 'structured' ? 'true' : 'false'}
+              @click=${() => { this._westYmlView = 'structured'; }}>${panelText("Projects")}</button>
+            <button type="button" role="tab" class="west-yml-tab ${this._westYmlView === 'raw' ? 'active' : ''}"
+              aria-selected=${this._westYmlView === 'raw' ? 'true' : 'false'}
+              @click=${() => { this._westYmlView = 'raw'; }}>
+              west.yml${dirty ? ' •' : ''}
+            </button>
+          </div>
+          <vscode-button secondary @click=${() => this._send('openWestYml')}>
+            <vscode-icon slot="start-icon" name="go-to-file"></vscode-icon>
+            ${panelText("Open in Editor")}
+          </vscode-button>
+        </div>
+        ${st.path ? html`<div class="west-yml-path"><code>${st.path}</code></div>` : nothing}
+
+        ${this._westYmlExternal ? html`
+          <div class="west-yml-message west-yml-message-warning" role="status">
+            <span class="codicon codicon-warning"></span>
+            <span>${panelText("west.yml changed on disk while you have unsaved edits here.")}</span>
+            <vscode-button secondary @click=${() => this._reloadExternalWestYml()}>${panelText("Reload from disk")}</vscode-button>
+            <vscode-button secondary @click=${() => this._keepWestYmlEdits()}>${panelText("Keep my edits")}</vscode-button>
+          </div>` : nothing}
+        ${st.error ? html`
+          <div class="west-yml-message west-yml-message-error" role="alert">
+            <span class="codicon codicon-error"></span><span>${st.error}</span>
+          </div>` : nothing}
+        ${errors.length > 0 ? html`
+          <div class="west-yml-message west-yml-message-error" role="alert">
+            <span class="codicon codicon-error"></span>
+            <ul class="west-yml-errors">
+              ${errors.map(err => html`<li>${err.line ? html`<strong>${panelText("Line {0}:", err.line)}</strong> ` : nothing}${err.message}</li>`)}
+            </ul>
+          </div>` : nothing}
+
+        ${this._westYmlView === 'structured'
+        ? this._renderWestYmlProjects(readOnly)
+        : html`
+          <label class="sr-only" for="westYmlEditor">west.yml</label>
+          <textarea id="westYmlEditor" class="west-yml-textarea" rows="18" spellcheck="false"
+            aria-describedby="westYmlKeyboardHint"
+            ?readonly=${readOnly || !!st.error}
+            .value=${live(this._westYmlText)}
+            @input=${this._onWestYmlInput}
+            @keydown=${this._onTextareaKeydown}></textarea>
+          <p id="westYmlKeyboardHint" class="description">${panelText("Tab inserts two spaces; press Esc, then Tab to move focus out of the editor.")}</p>`}
+
+        ${readOnly ? nothing : html`
+          <div class="editor-actions">
+            ${dirty ? html`
+              <vscode-button secondary @click=${() => this._revertWestYml()}>
+                <vscode-icon slot="start-icon" name="discard"></vscode-icon>
+                ${panelText("Revert")}
+              </vscode-button>` : nothing}
+            <vscode-button secondary @click=${() => this._saveWestYml(false)}
+              ?disabled=${!canSave || !dirty}
+              title=${errors.length ? panelText("Fix the errors above before saving") : dirty ? panelText("Save west.yml without updating") : panelText("No pending changes")}>
+              <vscode-icon slot="start-icon" name="save"></vscode-icon>
+              ${panelText("Save")}
+            </vscode-button>
+            <vscode-button @click=${() => this._saveWestYml(true)}
+              ?disabled=${!canSave || !dirty}
+              title=${errors.length ? panelText("Fix the errors above before saving") : panelText("Save west.yml, then run west update to fetch the changes")}>
+              <vscode-icon slot="start-icon" name=${this._westYmlSaving ? 'loading' : 'sync'} ?spin=${this._westYmlSaving}></vscode-icon>
+              ${panelText("Save & West Update")}
+            </vscode-button>
+          </div>`}
+      </div>`;
+  }
+
+  private _renderWestYmlProjects(readOnly: boolean) {
+    const projects = this._westYmlAnalysis?.projects ?? [];
+    if (projects.length === 0) {
+      return html`<p class="description">${panelText("No projects found. Switch to the west.yml tab to edit the file directly.")}</p>`;
+    }
+    return html`
+      <p class="description">${panelText("Edits here change the text of west.yml (comments are kept). Review them on the west.yml tab, then save.")}</p>
+      <div class="west-yml-projects">
+        ${projects.map(p => html`
+          <div class="west-yml-project">
+            <div class="west-yml-project-head">
+              <span class="codicon codicon-repo"></span>
+              <strong>${p.name}</strong>
+              <span class="west-yml-revision">
+                <code>${p.revision ?? panelText("(default revision)")}</code>
+                ${readOnly ? nothing : html`
+                  <vscode-button appearance="icon" icon-only icon="edit"
+                    title="${panelText("Change the revision of {0}", p.name)}"
+                    aria-label="${panelText("Change the revision of {0}", p.name)}"
+                    @click=${() => this._editWestYml('setRevision', p.name)}></vscode-button>`}
+              </span>
+              ${p.path ? html`<span class="west-yml-meta">${panelText("path:")} <code>${p.path}</code></span>` : nothing}
+              ${p.source ? html`<span class="west-yml-meta">${panelText("from:")} <code>${p.source}</code></span>` : nothing}
+            </div>
+            ${p.allowlist ? html`
+              <div class="west-yml-modules">
+                <span class="west-yml-meta">${panelText("Modules fetched (name-allowlist):")}</span>
+                <div class="west-yml-chips">
+                  ${p.allowlist.map(m => html`
+                    <span class="west-yml-chip">
+                      ${m}
+                      ${readOnly ? nothing : html`
+                        <button type="button" class="west-yml-chip-remove"
+                          title="${panelText("Remove {0}", m)}" aria-label="${panelText("Remove {0}", m)}"
+                          @click=${() => this._editWestYml('removeModule', p.name, m)}>
+                          <span class="codicon codicon-close"></span>
+                        </button>`}
+                    </span>`)}
+                  ${readOnly ? nothing : html`
+                    <vscode-button secondary icon="add" @click=${() => this._editWestYml('addModules', p.name)}>
+                      ${panelText("Add HAL / module…")}
+                    </vscode-button>`}
+                </div>
+              </div>` : p.importsAll ? html`
+              <div class="west-yml-modules west-yml-meta">${panelText("Imports every module listed in its west.yml (no allowlist).")}</div>` : nothing}
+          </div>`)}
+      </div>`;
   }
 
   private _renderWorkspaceManagement() {
@@ -401,27 +619,27 @@ export class WorkspaceApp extends ZephyrLitElement {
           ${panelText("Scope each action carefully — they affect how this workspace is tracked.")}
         </p>
         <div class="button-group">
-          <vscode-button appearance="secondary" @click=${() => this._send('westUpdate')}
+          <vscode-button secondary @click=${() => this._send('westUpdate')}
             title="${panelText("Run 'west update' to pull manifest dependencies.")}">
             <vscode-icon slot="start-icon" name="sync"></vscode-icon>
             ${panelText("West Update")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('rerunWestSetup')}
+          <vscode-button secondary @click=${() => this._send('rerunWestSetup')}
             title="${panelText("Clear python-env and west-update state, then re-run setup. Keeps the workspace initialized.")}">
             <vscode-icon slot="start-icon" name="debug-restart"></vscode-icon>
             ${panelText("Re-run West Setup")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('resetWorkspace')}
+          <vscode-button secondary @click=${() => this._send('resetWorkspace')}
             title="${panelText("Mark this workspace as uninitialized. .west/ is preserved on disk; next setup flow can re-adopt it.")}">
             <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
             ${panelText("Reset Workspace")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('deactivateWorkspace')}
+          <vscode-button secondary @click=${() => this._send('deactivateWorkspace')}
             title="${panelText("Unbind this folder from its active workspace. The workspace stays in the registry.")}">
             <vscode-icon slot="start-icon" name="debug-disconnect"></vscode-icon>
             ${panelText("Deactivate")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('unregisterWorkspace')}
+          <vscode-button secondary @click=${() => this._send('unregisterWorkspace')}
             title="${panelText("Remove this workspace from Zephyr IDE's registry. Files on disk are not deleted.")}">
             <vscode-icon slot="start-icon" name="trash"></vscode-icon>
             ${panelText("Unregister")}
@@ -433,30 +651,16 @@ export class WorkspaceApp extends ZephyrLitElement {
         <h3>${panelText("Advanced Commands")}</h3>
         <p class="description">${panelText("Low-level commands for troubleshooting.")}</p>
         <div class="button-group">
-          <vscode-button appearance="secondary" @click=${() => this._send('westConfig')}>
+          <vscode-button secondary @click=${() => this._send('westConfig')}>
             <vscode-icon slot="start-icon" name="settings"></vscode-icon>
             ${panelText("West Config")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('westInit')}>
+          <vscode-button secondary @click=${() => this._send('westInit')}>
             <vscode-icon slot="start-icon" name="repo-create"></vscode-icon>
             ${panelText("West Init")}
           </vscode-button>
         </div>
       </div>`;
-  }
-
-  // ── Tab handling in textarea ──────────────────────────────
-
-  private _onTextareaKeydown(e: KeyboardEvent) {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const ta = e.target as HTMLTextAreaElement;
-      const start = ta.selectionStart;
-      const end = ta.selectionEnd;
-      ta.value = ta.value.substring(0, start) + '  ' + ta.value.substring(end);
-      ta.selectionStart = ta.selectionEnd = start + 2;
-      this._westYmlDirty = ta.value !== this._westYmlContent;
-    }
   }
 
   private _renderOptionCard(

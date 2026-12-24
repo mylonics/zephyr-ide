@@ -78,6 +78,12 @@ workspace/
 
 Once configured, the workspace panel will display your workspace information and allow you to directly update the west.yml file:
 
+- The **Projects** tab lists each manifest project with its revision, path, and source. Change a revision with the pencil button (Zephyr offers the supported release tags), and add or remove HALs and modules in a project's `name-allowlist` with **Add HAL / module…** and the chip **×** buttons. These edits change only the affected lines of west.yml, so your comments and formatting are kept.
+- The **west.yml** tab is a text editor for anything else. Press Esc, then Tab to move keyboard focus out of it.
+- The file is checked as you type (YAML syntax, duplicate project names, undeclared remotes) and cannot be saved while it has errors.
+- **Save** writes the file only; **Save & West Update** also runs `west update` to fetch the changes.
+- Unsaved edits are kept when the panel refreshes. If west.yml changes on disk while you have unsaved edits, the panel asks whether to reload or keep your edits, and saving over a newer file asks for confirmation first.
+
 ![Configured Workspace Panel](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/configured_workspace_panel.png)
 
 ## Workspace Lifecycle and Recovery

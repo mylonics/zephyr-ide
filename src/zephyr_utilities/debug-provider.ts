@@ -38,11 +38,23 @@ limitations under the License.
  * - **Unsupported** (dfu-util, uf2, bossac, teensy, …) — the provider
  *   surfaces an actionable error listing the rejected runners.
  *
+ *   External-bridge runners are reached from the `zephyr-ide-cortex` type
+ *   too: when the selected runner has no native server, the cortex path hands
+ *   the session to the west bridge instead of failing, so "Auto" works for
+ *   every board.
+ *
+ * # Which bind runs
+ *
+ * `resolveEffectiveDebugBind` (debug-bind-resolution.ts): local bind, then the
+ * active profile's slot, then runners.yaml defaults. Both debugger types use it.
+ *
  * # Field precedence (last wins)
  *
  *   1. Defaults from `runners.yaml` (build-system source of truth).
- *   2. Active runner profile's `extraArgs`.
- *   3. Per-build `bindOverrides[debug/attach].extraArgs`.
+ *   2. The bind's structured fields (`enableRtt`, `probe`) or, for west-debug
+ *      binds, its `extraArgs` + per-build `bindOverrides[slot].extraArgs`.
+ *   3. The bind's `cortexDebugOptions` (issue #639: SWO, RTT, svdFile, … with
+ *      no launch.json).
  *   4. User's `launch.json` entry — overrides ALL of the above except for
  *      the reserved keys: `type`, `request`, `name`, `runner`, `rtos`
  *      (Zephyr IDE controls these to avoid invalid configurations).
@@ -72,15 +84,28 @@ import {
   RunnersYaml,
 } from "./runners-yaml";
 import { startWestDebugServer, disposeOnSessionEnd } from "./debug-server-bridge";
-import { resolveActiveProjectBuild, askUserForProject, askUserForBuild, getEffectiveActiveProfileName, getEffectiveBuildDebugBind, getBuildFolder, getProjectFolder } from "../project_utilities/project";
-import { loadRunnerProfiles, findRunnerProfile, resolveRunnerArgs } from "../project_utilities/runner_profiles";
+import { resolveActiveProjectBuild, askUserForProject, askUserForBuild, getBuildFolder, getProjectFolder, ResolvedProjectBuild } from "../project_utilities/project";
+import {
+  resolveRunnerArgs,
+  RunnerVarContext,
+  CortexDebugOptions,
+  RESERVED_CORTEX_DEBUG_OPTION_KEYS,
+  getCortexDebugOptions,
+} from "../project_utilities/runner_profiles";
+import { resolveEffectiveDebugBind, EffectiveDebugBind, DebugMode } from "../project_utilities/debug-bind-resolution";
 import { WorkspaceConfig } from "../setup_utilities/types";
 import { getVenvPath } from "../setup_utilities/workspace-config";
 import { notifyError, outputInfo, outputWarning } from "../utilities/output";
-import { RUNNER_TARGET_PREFIX, CORTEX_DEBUG_PREFIX, WEST_DEBUG_PREFIX } from "../utilities/utils";
 
 export const ZEPHYR_IDE_CORTEX_DEBUG_TYPE = "zephyr-ide-cortex";
 export const ZEPHYR_IDE_WEST_DEBUG_TYPE = "zephyr-ide-west";
+
+/**
+ * Internal flag for "Show Resolved Debug Configuration": resolve the config
+ * without side effects (no `west debugserver` spawn, no RTT listener, no
+ * one-time tips). Never forwarded to cortex-debug.
+ */
+export const ZEPHYR_IDE_PREVIEW_KEY = "zephyrIdePreview";
 
 /**
  * Controls whether the provider asks the user to pick a project/build at
@@ -97,6 +122,8 @@ type AskMode = "auto" | "askBoth" | "askProject" | "askBuild";
 interface ZephyrIdeDebugConfig extends vscode.DebugConfiguration {
   /** Optional explicit Zephyr runner to use (e.g. "jlink", "openocd"). */
   runner?: string;
+  /** See ZEPHYR_IDE_PREVIEW_KEY. */
+  zephyrIdePreview?: boolean;
   /**
    * Internal flag set by `startDebugSession` for Build-and-Debug sessions
    * whose active profile has an explicit (non-"auto") `buildDebug` slot.
@@ -188,6 +215,113 @@ interface ZephyrIdeDebugConfig extends vscode.DebugConfiguration {
 
 type ProviderMode = "cortex" | "west";
 
+/** Inputs shared by the cortex and west debug paths for one session. */
+interface SessionContext {
+  wsConfig: WorkspaceConfig;
+  resolved: ResolvedProjectBuild;
+  buildDir: string;
+  runnersYaml: RunnersYaml;
+  runnersYamlPath: string;
+  effective: EffectiveDebugBind;
+  varCtx: RunnerVarContext;
+}
+
+/** What an effective debug bind contributes to a session. */
+export interface BindPlan {
+  /** Runner named by the bind, if any. */
+  runner?: string;
+  /** Tokens parsed by `buildCortexDebugConfig` (RTT and probe selection). */
+  cortexUserArgs?: string[];
+  /** Extra `west debugserver` args (west-debug extraArgs + per-build override). */
+  westArgs: string[];
+  /** True for west-debug binds: always use the west debugserver bridge. */
+  forceWestBridge: boolean;
+  cortexDebugOptions?: CortexDebugOptions;
+}
+
+/** Translate an effective bind into runner / args / options for a session. */
+export function planBind(effective: EffectiveDebugBind, varCtx: RunnerVarContext): BindPlan {
+  const { bind, override } = effective;
+  const plan: BindPlan = {
+    westArgs: [],
+    forceWestBridge: false,
+    cortexDebugOptions: getCortexDebugOptions(bind),
+  };
+  if (bind.kind === "cortex-debug") {
+    plan.runner = bind.runner;
+    const injected: string[] = [];
+    if (bind.enableRtt) { injected.push("--enable-rtt"); }
+    if (bind.probe) {
+      const stype = runnerToServerType(bind.runner);
+      if (stype === "openocd") {
+        injected.push("--openocd-config", bind.probe);
+      } else if (stype === "pyocd") {
+        injected.push(`--probe=${bind.probe}`);
+      }
+    }
+    if (injected.length > 0) { plan.cortexUserArgs = injected; }
+  } else if (bind.kind === "west-debug") {
+    plan.runner = bind.runner;
+    plan.forceWestBridge = true;
+    // Resolve per-token so variables expanding to paths with spaces remain
+    // single tokens.
+    plan.westArgs = [...(bind.extraArgs ?? []), ...(override?.extraArgs ?? [])]
+      .map(token => resolveRunnerArgs(token, varCtx))
+      .filter(t => t.trim().length > 0);
+  }
+  return plan;
+}
+
+/**
+ * When a launch.json entry names its own runner, the bind's runner-specific
+ * parts (probe, RTT tokens, west args, forced bridge) belong to a different
+ * runner and are dropped; its cortex-debug options still apply.
+ */
+export function planForRunner(plan: BindPlan, explicitRunner: string | undefined): BindPlan {
+  if (!explicitRunner || !plan.runner || explicitRunner === plan.runner) { return plan; }
+  return { westArgs: [], forceWestBridge: false, cortexDebugOptions: plan.cortexDebugOptions };
+}
+
+/**
+ * Resolve `${...}` variables in a cortex-debug option value. Strings are
+ * substituted; a string that is exactly one variable and resolves to an
+ * integer becomes a number, so `"cpuFrequency": "${kconfig:SYS_CLOCK_HW_CYCLES_PER_SEC}"`
+ * produces the number cortex-debug expects. Arrays and objects recurse.
+ */
+export function resolveCortexDebugOptionValue(value: unknown, varCtx: RunnerVarContext): unknown {
+  if (typeof value === "string") {
+    const resolved = resolveRunnerArgs(value, varCtx);
+    if (resolved !== value && /^\$\{[^}]+\}$/.test(value) && /^-?\d+$/.test(resolved.trim())) {
+      return Number(resolved.trim());
+    }
+    return resolved;
+  }
+  if (Array.isArray(value)) {
+    return value.map(v => resolveCortexDebugOptionValue(v, varCtx));
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = resolveCortexDebugOptionValue(v, varCtx);
+    }
+    return out;
+  }
+  return value;
+}
+
+/** Merge a bind's cortex-debug options into a generated config (top-level replace). */
+export function applyCortexDebugOptions(
+  target: Record<string, any>,
+  options: CortexDebugOptions | undefined,
+  varCtx: RunnerVarContext,
+): void {
+  if (!options) { return; }
+  for (const [k, v] of Object.entries(options)) {
+    if (RESERVED_CORTEX_DEBUG_OPTION_KEYS.has(k) || v === undefined) { continue; }
+    target[k] = resolveCortexDebugOptionValue(v, varCtx);
+  }
+}
+
 /**
  * Build a cortex-debug `vscode.DebugConfiguration` from a parsed runners.yaml.
  * Returns undefined when the runner cannot be mapped to a cortex-debug
@@ -272,18 +406,24 @@ export function buildCortexDebugConfig(
       const parseSingleArgList = (args: string[], dest: string[]) => {
         for (let i = 0; i < args.length; i++) {
           const a = args[i];
-          if (a === "-f" || a === "--openocd-config") {
+          // `--config` is the flag Zephyr's openocd runner uses in runners.yaml;
+          // `--openocd-config` is what Zephyr IDE injects for a profile's probe.
+          if (a === "-f" || a === "--openocd-config" || a === "--config") {
             const next = args[i + 1];
             if (next) { dest.push(next); i++; }
-          } else if (a === "-s" || a === "--openocd-search") {
+          } else if (a === "-s" || a === "--openocd-search" || a === "--search") {
             const next = args[i + 1];
             if (next) { searchDir.push(next); i++; }
           } else if (a.startsWith("-f=")) {
             dest.push(a.slice(3));
           } else if (a.startsWith("--openocd-config=")) {
             dest.push(a.slice("--openocd-config=".length));
+          } else if (a.startsWith("--config=")) {
+            dest.push(a.slice("--config=".length));
           } else if (a.startsWith("--openocd-search=")) {
             searchDir.push(a.slice("--openocd-search=".length));
+          } else if (a.startsWith("--search=")) {
+            searchDir.push(a.slice("--search=".length));
           } else if (a === "--cmd-pre-init") {
             // Zephyr boards often load cfg files via:
             //   --cmd-pre-init "source [find interface/jlink.cfg]"
@@ -430,6 +570,8 @@ export function buildCortexDebugConfig(
       // Speed is appended additively to any existing serverArgs so a
       // user-supplied serverArgs is preserved (issue #11).
       const extraServerArgs: string[] = [];
+      let enableRtt = false;
+      let rttAddress: string | undefined;
       for (let i = 0; i < runnerArgs.length; i++) {
         const a = runnerArgs[i];
         const eq = (key: string): string | undefined => {
@@ -437,6 +579,10 @@ export function buildCortexDebugConfig(
           if (a.startsWith(`${key}=`)) { return a.slice(key.length + 1); }
           return undefined;
         };
+        // Zephyr IDE RTT flags (from the profile's "Enable RTT" option).
+        if (a === "--enable-rtt") { enableRtt = true; continue; }
+        const rttAddrVal = eq("--rtt-address");
+        if (rttAddrVal !== undefined) { rttAddress = rttAddrVal; if (a === "--rtt-address") { i++; } continue; }
         const dev = eq("--device") ?? eq("-device");
         if (dev !== undefined && !cfg.device) { cfg.device = dev; if (a === "--device" || a === "-device") { i++; } continue; }
         const speed = eq("--speed");
@@ -448,6 +594,14 @@ export function buildCortexDebugConfig(
         cfg.serverArgs = Array.isArray(cfg.serverArgs)
           ? [...cfg.serverArgs, ...extraServerArgs]
           : extraServerArgs;
+      }
+      if (enableRtt) {
+        // J-Link GDB server provides RTT natively; cortex-debug uses rttConfig.
+        cfg.rttConfig = {
+          enabled: true,
+          address: rttAddress ?? "auto",
+          decoders: [{ port: 0, type: "console", label: vscode.l10n.t("RTT Channel 0") }],
+        };
       }
       break;
     }
@@ -773,22 +927,269 @@ export class ZephyrIdeDebugConfigurationProvider
     folder: vscode.WorkspaceFolder | undefined,
     debugConfig: vscode.DebugConfiguration,
   ): Promise<vscode.DebugConfiguration | undefined> {
+    const cfg = debugConfig as ZephyrIdeDebugConfig;
+    const ctx = await this.resolveSessionContext(cfg);
+    if (!ctx) { return undefined; }
+
     if (this.mode === "west") {
-      return this.resolveWestDebugConfiguration(folder, debugConfig);
+      const plan = planForRunner(planBind(ctx.effective, ctx.varCtx), cfg.runner);
+      const runner = cfg.runner ?? plan.runner ?? ctx.runnersYaml.debugRunner ?? ctx.runnersYaml.runners[0];
+      if (!runner) {
+        notifyError("Debug", vscode.l10n.t("No runner is available in \"{0}\".", ctx.runnersYamlPath));
+        return undefined;
+      }
+      return this.buildWestDebugSession(folder, cfg, ctx, runner, plan.westArgs, plan.cortexDebugOptions);
     }
 
+    if (cfg.useWestDebugServer === true) {
+      notifyError("Debug",
+        `"useWestDebugServer" is only supported by the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
+        `Change your launch config type and retry.`);
+      return undefined;
+    }
+
+    const { runnersYaml, runnersYamlPath, wsConfig } = ctx;
+    const plan = planForRunner(
+      planBind(ctx.effective, ctx.varCtx),
+      cfg.runner ?? serverTypeToRunner((cfg as any).servertype),
+    );
+    if (ctx.effective.bind.kind === "launch") {
+      outputInfo("Debug", `The active ${ctx.effective.source === "local" ? "local bind" : `profile "${ctx.effective.profileName}"`} points at launch.json config "${ctx.effective.bind.name}"; using runners.yaml defaults for this ${ZEPHYR_IDE_CORTEX_DEBUG_TYPE} session.`);
+    }
+
+    // launch.json `runner` wins over a `servertype`-derived runner, which wins
+    // over the bind's runner, which wins over runners.yaml auto-detection.
+    // `servertype` lets a config name the cortex-debug server directly; we map it
+    // back to the canonical runner so the right arg-extraction branch runs and the
+    // matching runners.yaml args are read.
+    const requestedRunner = cfg.runner ?? serverTypeToRunner((cfg as any).servertype) ?? plan.runner;
+
+    // An explicit west-debug bind always uses the west debugserver bridge.
+    if (plan.forceWestBridge && requestedRunner) {
+      return this.buildWestDebugSession(folder, cfg, ctx, requestedRunner, plan.westArgs, plan.cortexDebugOptions);
+    }
+
+    const runner = pickDebugRunner(runnersYaml, requestedRunner);
+    if (!runner) {
+      // Issue #15: name the runners that were found but rejected so the user
+      // understands why no debug session can be auto-translated.
+      const all = runnersYaml.runners;
+      const rejected = all.filter(r => runnerToServerType(r) === undefined);
+      const reason = rejected.length
+        ? `Found runner(s) [${rejected.join(", ")}] but cortex-debug cannot drive them.`
+        : `runners.yaml lists no runners.`;
+      void vscode.window.showErrorMessage(
+        vscode.l10n.t("{0} File: \"{1}\" — Available runners: {2}.", reason, runnersYamlPath, all.join(", ") || "(none)"),
+        vscode.l10n.t("Select Runner Profile")
+      ).then(choice => {
+        if (choice === vscode.l10n.t("Select Runner Profile")) {
+          void vscode.commands.executeCommand("zephyr-ide.set-active-profile");
+        }
+      });
+      return undefined;
+    }
+
+    // Runners with no native cortex-debug server (nrfjprog, linkserver, esp32,
+    // …) are debugged through `west debugserver`. Route them there instead of
+    // failing, so "Auto" works for every board without a runner profile.
+    if (runnerNeedsBridge(runner) && runner !== "external") {
+      outputInfo("Debug", `Runner "${runner}" has no native cortex-debug server; starting it through west debugserver.`);
+      return this.buildWestDebugSession(folder, cfg, ctx, runner, plan.westArgs, plan.cortexDebugOptions);
+    }
+
+    const cortexCfg = buildCortexDebugConfig(runnersYaml, runner, {
+      name: cfg.name,
+      request: cfg.request === "attach" ? "attach" : "launch",
+      cwd: typeof (cfg as any).cwd === "string" ? (cfg as any).cwd : (folder ? folder.uri.fsPath : undefined),
+      svdFile: typeof (cfg as any).svdFile === "string" ? (cfg as any).svdFile : undefined,
+      userArgs: plan.cortexUserArgs,
+      setupPath: wsConfig.activeSetupState?.setupPath,
+    });
+
+    if (!cortexCfg) {
+      notifyError(
+        "Debug",
+        vscode.l10n.t("Runner \"{0}\" cannot be auto-translated to a cortex-debug configuration. Set \"runner\" in launch.json or use a cortex-debug config directly.", runner)
+      );
+      return undefined;
+    }
+    delete (cortexCfg as any).__zephyrIdeBridgeArgs;
+
+    // When bmp-debug (mylonics.bmp-debug) is installed and the runner is BMP,
+    // route the session to bmp-debug instead of cortex-debug so that Zephyr
+    // RTOS thread awareness is enabled automatically.
+    // bmp-debug supports the rtos field (unlike marus25.cortex-debug for BMP,
+    // which errors if rtos is set), so enable it here for thread awareness.
+    if (cortexCfg.servertype === "bmp" && vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)) {
+      cortexCfg.type = "bmp-debug";
+      cortexCfg.rtos = "zephyr";
+      // bmp-debug sources zephyr_gdb.py for RTOS thread awareness and therefore
+      // requires the Python-enabled GDB variant (arm-zephyr-eabi-gdb-py).
+      // runners.yaml typically records the plain arm-zephyr-eabi-gdb; upgrade
+      // it here if the -py sibling exists on disk.
+      if (cortexCfg.gdbPath && typeof cortexCfg.gdbPath === "string") {
+        const pyGdbPath = cortexCfg.gdbPath.replace(/gdb(?!-py)(\.exe)?$/i, "gdb-py$1");
+        if (pyGdbPath !== cortexCfg.gdbPath && fs.existsSync(pyGdbPath)) {
+          cortexCfg.gdbPath = pyGdbPath;
+          // bmp-debug derives objdump/nm paths from gdbPath by substituting
+          // "gdb" → "objdump" / "nm". Upgrading to gdb-py would cause it to
+          // look for non-existent *-py binaries, so pin the plain variants.
+          cortexCfg.objdumpPath = pyGdbPath.replace(/gdb-py(\.exe)?$/i, "objdump$1");
+          cortexCfg.nmPath = pyGdbPath.replace(/gdb-py(\.exe)?$/i, "nm$1");
+        }
+      }
+      // Populate pythonPath from the workspace venv so bmp-debug can configure
+      // gdb-py's embedded Python runtime (sets PYTHONHOME and, on Windows, adds
+      // the correct pythonXY.dll directory to the DLL search path before GDB
+      // starts). Override with "pythonPath" in launch.json if a different Python
+      // interpreter is needed (e.g. when the SDK gdb-py was compiled against a
+      // Python version that differs from the workspace venv).
+      const setupPath = wsConfig.activeSetupState?.setupPath;
+      if (setupPath) {
+        const venvPath = getVenvPath(setupPath);
+        const isWin = process.platform === "win32";
+        const pyExe = path.join(venvPath, isWin ? "Scripts/python.exe" : "bin/python");
+        if (fs.existsSync(pyExe)) {
+          cortexCfg.pythonPath = pyExe;
+        }
+      }
+    }
+
+    // Profile-level cortex-debug options (issue #639), then the user's own
+    // launch.json fields. Both win over the generated values except for the
+    // reserved keys Zephyr IDE must control:
+    //   - `rtos`: for openocd/jlink we hard-set `"Zephyr"` (the only value
+    //     cortex-debug accepts for Zephyr); for pyocd/stlink/bmp/qemu/external
+    //     it is unsupported and would make cortex-debug error out at start; for
+    //     the bmp-debug fork we set `"zephyr"` ourselves on the BMP path.
+    //   - project/build/ask: consumed above, not forwarded to cortex-debug.
+    applyCortexDebugOptions(cortexCfg, plan.cortexDebugOptions, ctx.varCtx);
+    for (const [k, v] of Object.entries(cfg)) {
+      if (RESERVED_CORTEX_DEBUG_OPTION_KEYS.has(k)) { continue; }
+      if (v !== undefined) {
+        (cortexCfg as any)[k] = v;
+      }
+    }
+
+    // The "external" runner connects to a GDB server the user starts; without
+    // an address cortex-debug fails with an opaque error.
+    if (cortexCfg.servertype === "external" && !(typeof (cortexCfg as any).gdbTarget === "string" && (cortexCfg as any).gdbTarget)) {
+      void vscode.window.showErrorMessage(
+        vscode.l10n.t("The \"external\" runner connects to a GDB server you start yourself. Add \"gdbTarget\": \"host:port\" to the runner profile's cortex-debug options or to launch.json."),
+        vscode.l10n.t("Edit Runner Profile"),
+      ).then(choice => {
+        if (choice === vscode.l10n.t("Edit Runner Profile")) {
+          void vscode.commands.executeCommand("zephyr-ide.open-runner-profile-panel");
+        }
+      });
+      return undefined;
+    }
+
+    // cortex-debug (marus25) requires BMPGDBSerialPort to connect to the GDB
+    // server; bmp-debug (mylonics) auto-discovers the probe so the field is
+    // optional there. Only surface the hard error when cortex-debug is the
+    // active extension — i.e. bmp-debug is not installed.
+    if (
+      cortexCfg.servertype === "bmp" &&
+      !(cortexCfg as any).BMPGDBSerialPort &&
+      !vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)
+    ) {
+      const isWindows = process.platform === "win32";
+      const examplePort = isWindows ? "COM3" : "/dev/ttyACM0";
+      void vscode.window.showErrorMessage(
+        `Black Magic Probe (BMP) requires a serial port. ` +
+        `Add "BMPGDBSerialPort": "${examplePort}" to the runner profile's cortex-debug options or to launch.json, ` +
+        `or install BMP-Debug which auto-discovers the probe.`,
+        vscode.l10n.t("Install BMP-Debug (VS Code)"),
+        vscode.l10n.t("Install BMP-Debug (Open VSX)"),
+        vscode.l10n.t("Open launch.json"),
+      ).then(choice => {
+        if (choice === vscode.l10n.t("Install BMP-Debug (VS Code)")) {
+          void vscode.env.openExternal(vscode.Uri.parse(BMP_DEBUG_MARKETPLACE_URL));
+        } else if (choice === vscode.l10n.t("Install BMP-Debug (Open VSX)")) {
+          void vscode.env.openExternal(vscode.Uri.parse(BMP_DEBUG_OPEN_VSX_URL));
+        } else if (choice === vscode.l10n.t("Open launch.json")) {
+          void vscode.commands.executeCommand("workbench.action.debug.configure");
+        }
+      });
+      return undefined;
+    }
+
+    // First-time BMP debug: recommend bmp-debug (Zephyr-aware cortex-debug
+    // fork) for RTOS thread awareness. Only fires once (gated by globalState),
+    // only for debug sessions (this provider isn't used for flash), and only
+    // when bmp-debug isn't already installed.
+    const preview = cfg.zephyrIdePreview === true;
+    if (
+      !preview &&
+      cortexCfg.servertype === "bmp" &&
+      this.context &&
+      !this.context.globalState.get<boolean>(BMP_DEBUG_RECOMMENDED_KEY) &&
+      !vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)
+    ) {
+      void this.context.globalState.update(BMP_DEBUG_RECOMMENDED_KEY, true);
+      void vscode.window.showInformationMessage(
+        "Tip: install BMP-Debug for Zephyr RTOS thread awareness when debugging " +
+        "with Black Magic Probe. It is a Zephyr-aware fork of cortex-debug.",
+        vscode.l10n.t("Open VS Code Marketplace"),
+        vscode.l10n.t("Open Open VSX"),
+      ).then(choice => {
+        if (choice === vscode.l10n.t("Open VS Code Marketplace")) {
+          void vscode.env.openExternal(vscode.Uri.parse(BMP_DEBUG_MARKETPLACE_URL));
+        } else if (choice === vscode.l10n.t("Open Open VSX")) {
+          void vscode.env.openExternal(vscode.Uri.parse(BMP_DEBUG_OPEN_VSX_URL));
+        }
+      });
+    }
+
+    if (preview) { return cortexCfg; }
+    outputInfo("Debug", `Launching ${cortexCfg.type} session with runner "${runner}"\n${JSON.stringify(cortexCfg, null, 2)}`);
+
+    // RTT auto-launch: register a one-shot listener so that after the debug
+    // session starts, the RTT terminal is opened automatically.
+    // Triggered when RTT is enabled (the "Enable RTT" option or a rttConfig in
+    // the profile's cortex-debug options / launch.json).
+    const rttConfig = (cortexCfg as any).rttConfig;
+    const rttEnabled = !!((rttConfig && rttConfig.enabled !== false) || (cortexCfg as any).rttEnabled);
+    if (rttEnabled && this.context) {
+      const disposable = vscode.debug.onDidStartDebugSession(session => {
+        // Match by name to avoid auto-launching RTT for unrelated sessions.
+        if (session.name !== cortexCfg.name) { return; }
+        disposable.dispose(); // one-shot
+        // cortex-debug exposes an RTT terminal command. bmp-debug uses the same API.
+        setTimeout(() => {
+          void vscode.commands.executeCommand("cortex-debug.rttTerminal", {
+            source: "tcp",
+            port: rttConfig?.decoders?.[0]?.port ?? 0,
+          }).then(undefined, () => {
+            // Command not available (e.g. older cortex-debug version) — ignore silently.
+          });
+        }, 1000); // brief delay to let the GDB server start the RTT session
+      });
+      this.context.subscriptions.push(disposable);
+    }
+
+    return cortexCfg;
+  }
+
+  /**
+   * Everything both debugger types need before they diverge: the workspace,
+   * the cortex-debug extension, the project/build (honouring `project`,
+   * `build` and `ask`), a complete runners.yaml, and the effective debug bind.
+   * Surfaces an actionable error and returns undefined when any is missing.
+   */
+  private async resolveSessionContext(cfg: ZephyrIdeDebugConfig): Promise<SessionContext | undefined> {
     const wsConfig = this.getWorkspaceConfig();
     if (!wsConfig) {
       notifyError("Debug", vscode.l10n.t("Zephyr IDE workspace is not initialized."));
       return undefined;
     }
 
-    // The zephyr-ide debugger type synthesizes a cortex-debug config, so
-    // cortex-debug (or a compatible fork such as mylonics.bmp-debug, which
-    // registers the same debugger type and is Zephyr-RTOS aware) must be
-    // installed for the session to actually start. Surface an actionable
-    // error with marketplace + open-vsx install links before we do any
-    // further work.
+    // Both debugger types synthesize a cortex-debug config, so cortex-debug
+    // (or a compatible fork such as mylonics.bmp-debug, which registers the
+    // same debugger type and is Zephyr-RTOS aware) must be installed for the
+    // session to actually start. Surface an actionable error with marketplace
+    // + open-vsx install links before we do any further work.
     if (
       !vscode.extensions.getExtension(CORTEX_DEBUG_EXTENSION_ID) &&
       !vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)
@@ -808,8 +1209,6 @@ export class ZephyrIdeDebugConfigurationProvider
       return undefined;
     }
 
-    const cfg = debugConfig as ZephyrIdeDebugConfig;
-
     // -------------------------------------------------------------------------
     // Project / build selection
     // -------------------------------------------------------------------------
@@ -819,10 +1218,8 @@ export class ZephyrIdeDebugConfigurationProvider
     //      askBuild).
     //   3. "auto" (default) — silently use the active project and active build.
     // -------------------------------------------------------------------------
-    let resolved: Awaited<ReturnType<typeof resolveActiveProjectBuild>>;
-
+    let resolved: ResolvedProjectBuild;
     if (cfg.project !== undefined || cfg.build !== undefined) {
-      // Explicit override: at least one of project/build is pinned.
       const r = resolveActiveProjectBuild(wsConfig, {
         projectName: cfg.project,
         buildName: cfg.build,
@@ -883,156 +1280,6 @@ export class ZephyrIdeDebugConfigurationProvider
       return undefined;
     }
 
-    // useWestDebugServer mode: skip the runner-translation pipeline entirely.
-    // Spawn `west debugserver --runner <runner> [westArgs]` and connect
-    // cortex-debug as servertype "external". ELF and GDB path are read from
-    // runners.yaml so the user only needs to specify the runner and any
-    // runner-specific flags via westArgs.
-    if (cfg.useWestDebugServer === true) {
-      if (!cfg.runner) {
-        notifyError("Debug",
-          `"useWestDebugServer" is only supported by the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
-          `Change your launch config type and retry.`);
-        return undefined;
-      }
-      notifyError("Debug",
-        `"useWestDebugServer" is only supported by the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
-        `Change your launch config type and retry.`);
-      return undefined;
-    }
-
-    // Resolve the active runner profile's debug/attach bind first so its
-    // runner name can be passed to pickDebugRunner.  launch.json's explicit
-    // `runner` field always takes precedence over the profile bind's runner.
-    // This lets Flash and Debug slots carry different runners AND different
-    // args (e.g. flash: jlink, debug: openocd --enable-rtt).
-    let userArgs: string[] | undefined;
-    let profileRunner: string | undefined;
-    let forceWestDebugBridge = false;
-
-    // Pick the bind for this session kind: launch sessions use the unified
-    // debug bind; attach sessions use the dedicated attach bind.
-    const slot: "debug" | "attach" = cfg.request === "attach" ? "attach" : "debug";
-
-    // Per-developer local bind has the highest priority, above any profile.
-    const buildState = wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName];
-    const localSlotRunner = buildState?.localBinds?.[slot];
-    if (localSlotRunner !== null && localSlotRunner !== undefined) {
-      // Local bind: launch-config binds are intercepted upstream in startDebugSession before
-      // reaching here, so only runner-prefixed binds arrive at this point.
-      const [runnerStr, queryStr] = localSlotRunner.split('?');
-      let localProbe: string | undefined;
-      if (queryStr) {
-        const parts = queryStr.split('&');
-        for (const p of parts) {
-          const [k, v] = p.split('=');
-          if (k === "probe") {
-            localProbe = decodeURIComponent(v);
-          }
-        }
-      }
-
-      if (runnerStr.startsWith(CORTEX_DEBUG_PREFIX)) {
-        // Cortex-debug (auto-config): use native cortex-debug server; runnerNeedsBridge() at
-        // line 1107 still handles naturally-bridged runners (nrfjprog, linkserver, …) automatically.
-        profileRunner = runnerStr.slice(CORTEX_DEBUG_PREFIX.length);
-        // forceWestDebugBridge stays false
-      } else if (runnerStr.startsWith(WEST_DEBUG_PREFIX)) {
-        // West debugserver bridge: force bridge regardless of runner type.
-        profileRunner = runnerStr.slice(WEST_DEBUG_PREFIX.length);
-        forceWestDebugBridge = true;
-      } else {
-        // Legacy "runner:X" or bare runner name (old local bind storage) → treat as forced bridge.
-        profileRunner = runnerStr.startsWith(RUNNER_TARGET_PREFIX)
-          ? runnerStr.slice(RUNNER_TARGET_PREFIX.length)
-          : runnerStr;
-        forceWestDebugBridge = true;
-      }
-
-      if (localProbe && profileRunner === "openocd") {
-        userArgs = ["--openocd-config", localProbe];
-      }
-    } else {
-      const profileName = getEffectiveActiveProfileName(wsConfig, resolved).name;
-      const profile = profileName ? findRunnerProfile(profileName, loadRunnerProfiles(wsConfig)) : undefined;
-      if (profile) {
-        // Build-and-Debug sessions with an explicit `buildDebug` slot derive
-        // their bind/override from that slot (with its own auto-fallback to
-        // `debug`) instead of the plain `debug` slot used for regular Debug.
-        const { bind, override } = cfg.zephyrIdeBuildDebug === true
-          ? getEffectiveBuildDebugBind(profile, resolved.build)
-          : { bind: profile[slot], override: resolved.build.bindOverrides?.[slot] };
-        if (bind.kind === "launch") {
-          outputInfo("Debug", `Profile "${profileName}" has ${slot} bind set to launch.json config "${bind.name}". Starting it directly.`);
-        } else if (bind.kind === "cortex-debug") {
-          profileRunner = bind.runner;
-          // Convert structured fields (enableRtt, probe) to the userArgs token
-          // list that buildCortexDebugConfig parses internally.
-          const injected: string[] = [];
-          if (bind.enableRtt) { injected.push("--enable-rtt"); }
-          if (bind.probe) {
-            const stype = runnerToServerType(bind.runner);
-            if (stype === "openocd") {
-              injected.push("--openocd-config", bind.probe);
-            } else if (stype === "pyocd") {
-              injected.push(`--probe=${bind.probe}`);
-            }
-          }
-          userArgs = injected.length > 0 ? injected : undefined;
-        } else if (bind.kind === "west-debug") {
-          profileRunner = bind.runner;
-          forceWestDebugBridge = true;
-          // Resolve extraArgs per-token so variables expanding to paths with
-          // spaces remain as single tokens.
-          const varCtx = {
-            workspaceFolder: wsConfig.rootPath,
-            buildFolder: buildDir,
-            board: resolved.build.board,
-            boardRevision: resolved.build.revision ?? "",
-            project: resolved.projectName,
-            build: resolved.buildName,
-            buildVars: resolved.build.customVars,
-            projectVars: resolved.project.customVars,
-          };
-          const allTokens = [
-            ...(bind.extraArgs ?? []),
-            ...(override?.extraArgs ?? []),
-          ];
-          if (allTokens.length > 0) {
-            userArgs = allTokens
-              .map(token => resolveRunnerArgs(token, varCtx))
-              .filter(t => t.trim().length > 0);
-          }
-        }
-      }
-    }
-
-    // launch.json `runner` wins over a `servertype`-derived runner, which wins
-    // over the profile bind's runner, which wins over runners.yaml auto-detection.
-    // `servertype` lets a config name the cortex-debug server directly; we map it
-    // back to the canonical runner so the right arg-extraction branch runs and the
-    // matching runners.yaml args are read.
-    const requestedRunner = cfg.runner ?? serverTypeToRunner((cfg as any).servertype) ?? profileRunner;
-    const runner = pickDebugRunner(runnersYaml, requestedRunner);
-    if (!runner) {
-      // Issue #15: name the runners that were found but rejected so the user
-      // understands why no debug session can be auto-translated.
-      const all = runnersYaml.runners;
-      const rejected = all.filter(r => runnerToServerType(r) === undefined);
-      const reason = rejected.length
-        ? `Found runner(s) [${rejected.join(", ")}] but cortex-debug cannot drive them.`
-        : `runners.yaml lists no runners.`;
-      void vscode.window.showErrorMessage(
-        vscode.l10n.t("{0} File: \"{1}\" — Available runners: {2}.", reason, runnersYamlPath, all.join(", ") || "(none)"),
-        vscode.l10n.t("Select Runner Profile")
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Select Runner Profile")) {
-          void vscode.commands.executeCommand("zephyr-ide.set-active-profile");
-        }
-      });
-      return undefined;
-    }
-
     // Fast-fail when runners.yaml is missing the fields cortex-debug needs.
     // cortex-debug would otherwise fail mid-launch with an opaque error.
     const missing: string[] = [];
@@ -1051,180 +1298,28 @@ export class ZephyrIdeDebugConfigurationProvider
       return undefined;
     }
 
-    const cortexCfg = buildCortexDebugConfig(runnersYaml, runner, {
-      name: cfg.name,
-      request: cfg.request === "attach" ? "attach" : "launch",
-      cwd: typeof (cfg as any).cwd === "string" ? (cfg as any).cwd : (folder ? folder.uri.fsPath : undefined),
-      svdFile: typeof (cfg as any).svdFile === "string" ? (cfg as any).svdFile : undefined,
-      // Pass userArgs from the extraArgs path.
-      userArgs: userArgs,
-      setupPath: wsConfig.activeSetupState?.setupPath,
-    });
+    // Build-and-Debug sessions with an explicit `buildDebug` slot are flagged
+    // by startDebugSession; everything else uses the debug/attach slot.
+    const debugMode: DebugMode = cfg.zephyrIdeBuildDebug === true
+      ? "build-debug"
+      : cfg.request === "attach" ? "attach" : "debug";
+    const effective = resolveEffectiveDebugBind(
+      wsConfig, resolved, debugMode,
+      cfg.zephyrIdeBuildDebug === true ? true : undefined,
+    );
 
-    if (!cortexCfg) {
-      notifyError(
-        "Debug",
-        vscode.l10n.t("Runner \"{0}\" cannot be auto-translated to a cortex-debug configuration. Set \"runner\" in launch.json or use a cortex-debug config directly.", runner)
-      );
-      return undefined;
-    }
+    const varCtx: RunnerVarContext = {
+      workspaceFolder: wsConfig.rootPath,
+      buildFolder: buildDir,
+      board: resolved.build.board,
+      boardRevision: resolved.build.revision ?? "",
+      project: resolved.projectName,
+      build: resolved.buildName,
+      buildVars: resolved.build.customVars,
+      projectVars: resolved.project.customVars,
+    };
 
-    // When bmp-debug (mylonics.bmp-debug) is installed and the runner is BMP,
-    // route the session to bmp-debug instead of cortex-debug so that Zephyr
-    // RTOS thread awareness is enabled automatically.
-    // bmp-debug supports the rtos field (unlike marus25.cortex-debug for BMP,
-    // which errors if rtos is set), so enable it here for thread awareness.
-    if (cortexCfg.servertype === "bmp" && vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)) {
-      cortexCfg.type = "bmp-debug";
-      cortexCfg.rtos = "zephyr";
-      // bmp-debug sources zephyr_gdb.py for RTOS thread awareness and therefore
-      // requires the Python-enabled GDB variant (arm-zephyr-eabi-gdb-py).
-      // runners.yaml typically records the plain arm-zephyr-eabi-gdb; upgrade
-      // it here if the -py sibling exists on disk.
-      if (cortexCfg.gdbPath && typeof cortexCfg.gdbPath === "string") {
-        const pyGdbPath = cortexCfg.gdbPath.replace(/gdb(?!-py)(\.exe)?$/i, "gdb-py$1");
-        if (pyGdbPath !== cortexCfg.gdbPath && fs.existsSync(pyGdbPath)) {
-          cortexCfg.gdbPath = pyGdbPath;
-          // bmp-debug derives objdump/nm paths from gdbPath by substituting
-          // "gdb" → "objdump" / "nm". Upgrading to gdb-py would cause it to
-          // look for non-existent *-py binaries, so pin the plain variants.
-          cortexCfg.objdumpPath = pyGdbPath.replace(/gdb-py(\.exe)?$/i, "objdump$1");
-          cortexCfg.nmPath = pyGdbPath.replace(/gdb-py(\.exe)?$/i, "nm$1");
-        }
-      }
-      // Populate pythonPath from the workspace venv so bmp-debug can configure
-      // gdb-py's embedded Python runtime (sets PYTHONHOME and, on Windows, adds
-      // the correct pythonXY.dll directory to the DLL search path before GDB
-      // starts). Override with "pythonPath" in launch.json if a different Python
-      // interpreter is needed (e.g. when the SDK gdb-py was compiled against a
-      // Python version that differs from the workspace venv).
-      const setupPath = wsConfig.activeSetupState?.setupPath;
-      if (setupPath) {
-        const venvPath = getVenvPath(setupPath);
-        const isWin = process.platform === "win32";
-        const pyExe = path.join(venvPath, isWin ? "Scripts/python.exe" : "bin/python");
-        if (fs.existsSync(pyExe)) {
-          cortexCfg.pythonPath = pyExe;
-        }
-      }
-    }
-
-    // Allow user to override individual cortex-debug fields by including them
-    // in their original config. User-provided keys (other than the few we
-    // interpret ourselves) win over the auto-generated ones.
-    //
-    // `rtos` is reserved because:
-    //   - For openocd/jlink we hard-set `"Zephyr"` (the only value cortex-debug
-    //     accepts for Zephyr); allowing override would let users typo it.
-    //   - For pyocd/stlink/bmp/qemu/external it is unsupported and would cause
-    //     cortex-debug to error out at session start.
-    //   - For the bmp-debug fork, we set `"zephyr"` ourselves on the BMP path.
-    const reservedKeys = new Set([
-      "type", "request", "name", "runner", "rtos",
-      // Project/build selection fields — consumed above, not forwarded to cortex-debug.
-      "project", "build", "ask",
-      // Internal bridge hand-off; never exposed in launch.json.
-      "__zephyrIdeBridgeArgs",
-    ]);
-    for (const [k, v] of Object.entries(cfg)) {
-      if (reservedKeys.has(k)) { continue; }
-      if (v !== undefined) {
-        (cortexCfg as any)[k] = v;
-      }
-    }
-
-    // cortex-debug (marus25) requires BMPGDBSerialPort to connect to the GDB
-    // server; bmp-debug (mylonics) auto-discovers the probe so the field is
-    // optional there. Only surface the hard error when cortex-debug is the
-    // active extension — i.e. bmp-debug is not installed.
-    if (
-      cortexCfg.servertype === "bmp" &&
-      !(cortexCfg as any).BMPGDBSerialPort &&
-      !vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)
-    ) {
-      const isWindows = process.platform === "win32";
-      const examplePort = isWindows ? "COM3" : "/dev/ttyACM0";
-      void vscode.window.showErrorMessage(
-        `Black Magic Probe (BMP) requires a serial port. ` +
-        `Add "BMPGDBSerialPort": "${examplePort}" to your launch.json config, ` +
-        `or install BMP-Debug which auto-discovers the probe.`,
-        vscode.l10n.t("Install BMP-Debug (VS Code)"),
-        vscode.l10n.t("Install BMP-Debug (Open VSX)"),
-        vscode.l10n.t("Open launch.json"),
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Install BMP-Debug (VS Code)")) {
-          void vscode.env.openExternal(vscode.Uri.parse(BMP_DEBUG_MARKETPLACE_URL));
-        } else if (choice === vscode.l10n.t("Install BMP-Debug (Open VSX)")) {
-          void vscode.env.openExternal(vscode.Uri.parse(BMP_DEBUG_OPEN_VSX_URL));
-        } else if (choice === vscode.l10n.t("Open launch.json")) {
-          void vscode.commands.executeCommand("workbench.action.debug.configure");
-        }
-      });
-      return undefined;
-    }
-
-    // First-time BMP debug: recommend bmp-debug (Zephyr-aware cortex-debug
-    // fork) for RTOS thread awareness. Only fires once (gated by globalState),
-    // only for debug sessions (this provider isn't used for flash), and only
-    // when bmp-debug isn't already installed.
-    if (
-      cortexCfg.servertype === "bmp" &&
-      this.context &&
-      !this.context.globalState.get<boolean>(BMP_DEBUG_RECOMMENDED_KEY) &&
-      !vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)
-    ) {
-      void this.context.globalState.update(BMP_DEBUG_RECOMMENDED_KEY, true);
-      void vscode.window.showInformationMessage(
-        "Tip: install BMP-Debug for Zephyr RTOS thread awareness when debugging " +
-        "with Black Magic Probe. It is a Zephyr-aware fork of cortex-debug.",
-        vscode.l10n.t("Open VS Code Marketplace"),
-        vscode.l10n.t("Open Open VSX"),
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Open VS Code Marketplace")) {
-          void vscode.env.openExternal(vscode.Uri.parse(BMP_DEBUG_MARKETPLACE_URL));
-        } else if (choice === vscode.l10n.t("Open Open VSX")) {
-          void vscode.env.openExternal(vscode.Uri.parse(BMP_DEBUG_OPEN_VSX_URL));
-        }
-      });
-    }
-
-    // The cortex provider handles cortex-debug / bmp-debug only.
-    // Runners requiring west debugserver are handled by zephyr-ide-west.
-    if (forceWestDebugBridge || runnerNeedsBridge(runner)) {
-      notifyError(
-        "Debug",
-        `Runner "${runner}" requires the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
-        `Use the west debug provider for this configuration.`
-      );
-      delete (cortexCfg as any).__zephyrIdeBridgeArgs;
-      return undefined;
-    }
-
-    outputInfo("Debug", `Launching ${cortexCfg.type} session with runner "${runner}"\n${JSON.stringify(cortexCfg, null, 2)}`);
-
-    // RTT auto-launch: register a one-shot listener so that after the debug
-    // session starts, the RTT terminal is opened automatically.
-    // Triggered when --enable-rtt is in extraArgs (parsed by buildCortexDebugConfig).
-    const rttEnabled = !!(cortexCfg.rttConfig || (cortexCfg as any).rttEnabled);
-    if (rttEnabled && this.context) {
-      const disposable = vscode.debug.onDidStartDebugSession(session => {
-        // Match by name to avoid auto-launching RTT for unrelated sessions.
-        if (session.name !== cortexCfg.name) { return; }
-        disposable.dispose(); // one-shot
-        // cortex-debug exposes an RTT terminal command. bmp-debug uses the same API.
-        setTimeout(() => {
-          void vscode.commands.executeCommand("cortex-debug.rttTerminal", {
-            source: "tcp",
-            port: (cortexCfg.rttConfig as any)?.decoders?.[0]?.port ?? 0,
-          }).then(undefined, () => {
-            // Command not available (e.g. older cortex-debug version) — ignore silently.
-          });
-        }, 1000); // brief delay to let the GDB server start the RTT session
-      });
-      this.context.subscriptions.push(disposable);
-    }
-
-    return cortexCfg;
+    return { wsConfig, resolved, buildDir, runnersYaml, runnersYamlPath, effective, varCtx };
   }
 
   /**
@@ -1286,117 +1381,24 @@ export class ZephyrIdeDebugConfigurationProvider
     }
   }
 
-  private async resolveWestDebugConfiguration(
+  /**
+   * Build a cortex-debug `servertype: "external"` session backed by
+   * `west debugserver --runner <runner>`. Used by the zephyr-ide-west type,
+   * by explicit west-debug binds, and by the cortex type for runners that
+   * have no native cortex-debug server.
+   *
+   * @param bindWestArgs  The bind's resolved extra args (west-debug
+   *   `extraArgs` + per-build override), placed before launch.json `westArgs`.
+   */
+  private async buildWestDebugSession(
     folder: vscode.WorkspaceFolder | undefined,
-    debugConfig: vscode.DebugConfiguration,
+    cfg: ZephyrIdeDebugConfig,
+    ctx: SessionContext,
+    requestedRunner: string,
+    bindWestArgs: string[],
+    cortexDebugOptions: CortexDebugOptions | undefined,
   ): Promise<vscode.DebugConfiguration | undefined> {
-    const wsConfig = this.getWorkspaceConfig();
-    if (!wsConfig) {
-      notifyError("Debug", vscode.l10n.t("Zephyr IDE workspace is not initialized."));
-      return undefined;
-    }
-
-    if (
-      !vscode.extensions.getExtension(CORTEX_DEBUG_EXTENSION_ID) &&
-      !vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)
-    ) {
-      void vscode.window.showErrorMessage(
-        "Zephyr IDE debug sessions require the cortex-debug extension. " +
-        "Install it from your editor's marketplace and try again.",
-        vscode.l10n.t("Open VS Code Marketplace"),
-        vscode.l10n.t("Open Open VSX"),
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Open VS Code Marketplace")) {
-          void vscode.env.openExternal(vscode.Uri.parse(CORTEX_DEBUG_MARKETPLACE_URL));
-        } else if (choice === vscode.l10n.t("Open Open VSX")) {
-          void vscode.env.openExternal(vscode.Uri.parse(CORTEX_DEBUG_OPEN_VSX_URL));
-        }
-      });
-      return undefined;
-    }
-
-    const cfg = debugConfig as ZephyrIdeDebugConfig;
-    let resolved: Awaited<ReturnType<typeof resolveActiveProjectBuild>>;
-
-    if (cfg.project !== undefined || cfg.build !== undefined) {
-      const r = resolveActiveProjectBuild(wsConfig, {
-        projectName: cfg.project,
-        buildName: cfg.build,
-      });
-      if (!r) {
-        notifyError("Debug",
-          `Cannot resolve project "${cfg.project ?? "(active)"}" / build "${cfg.build ?? "(active)"}".` +
-          ` Check that both exist in the workspace.`);
-        return undefined;
-      }
-      resolved = r;
-    } else {
-      const askMode: AskMode = cfg.ask ?? "auto";
-      let projectName: string | undefined;
-      let buildName: string | undefined;
-
-      if (askMode === "askBoth" || askMode === "askProject") {
-        projectName = await askUserForProject(wsConfig);
-        if (projectName === undefined) { return undefined; }
-      } else {
-        projectName = wsConfig.activeProject;
-      }
-
-      if (askMode === "askBoth" || askMode === "askBuild") {
-        if (projectName === undefined) {
-          notifyError("Debug", vscode.l10n.t("No active project configured. Set one before launching the Zephyr IDE debugger."));
-          return undefined;
-        }
-        buildName = await askUserForBuild(wsConfig, projectName);
-        if (buildName === undefined) { return undefined; }
-      }
-
-      const r = resolveActiveProjectBuild(wsConfig, { projectName, buildName });
-      if (!r) {
-        notifyError("Debug", vscode.l10n.t("No active project/build configured. Set one before launching the Zephyr IDE debugger."));
-        return undefined;
-      }
-      resolved = r;
-    }
-
-    const sysbuildImage = wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName]?.sysbuildImage;
-    const buildDir = getBuildFolder(wsConfig, resolved.project, resolved.build);
-    const runnersYamlPath = resolveRunnersYamlPath(buildDir, sysbuildImage);
-    const runnersYaml = parseRunnersYaml(runnersYamlPath);
-    if (!runnersYaml) {
-      void vscode.window.showErrorMessage(
-        vscode.l10n.t("runners.yaml not found at \"{0}\". Build the project first so the Zephyr build system can generate it.", runnersYamlPath),
-        vscode.l10n.t("Build Now")
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Build Now")) {
-          void vscode.commands.executeCommand("zephyr-ide.build");
-        }
-      });
-      return undefined;
-    }
-
-    const requestedRunner = cfg.runner ?? runnersYaml.debugRunner ?? runnersYaml.runners[0];
-    if (!requestedRunner) {
-      notifyError("Debug", vscode.l10n.t("No runner is available in \"{0}\".", runnersYamlPath));
-      return undefined;
-    }
-
-    const missing: string[] = [];
-    if (!runnersYaml.elfFile) { missing.push("elf_file"); }
-    if (!runnersYaml.gdb) { missing.push("gdb"); }
-    if (missing.length) {
-      void vscode.window.showErrorMessage(
-        `runners.yaml is missing required field(s) [${missing.join(", ")}] at "${runnersYamlPath}".` +
-        ` This usually means the build did not complete successfully. Try a pristine rebuild.`,
-        vscode.l10n.t("Pristine Build")
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Pristine Build")) {
-          void vscode.commands.executeCommand("zephyr-ide.build-pristine");
-        }
-      });
-      return undefined;
-    }
-
+    const { wsConfig, resolved, buildDir, runnersYaml } = ctx;
     const setupState = wsConfig.activeSetupState;
     if (!setupState) {
       notifyError("Debug",
@@ -1558,6 +1560,7 @@ export class ZephyrIdeDebugConfigurationProvider
     if (cfg.resetType) {
       westArgs.push("--reset-type", cfg.resetType);
     }
+    westArgs.push(...bindWestArgs);
     if (cfg.westArgs) {
       westArgs.push(...cfg.westArgs);
     }
@@ -1577,9 +1580,23 @@ export class ZephyrIdeDebugConfigurationProvider
       westDebugCfg.svdFile = (cfg as any).svdFile;
     }
 
-    const userSuppliedTarget = typeof (cfg as any).gdbTarget === "string" && (cfg as any).gdbTarget.length > 0;
-    if (userSuppliedTarget) {
-      westDebugCfg.gdbTarget = (cfg as any).gdbTarget;
+    // Profile cortex-debug options first, so a `gdbTarget` there (like one in
+    // launch.json) connects to an already-running server instead of spawning.
+    applyCortexDebugOptions(westDebugCfg, cortexDebugOptions, ctx.varCtx);
+
+    const launchTarget = typeof (cfg as any).gdbTarget === "string" && (cfg as any).gdbTarget.length > 0
+      ? (cfg as any).gdbTarget as string
+      : undefined;
+    const optionTarget = typeof westDebugCfg.gdbTarget === "string" && westDebugCfg.gdbTarget.length > 0
+      ? westDebugCfg.gdbTarget as string
+      : undefined;
+    if (launchTarget || optionTarget) {
+      westDebugCfg.gdbTarget = launchTarget ?? optionTarget;
+    } else if (cfg.zephyrIdePreview === true) {
+      // Preview: show what would be spawned instead of spawning it.
+      westDebugCfg.gdbTarget = "<host:port announced by west debugserver>";
+      westDebugCfg.zephyrIdeWestDebugserver =
+        ["west", "debugserver", "--runner", requestedRunner, "--build-dir", buildDir, ...westArgs].join(" ");
     } else {
       const spawnOk = await this.spawnAndAttachDebugServer(
         {
@@ -1596,7 +1613,7 @@ export class ZephyrIdeDebugConfigurationProvider
     }
 
     const reservedKeys = new Set([
-      "type", "request", "name", "runner", "project", "build", "ask",
+      ...RESERVED_CORTEX_DEBUG_OPTION_KEYS,
       "useWestDebugServer",
       "westArgs", "toolOpt", "domain",
       "file", "elfFile", "hexFile", "binFile", "gdbPort",

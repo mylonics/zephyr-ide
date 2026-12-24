@@ -34,6 +34,15 @@ import {
   workspaceSetupFromCurrentDirectory,
 } from "../../setup_utilities/workspace-setup";
 import type { WorkspacePanelData, ActivationBannerData, WorkspaceInfoData, WorkspaceReadiness, WorkspacePanelMode } from "./workspace-panel-data";
+import { analyzeWestManifest, addAllowlistEntries, removeAllowlistEntry, setProjectRevision, ManifestEditResult } from "../../setup_utilities/west-manifest";
+import { westUpdate } from "../../setup_utilities/west-operations";
+import { zephyrHals, zephyrVersions } from "../../defines";
+
+/** Common non-HAL Zephyr modules offered by "Add module…" in the west.yml editor. */
+const COMMON_ZEPHYR_MODULES = [
+  "cmsis_6", "cmsis-dsp", "mbedtls", "littlefs", "fatfs", "mcuboot",
+  "lvgl", "segger", "picolibc", "zcbor", "open-amp",
+];
 
 export class WorkspacePanel {
   /** All open panels, keyed by workspace path (or "__default__" when not specified). */
@@ -56,6 +65,10 @@ export class WorkspacePanel {
    * - 'new-external' → user picked an external directory (_externalDir set).
    */
   private _uiMode?: 'new-current' | 'new-external';
+
+  /** Watches the manifest shown in the editor so outside edits are noticed. */
+  private _westYmlWatcher?: vscode.FileSystemWatcher;
+  private _westYmlWatchedPath?: string;
   private _externalDir?: string;
 
   /** For backward-compat: returns the first open panel, if any */
@@ -211,6 +224,7 @@ export class WorkspacePanel {
       }
     }
     this._panel.dispose();
+    this._westYmlWatcher?.dispose();
     while (this._disposables.length) {
       const x = this._disposables.pop();
       if (x) { x.dispose(); }
@@ -272,8 +286,27 @@ export class WorkspacePanel {
       case "openWestYml":
         this.openWestYml();
         return;
+      case "saveWestYml":
+        void this.saveWestYml(message);
+        return;
       case "saveAndUpdateWestYml":
-        this.saveAndUpdateWestYml(message.content);
+        // Legacy message name: save, then run west update.
+        void this.saveWestYml({ content: message.content, runUpdate: true });
+        return;
+      case "reloadWestYml":
+        void this.loadWestYmlContent();
+        return;
+      case "analyzeWestYml":
+        if (typeof message.content === "string") {
+          void this._panel.webview.postMessage({
+            command: "westYmlAnalysis",
+            requestId: message.requestId,
+            analysis: analyzeWestManifest(message.content),
+          });
+        }
+        return;
+      case "editWestYml":
+        void this.editWestYml(message);
         return;
       case "activateWorkspace":
         this.activateWorkspace(message.path);
@@ -482,62 +515,189 @@ export class WorkspacePanel {
     }
   }
 
+  /**
+   * Send the manifest on disk to the editor. The webview keeps unsaved edits:
+   * it only replaces its text when it has none, and otherwise offers to reload
+   * (see workspace-app.ts), so frequent panel refreshes never discard work.
+   */
   private async loadWestYmlContent() {
-    try {
-      const westYmlFilePath = this.getWestYmlPath();
-      if (!westYmlFilePath) {
-        const target = this.getTargetSetupState();
-        const setupPath = target?.setupPath || "unknown";
-        this._panel.webview.postMessage({
-          command: "westYmlContent",
-          content:
-            `# west.yml file not found\n` +
-            `# \n` +
-            `# Location is determined by reading manifest.path from:\n` +
-            `# ${path.join(setupPath, ".west", "config")}\n` +
-            `# \n` +
-            `# The file may not have been created yet.\n` +
-            `# Try running 'West Init' or one of the workspace setup commands.`
-        });
-        return;
-      }
-
-      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(westYmlFilePath));
-      this._panel.webview.postMessage({
+    const westYmlFilePath = this.getWestYmlPath();
+    if (!westYmlFilePath) {
+      const target = this.getTargetSetupState();
+      const setupPath = target?.setupPath || "unknown";
+      void this._panel.webview.postMessage({
         command: "westYmlContent",
-        content: doc.getText(),
+        error: vscode.l10n.t("west.yml was not found. Its location comes from manifest.path in {0}. Run West Init or a workspace setup command to create it.", path.join(setupPath, ".west", "config")),
+      });
+      return;
+    }
+    this.watchWestYml(westYmlFilePath);
+    try {
+      const [content, stat] = await Promise.all([
+        fs.readFile(westYmlFilePath, "utf8"),
+        fs.stat(westYmlFilePath),
+      ]);
+      void this._panel.webview.postMessage({
+        command: "westYmlContent",
+        path: westYmlFilePath,
+        content,
+        mtime: stat.mtimeMs,
+        analysis: analyzeWestManifest(content),
       });
     } catch (error) {
       outputError("Workspace Panel", `Error loading west.yml: ${String(error)}`);
-      const message = error instanceof Error ? error.message : String(error);
-      this._panel.webview.postMessage({
+      // Never put placeholder text in the editor: saving it would overwrite
+      // the real manifest. The webview shows the error and disables editing.
+      void this._panel.webview.postMessage({
         command: "westYmlContent",
-        content:
-          `# Failed to load west.yml\n` +
-          `# ${message}\n` +
-          `# \n` +
-          `# Verify that west has been initialized and the manifest file exists.`
+        path: westYmlFilePath,
+        error: vscode.l10n.t("Failed to load west.yml: {0}", error instanceof Error ? error.message : String(error)),
       });
     }
   }
 
-  private async saveAndUpdateWestYml(content: string) {
+  private watchWestYml(filePath: string) {
+    if (this._westYmlWatchedPath === filePath) { return; }
+    this._westYmlWatcher?.dispose();
+    this._westYmlWatchedPath = filePath;
+    const watcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(vscode.Uri.file(path.dirname(filePath)), path.basename(filePath)),
+    );
+    const reload = () => { void this.loadWestYmlContent(); };
+    watcher.onDidChange(reload);
+    watcher.onDidCreate(reload);
+    watcher.onDidDelete(reload);
+    this._westYmlWatcher = watcher;
+  }
+
+  /**
+   * Validate, check for outside changes, write, and optionally run a plain
+   * `west update` (not the full requirements/SDK pipeline).
+   */
+  private async saveWestYml(message: Record<string, any>) {
+    const reply = (ok: boolean, extra: Record<string, unknown> = {}) =>
+      void this._panel.webview.postMessage({ command: "westYmlSaved", ok, ...extra });
+    const content = typeof message.content === "string" ? message.content : undefined;
+    const westYmlFilePath = this.getWestYmlPath();
+    if (content === undefined || !westYmlFilePath) {
+      notifyError("West Config", vscode.l10n.t("west.yml file not found. Cannot save changes. Make sure west is initialized first."));
+      reply(false);
+      return;
+    }
+
+    const analysis = analyzeWestManifest(content);
+    if (analysis.errors.length > 0) {
+      const first = analysis.errors[0];
+      notifyError("West Config", vscode.l10n.t("west.yml was not saved because it has errors: {0}", first.line ? `${first.message} (line ${first.line})` : first.message));
+      reply(false, { analysis });
+      return;
+    }
+
     try {
-      const westYmlFilePath = this.getWestYmlPath();
-      if (!westYmlFilePath) {
-        notifyError("West Config",
-          "west.yml file not found. Cannot save changes.\n\n" +
-          "Make sure west is initialized first."
-        );
-        return;
+      const baseMtime = typeof message.baseMtime === "number" ? message.baseMtime : undefined;
+      if (baseMtime !== undefined && await fs.pathExists(westYmlFilePath)) {
+        const current = await fs.stat(westYmlFilePath);
+        if (Math.abs(current.mtimeMs - baseMtime) > 1) {
+          const overwrite = vscode.l10n.t("Overwrite");
+          const choice = await vscode.window.showWarningMessage(
+            vscode.l10n.t("west.yml changed on disk after it was loaded into the editor. Overwrite those changes?"),
+            { modal: true },
+            overwrite,
+          );
+          if (choice !== overwrite) {
+            reply(false);
+            return;
+          }
+        }
       }
-      const encoder = new TextEncoder();
-      await vscode.workspace.fs.writeFile(vscode.Uri.file(westYmlFilePath), encoder.encode(content));
-      void vscode.window.showInformationMessage(vscode.l10n.t("west.yml saved successfully to: {0}", westYmlFilePath));
-      await vscode.commands.executeCommand("zephyr-ide.west-update");
+      await fs.writeFile(westYmlFilePath, content, "utf8");
+      const stat = await fs.stat(westYmlFilePath);
+      reply(true, { content, mtime: stat.mtimeMs, analysis });
     } catch (error) {
       notifyError("West Config", vscode.l10n.t("Failed to save west.yml: {0}", String(error)));
+      reply(false);
+      return;
     }
+
+    if (message.runUpdate === true && this.currentWsConfig && this.currentGlobalConfig) {
+      await westUpdate(this._context, this.currentWsConfig, this.currentGlobalConfig);
+      void vscode.commands.executeCommand("zephyr-ide.update-web-view");
+    } else {
+      void vscode.window.showInformationMessage(vscode.l10n.t("west.yml saved. Run West Update to fetch the changes."));
+    }
+  }
+
+  /** Structured edits from the editor's Projects view, applied to the unsaved text. */
+  private async editWestYml(message: Record<string, any>) {
+    const content = typeof message.content === "string" ? message.content : undefined;
+    const project = typeof message.project === "string" ? message.project : undefined;
+    if (content === undefined || !project) { return; }
+
+    let result: ManifestEditResult | undefined;
+    if (message.op === "removeModule" && typeof message.entry === "string") {
+      result = removeAllowlistEntry(content, project, message.entry);
+    } else if (message.op === "addModules") {
+      const present = new Set(analyzeWestManifest(content).projects.find(p => p.name === project)?.allowlist ?? []);
+      const other = vscode.l10n.t("Other module…");
+      const items: vscode.QuickPickItem[] = [
+        { label: vscode.l10n.t("HALs"), kind: vscode.QuickPickItemKind.Separator },
+        ...zephyrHals
+          .filter(h => h.description && !present.has(h.description))
+          .map(h => ({ label: h.description!, description: h.label })),
+        { label: vscode.l10n.t("Modules"), kind: vscode.QuickPickItemKind.Separator },
+        ...COMMON_ZEPHYR_MODULES.filter(m => !present.has(m)).map(m => ({ label: m })),
+        { label: "", kind: vscode.QuickPickItemKind.Separator },
+        { label: other, alwaysShow: true },
+      ];
+      const picks = await vscode.window.showQuickPick(items, {
+        canPickMany: true,
+        title: vscode.l10n.t("Add modules to {0}'s name-allowlist", project),
+        placeHolder: vscode.l10n.t("Only allowlisted modules are fetched by west update"),
+      });
+      if (!picks || picks.length === 0) { return; }
+      const names = picks.filter(p => p.label !== other).map(p => p.label);
+      if (picks.some(p => p.label === other)) {
+        const typed = await vscode.window.showInputBox({
+          title: vscode.l10n.t("Other module"),
+          prompt: vscode.l10n.t("Module names as listed in the imported west.yml, separated by spaces or commas"),
+        });
+        if (typed) { names.push(...typed.split(/[\s,]+/).filter(Boolean)); }
+      }
+      if (names.length === 0) { return; }
+      result = addAllowlistEntries(content, project, names);
+    } else if (message.op === "setRevision") {
+      const current = analyzeWestManifest(content).projects.find(p => p.name === project)?.revision ?? "";
+      let revision: string | undefined;
+      if (project === "zephyr") {
+        const other = vscode.l10n.t("Other version…");
+        const pick = await vscode.window.showQuickPick(
+          [...zephyrVersions.filter(v => v !== "Other Version"), other].map(v => ({ label: v, description: v === current ? vscode.l10n.t("current") : undefined })),
+          { title: vscode.l10n.t("Zephyr revision") },
+        );
+        if (!pick) { return; }
+        revision = pick.label === other ? undefined : pick.label;
+      }
+      if (revision === undefined) {
+        revision = await vscode.window.showInputBox({
+          title: vscode.l10n.t("Revision for {0}", project),
+          prompt: vscode.l10n.t("A tag, branch, or commit SHA"),
+          value: current,
+          validateInput: v => v.trim() ? undefined : vscode.l10n.t("Revision cannot be empty."),
+        });
+      }
+      if (!revision) { return; }
+      result = setProjectRevision(content, project, revision);
+    }
+    if (!result) { return; }
+    if ("error" in result) {
+      notifyError("West Config", result.error);
+      return;
+    }
+    void this._panel.webview.postMessage({
+      command: "westYmlEdited",
+      content: result.text,
+      analysis: analyzeWestManifest(result.text),
+    });
   }
 
   // ---------------------------------------------------------------------------

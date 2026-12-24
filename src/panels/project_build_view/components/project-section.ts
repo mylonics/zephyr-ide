@@ -110,7 +110,7 @@ export class ProjectSection extends ZephyrLitElement {
               <div class="variables-section">
                 <div class="section-row-header">
                   <span class="section-row-title">${panelText("Project Variables")}</span>
-                  <vscode-button appearance="icon" icon="question" title="${panelText("Variable help")}"
+                  <vscode-button appearance="icon" icon-only icon="question" title="${panelText("Variable help")}"
                     @click=${() => { this._helpVisible = !this._helpVisible; }}>
                   </vscode-button>
                 </div>

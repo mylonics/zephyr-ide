@@ -34,9 +34,11 @@ import {
   saveRunnerProfile,
   deleteRunnerProfile,
   suggestProfileName,
-  splitArgs,
+  sanitizeFlashBind,
+  sanitizeDebugBind,
 } from "../../project_utilities/runner_profiles";
-import { resolveActiveProjectBuild, setActiveProfile, getEffectiveActiveProfileName, saveActiveProfileToWorkspace, resetActiveProfileToWorkspace } from "../../project_utilities/project";
+import { resolveActiveProjectBuild, setActiveProfile, getEffectiveActiveProfileName, saveActiveProfileToWorkspace, resetActiveProfileToWorkspace, getBuildFolder } from "../../project_utilities/project";
+import { getRunnersYamlHint } from "../../zephyr_utilities/runners-yaml";
 import { setWorkspaceState } from "../../setup_utilities/state-management";
 
 /**
@@ -242,6 +244,10 @@ export class RunnerProfilePanel {
       case "resetActiveProfileToWorkspace":
         await resetActiveProfileToWorkspace(this._context, this._wsConfig);
         await this.pushState();
+        return;
+
+      case "showResolvedDebugConfig":
+        await vscode.commands.executeCommand("zephyr-ide.show-resolved-debug-config");
         return;
     }
   }
@@ -464,6 +470,17 @@ export class RunnerProfilePanel {
 
     const separateBuildDebugProfile = !!vscode.workspace.getConfiguration().get<boolean>("zephyr-ide.separateBuildDebugProfile");
 
+    // What "Auto" means for the active build right now, so the editor can say
+    // "Auto — jlink" instead of an opaque "runners.yaml".
+    let activeRunnersYaml: { flashRunner?: string; debugRunner?: string; runners: string[] } | undefined;
+    if (resolved) {
+      const sysbuildImage = this._wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName]?.sysbuildImage;
+      const hint = getRunnersYamlHint(getBuildFolder(this._wsConfig, resolved.project, resolved.build), sysbuildImage);
+      if (hint) {
+        activeRunnersYaml = { flashRunner: hint.flashRunner, debugRunner: hint.debugRunner, runners: hint.availableRunners };
+      }
+    }
+
     this._panel.webview.postMessage({
       command: "updateContent",
       data: {
@@ -479,6 +496,7 @@ export class RunnerProfilePanel {
         activeBuildLabel,
         usageByName,
         separateBuildDebugProfile,
+        activeRunnersYaml,
         scrollToProfile: this._pendingScrollTo,
       },
     });
@@ -529,107 +547,27 @@ function parseScope(value: unknown): RunnerProfileScope | undefined {
   return undefined;
 }
 
-function sanitizeIncomingBind(value: unknown, slot: "flash"): FlashBind;
-function sanitizeIncomingBind(value: unknown, slot: "debug" | "attach" | "buildDebug"): DebugBind;
-function sanitizeIncomingBind(value: unknown, slot: "flash" | "buildDebug" | "debug" | "attach"):
-  FlashBind | DebugBind {
-  if (!value || typeof value !== "object") { return { kind: "auto" }; }
-  const v = value as Record<string, unknown>;
-  if (v.kind === "auto") { return { kind: "auto" }; }
-
-  // Flash slot: only west-flash (and legacy "runner" → west-flash)
-  if (slot === "flash") {
-    if ((v.kind === "west-flash" || v.kind === "runner") && typeof v.runner === "string" && v.runner.trim()) {
-      const out: RunnerProfile["flash"] = { kind: "west-flash", runner: v.runner.trim() };
-      const extra: string[] = Array.isArray(v.extraArgs)
-        ? (v.extraArgs as unknown[]).filter((s): s is string => typeof s === "string" && s.trim().length > 0).map(s => s.trim())
-        : typeof v.extraArgs === "string" && v.extraArgs.trim()
-          ? splitArgs(v.extraArgs)
-          : [];
-      if (extra.length > 0) { out.extraArgs = extra; }
-      return out;
-    }
-    return { kind: "auto" };
-  }
-
-  // Debug slots: launch, cortex-debug, west-debug
-  if (v.kind === "launch" && typeof v.name === "string" && v.name.trim()) {
-    return { kind: "launch", name: v.name.trim() };
-  }
-  // Legacy: zephyr-launch → launch
-  if (v.kind === "zephyr-launch" && typeof v.name === "string" && v.name.trim()) {
-    return { kind: "launch", name: v.name.trim() };
-  }
-  if (v.kind === "cortex-debug" && typeof v.runner === "string" && v.runner.trim()) {
-    const out: RunnerProfile["debug"] = { kind: "cortex-debug", runner: v.runner.trim() };
-    if (v.enableRtt === true) { out.enableRtt = true; }
-    if (typeof v.probe === "string" && v.probe.trim()) { out.probe = v.probe.trim(); }
-    return out;
-  }
-  // Legacy: "runner" in debug slot → cortex-debug
-  if (v.kind === "runner" && typeof v.runner === "string" && v.runner.trim()) {
-    const out: RunnerProfile["debug"] = { kind: "cortex-debug", runner: v.runner.trim() };
-    // Migrate --enable-rtt from extraArgs to structured field.
-    const rawArgs: string[] = Array.isArray(v.extraArgs)
-      ? (v.extraArgs as unknown[]).filter((s): s is string => typeof s === "string").map(s => s.trim())
-      : [];
-    if (rawArgs.includes("--enable-rtt")) { out.enableRtt = true; }
-    return out;
-  }
-  if (v.kind === "west-debug" && typeof v.runner === "string" && v.runner.trim()) {
-    const out: RunnerProfile["debug"] = { kind: "west-debug", runner: v.runner.trim() };
-    const extra: string[] = Array.isArray(v.extraArgs)
-      ? (v.extraArgs as unknown[]).filter((s): s is string => typeof s === "string" && s.trim().length > 0).map(s => s.trim())
-      : typeof v.extraArgs === "string" && v.extraArgs.trim()
-        ? splitArgs(v.extraArgs)
-        : [];
-    if (extra.length > 0) { out.extraArgs = extra; }
-    return out;
-  }
-  return { kind: "auto" };
-}
-
 function sanitizeIncomingProfile(value: unknown): RunnerProfile | undefined {
   if (!value || typeof value !== "object") { return undefined; }
   const v = value as Record<string, unknown>;
   const name = typeof v.name === "string" ? v.name.trim() : "";
   if (!name) { return undefined; }
+  // Same coercion as profiles loaded from settings / zephyr-ide.json, so the
+  // webview cannot persist anything a load would later drop or misread.
   const profile: RunnerProfile = {
     name,
-    flash: sanitizeIncomingBind(v.flash, "flash"),
-    debug: sanitizeIncomingBind(v.debug, "debug"),
-    attach: sanitizeIncomingBind(v.attach, "attach"),
+    flash: sanitizeFlashBind(v.flash) ?? { kind: "auto" },
+    debug: sanitizeDebugBind(v.debug) ?? { kind: "auto" },
+    attach: sanitizeDebugBind(v.attach) ?? { kind: "auto" },
   };
   // Only preserve buildDebug when it was explicitly sent from the webview.
   if (v.buildDebug !== undefined && v.buildDebug !== null) {
-    profile.buildDebug = sanitizeIncomingBind(v.buildDebug, "buildDebug");
+    profile.buildDebug = sanitizeDebugBind(v.buildDebug) ?? { kind: "auto" };
   }
   return profile;
 }
 
-/**
- * Clone any bind. Primitive fields are shallow-copied; `extraArgs` array is
- * deep-copied so two profiles can independently edit their args after a Duplicate.
- */
-function cloneBind(bind: FlashBind): FlashBind;
-function cloneBind(bind: DebugBind): DebugBind;
-function cloneBind(bind: FlashBind | DebugBind): FlashBind | DebugBind {
-  if (bind.kind === "west-flash") {
-    const copy: FlashBind = { kind: "west-flash", runner: bind.runner };
-    if (bind.extraArgs && bind.extraArgs.length > 0) { copy.extraArgs = [...bind.extraArgs]; }
-    return copy;
-  }
-  if (bind.kind === "launch") { return { kind: "launch", name: bind.name }; }
-  if (bind.kind === "cortex-debug") {
-    const copy: DebugBind = { kind: "cortex-debug", runner: bind.runner };
-    if (bind.enableRtt) { copy.enableRtt = true; }
-    if (bind.probe) { copy.probe = bind.probe; }
-    return copy;
-  }
-  if (bind.kind === "west-debug") {
-    const copy: DebugBind = { kind: "west-debug", runner: bind.runner };
-    if (bind.extraArgs && bind.extraArgs.length > 0) { copy.extraArgs = [...bind.extraArgs]; }
-    return copy;
-  }
-  return { kind: "auto" };
+/** Deep-clone a bind so a duplicated profile can be edited independently. */
+function cloneBind<T extends FlashBind | DebugBind>(bind: T): T {
+  return JSON.parse(JSON.stringify(bind)) as T;
 }

@@ -122,6 +122,10 @@ export type WorkspacePanelCommand =
   | 'openProjectPanel'
   | 'openWestYml'
   | 'saveAndUpdateWestYml'
+  | 'saveWestYml'
+  | 'reloadWestYml'
+  | 'analyzeWestYml'
+  | 'editWestYml'
   | 'activateWorkspace'
   | 'resetWorkspace'
   | 'deactivateWorkspace'
@@ -148,3 +152,5 @@ export type WorkspacePanelCommand =
   // Register the directory as already-set-up without running setup
   | 'markWorkspaceComplete'
   | 'markWorkspaceCompleteExternal';
+
+export type { ManifestAnalysis, ManifestIssue, ManifestProjectSummary } from "../../setup_utilities/west-manifest";

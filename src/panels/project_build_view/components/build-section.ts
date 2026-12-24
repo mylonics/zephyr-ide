@@ -180,7 +180,7 @@ export class BuildSection extends ZephyrLitElement {
     const buttonTitle = isThisActive ? `${title} in progress…` : title;
     return html`
       <vscode-button
-        appearance=${appearance === 'primary' ? 'primary' : 'secondary'}
+        ?secondary=${appearance !== "primary"}
         icon=${buttonIcon}
         ?disabled=${otherActive}
         title=${buttonTitle}
@@ -201,7 +201,7 @@ export class BuildSection extends ZephyrLitElement {
                   @input=${this._onArgInput}
                   @focusout=${(e: FocusEvent) => this._onArgBlur(e, kind, i)}
                   @keydown=${(e: KeyboardEvent) => this._onArgKeydown(e, kind, i)} />
-                <vscode-button appearance="icon" icon="trash" title="${panelText("Remove")}"
+                <vscode-button appearance="icon" icon-only icon="trash" title="${panelText("Remove")}"
                   @click=${() => this._removeBuildArg(kind, i)}>
                 </vscode-button>
               </div>
@@ -274,15 +274,15 @@ export class BuildSection extends ZephyrLitElement {
           <span class="runner-name">
             <i class="codicon codicon-debug-alt-small"></i> ${panelText("Active profile:")} ${activeLabel}
           </span>
-          <vscode-button appearance="secondary" icon="chip" title="${panelText("Select a named Runner Profile (stored as local override; does not modify zephyr-ide.json)")}"
+          <vscode-button secondary icon="chip" title="${panelText("Select a named Runner Profile (stored as local override; does not modify zephyr-ide.json)")}"
             @click=${() => this.postCommand("selectActiveProfile", { project: this.projectName, build: b.name })}>
             ${panelText("Profile…")}
           </vscode-button>
-          <vscode-button appearance="secondary" icon="target" title="${panelText("Set a local per-slot runner without using a profile (stored locally, not committed)")}"
+          <vscode-button secondary icon="target" title="${panelText("Set a local per-slot runner without using a profile (stored locally, not committed)")}"
             @click=${() => this.postCommand("selectLocalBind", { project: this.projectName, build: b.name })}>
             ${panelText("Local Bind…")}
           </vscode-button>
-          <vscode-button appearance="secondary" icon="list-tree" title="${panelText("Open Runner Profile management panel")}"
+          <vscode-button secondary icon="list-tree" title="${panelText("Open Runner Profile management panel")}"
             @click=${() => this.postCommand("openRunnerProfilePanel")}>
             ${panelText("Manage…")}
           </vscode-button>
@@ -324,14 +324,14 @@ export class BuildSection extends ZephyrLitElement {
         </span>
         ${slot.localOverride !== undefined
         ? html`
-              <vscode-button appearance="icon" icon="close"
+              <vscode-button appearance="icon" icon-only icon="close"
                 title="${panelText("Clear local bind — revert")} ${label} ${panelText("to profile / runners.yaml default")}"
                 @click=${() => this.postCommand("clearLocalBind", { slot: slot.slot, project: this.projectName, build: this.buildDetails.name })}>
               </vscode-button>`
         : nothing}
         ${canOverride
         ? html`
-              <vscode-button appearance="icon"
+              <vscode-button appearance="icon" icon-only
                 icon=${slot.hasOverride ? "edit" : "add"}
                 title=${slot.hasOverride
             ? `Edit extra args (current: ${slot.overrideExtraArgs})`
@@ -340,7 +340,7 @@ export class BuildSection extends ZephyrLitElement {
               </vscode-button>
               ${slot.hasOverride
             ? html`
-                    <vscode-button appearance="icon" icon="close"
+                    <vscode-button appearance="icon" icon-only icon="close"
                       title="${panelText("Clear per-build override")}"
                       @click=${() => this._clearSlotExtraArgs(slot)}>
                     </vscode-button>`
@@ -397,7 +397,7 @@ export class BuildSection extends ZephyrLitElement {
             ${this._renderActionButton('flash', 'zap', panelText("Flash"), panelText("Flash"), 'secondary')}
             ${this._renderActionButton('debug', 'debug-alt', panelText("Debug"), panelText("Debug"), 'secondary')}
             ${this._renderActionButton('runDashboard', 'graph', panelText("Report"), panelText("Dashboard Report"), 'secondary')}
-            <vscode-button appearance="icon" icon="trash" title="${panelText("Remove Build")}"
+            <vscode-button appearance="icon" icon-only icon="trash" title="${panelText("Remove Build")}"
               ?disabled=${this.activeAction !== null}
               @click=${() => this.postCommand("removeBuild", { project: this.projectName, build: b.name })}>
             </vscode-button>
@@ -431,6 +431,7 @@ export class BuildSection extends ZephyrLitElement {
           `${kconfigCount} kconfig, ${overlayCount} overlay`,
           html`<config-file-group
               idPrefix="build-${b.name}"
+              buildName=${b.name}
               .kconfigFiles=${b.confFiles.config}
               kconfigAddCmd="addBuildConfigFile"
               kconfigRemoveCmd="removeBuildConfigFile"
@@ -494,7 +495,7 @@ export class BuildSection extends ZephyrLitElement {
               <div class="variables-section">
                 <div class="section-row-header">
                   <span class="section-row-title">${panelText("Build variables")}</span>
-                  <vscode-button appearance="icon" icon="question" title="${panelText("Variable help")}"
+                  <vscode-button appearance="icon" icon-only icon="question" title="${panelText("Variable help")}"
                     @click=${() => { this._varsHelpVisible = !this._varsHelpVisible; }}>
                   </vscode-button>
                 </div>

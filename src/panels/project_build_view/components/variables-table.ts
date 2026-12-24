@@ -128,7 +128,7 @@ export class VariablesTable extends ZephyrLitElement {
                 @input=${this._onInput}
                 @focusout=${(e: FocusEvent) => this._onBlur(e, k)}
                 @keydown=${(e: KeyboardEvent) => this._onKeydown(e, k)} />
-              <vscode-button appearance="icon" icon="trash" title="${panelText("Remove")}"
+              <vscode-button appearance="icon" icon-only icon="trash" title="${panelText("Remove")}"
                 @click=${() => this._remove(k)}>
               </vscode-button>
             </div>
@@ -143,7 +143,7 @@ export class VariablesTable extends ZephyrLitElement {
             .value=${this._addValue}
             @input=${(e: InputEvent) => { this._addValue = (e.target as HTMLInputElement).value; }}
             @keydown=${this._onAddKeydown} />
-          <vscode-button appearance="icon" icon="add" title="${panelText("Add variable")}"
+          <vscode-button appearance="icon" icon-only icon="add" title="${panelText("Add variable")}"
             @click=${() => this._addRow()}>
           </vscode-button>
         </div>

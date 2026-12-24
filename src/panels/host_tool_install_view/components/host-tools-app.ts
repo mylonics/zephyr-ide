@@ -118,7 +118,7 @@ export class HostToolsApp extends ZephyrLitElement {
         </div>
         ${!installed ? html`
           <div class="button-group" style="margin-top:8px;">
-            <vscode-button appearance="secondary"
+            <vscode-button secondary
               ?disabled=${this._sevenZipInstalling}
               @click=${this._install7Zip}>
               <vscode-icon slot="start-icon" name="cloud-download"></vscode-icon>
@@ -188,7 +188,7 @@ export class HostToolsApp extends ZephyrLitElement {
 
           <div id="actions-section" class="manager-section">
             <div class="button-group">
-              <vscode-button id="refresh-btn" appearance="secondary" @click=${() => this._client.refreshStatus()}>
+              <vscode-button id="refresh-btn" secondary @click=${() => this._client.refreshStatus()}>
                 <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
                 ${panelText("Refresh Status")}
               </vscode-button>
@@ -204,7 +204,7 @@ export class HostToolsApp extends ZephyrLitElement {
 
         <div class="manager-section">
           <div class="button-group">
-            <vscode-button id="mark-complete-btn" appearance="secondary" @click=${this._markComplete}>
+            <vscode-button id="mark-complete-btn" secondary @click=${this._markComplete}>
               <vscode-icon slot="start-icon" name="check"></vscode-icon>
               ${panelText("Skip & Mark as Complete")}
             </vscode-button>

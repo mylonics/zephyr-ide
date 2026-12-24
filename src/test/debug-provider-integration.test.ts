@@ -63,6 +63,24 @@ function writeFileEnsureDir(p: string, content: string): void {
 }
 
 /**
+ * Zephyr writes `elf_file` / `gdb` under runners.yaml's `config:` block, which
+ * is where the parser reads them. The fixtures below list them at the top level
+ * for readability; move them into `config:` so the provider sees a complete file.
+ */
+function toZephyrRunnersYaml(contents: string, buildDir: string): string {
+    const config: string[] = [];
+    const rest: string[] = [];
+    for (const line of contents.split("\n")) {
+        const m = /^(elf_file|gdb):\s*(.*)$/.exec(line);
+        if (!m) { rest.push(line); continue; }
+        // elf_file is resolved against <build_dir>/zephyr.
+        config.push(`  ${m[1]}: ${m[1] === "elf_file" ? m[2].replace(/^zephyr\//, "") : m[2]}`);
+    }
+    if (config.length === 0) { return contents; }
+    return [...rest, "config:", `  build_dir: ${buildDir}`, ...config, ""].join("\n");
+}
+
+/**
  * Build the minimal but realistic WorkspaceConfig + on-disk artifacts for a
  * single-project, single-build workspace that the provider needs to resolve.
  *
@@ -82,7 +100,7 @@ function setupRealWorkspace(opts: {
     const buildDir = path.join(projectDir, buildName);
     // Lay out the build folder the way Zephyr's build system does so the
     // provider's `resolveRunnersYamlPath` finds the file.
-    writeFileEnsureDir(path.join(buildDir, "zephyr", "runners.yaml"), opts.runnersYamlContents);
+    writeFileEnsureDir(path.join(buildDir, "zephyr", "runners.yaml"), toZephyrRunnersYaml(opts.runnersYamlContents, buildDir));
     // The zephyr.elf path referenced by runners.yaml does not need to be a real
     // ELF, but creating it makes the test more realistic and lets future checks
     // (e.g. cortex-debug's own existsSync) succeed.
@@ -558,6 +576,101 @@ suite("Debug Provider Integration Test Suite", () => {
                 "configFiles must contain the target config from runners.yaml and the probe config from localBind query parameter");
             assert.ok(result.configFiles.includes("interface/cmsis-dap.cfg"), "expected cmsis-dap probe config to be injected");
             assert.ok(result.configFiles.includes("target/stm32f4x.cfg"), "expected target stm32f4x config to be present");
+        } finally {
+            fixture.cleanup();
+        }
+    });
+    /** Write `.vscode/zephyr-ide.json` profiles and make `name` the build's active profile. */
+    function useProfile(fixture: ReturnType<typeof setupRealWorkspace>, profile: Record<string, unknown>): void {
+        writeFileEnsureDir(
+            path.join(fixture.rootPath, ".vscode", "zephyr-ide.json"),
+            JSON.stringify({ runnerProfiles: [profile] }),
+        );
+        (fixture.wsConfig.projects.blinky.buildConfigs.build as any).activeProfile = profile.name;
+    }
+
+    const NRF_RUNNERS_YAML = [
+        "elf_file: zephyr/zephyr.elf",
+        "gdb: /sdk/arm-zephyr-eabi-gdb",
+        "runners:",
+        "  - nrfjprog",
+        "  - jlink",
+        "flash-runner: nrfjprog",
+        "debug-runner: nrfjprog",
+        "args:",
+        "  jlink:",
+        "    - --device=nRF52840_xxAA",
+        "",
+    ].join("\n");
+
+    test("cortex provider routes a bridged runners.yaml default (nrfjprog) through west debugserver", async function () {
+        if (!isCortexDebugInstalled) { this.skip(); }
+        const fixture = setupRealWorkspace({ runnersYamlContents: NRF_RUNNERS_YAML });
+        try {
+            (fixture.wsConfig as any).activeSetupState = { setupPath: fixture.rootPath };
+            const provider = new ZephyrIdeCortexDebugConfigurationProvider(() => fixture.wsConfig, makeFakeContext());
+            const result = await provider.resolveDebugConfiguration(
+                undefined,
+                { name: "Zephyr IDE: Debug", type: ZEPHYR_IDE_CORTEX_DEBUG_TYPE, request: "launch", zephyrIdePreview: true } as vscode.DebugConfiguration,
+            ) as any;
+            assert.ok(result, "Auto debug on an nRF board must not fail just because nrfjprog has no native cortex-debug server");
+            assert.strictEqual(result.servertype, "external");
+            assert.match(result.zephyrIdeWestDebugserver, /--runner nrfjprog/);
+        } finally {
+            fixture.cleanup();
+        }
+    });
+
+    test("west-debug profile extraArgs and per-build overrides reach west debugserver", async function () {
+        if (!isCortexDebugInstalled) { this.skip(); }
+        const fixture = setupRealWorkspace({ runnersYamlContents: NRF_RUNNERS_YAML });
+        try {
+            (fixture.wsConfig as any).activeSetupState = { setupPath: fixture.rootPath };
+            useProfile(fixture, {
+                name: "nRF", flash: { kind: "auto" }, attach: { kind: "auto" },
+                debug: { kind: "west-debug", runner: "nrfjprog", extraArgs: ["--dev-id", "683000123"] },
+            });
+            (fixture.wsConfig.projects.blinky.buildConfigs.build as any).bindOverrides = { debug: { extraArgs: ["--tool-opt=-v"] } };
+            const provider = new ZephyrIdeWestDebugConfigurationProvider(() => fixture.wsConfig, makeFakeContext());
+            const result = await provider.resolveDebugConfiguration(
+                undefined,
+                { name: "Zephyr IDE: Debug (nrfjprog)", type: ZEPHYR_IDE_WEST_DEBUG_TYPE, request: "launch", runner: "nrfjprog", zephyrIdePreview: true } as vscode.DebugConfiguration,
+            ) as any;
+            assert.ok(result);
+            assert.match(result.zephyrIdeWestDebugserver, /--dev-id 683000123 --tool-opt=-v$/);
+        } finally {
+            fixture.cleanup();
+        }
+    });
+
+    test("profile cortexDebugOptions are merged (variables resolved) and launch.json fields still win", async function () {
+        if (!isCortexDebugInstalled) { this.skip(); }
+        const fixture = setupRealWorkspace({ runnersYamlContents: NRF_RUNNERS_YAML });
+        try {
+            writeFileEnsureDir(path.join(fixture.buildDir, "zephyr", ".config"), "CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC=64000000\n");
+            useProfile(fixture, {
+                name: "J-Link SWO", flash: { kind: "auto" }, attach: { kind: "auto" },
+                debug: {
+                    kind: "cortex-debug", runner: "jlink",
+                    cortexDebugOptions: {
+                        swoConfig: { enabled: true, source: "probe", cpuFrequency: "${kconfig:SYS_CLOCK_HW_CYCLES_PER_SEC}", swoFrequency: 1000000 },
+                        runToEntryPoint: "main",
+                        rtos: "ignored",
+                    },
+                },
+            });
+            const provider = new ZephyrIdeCortexDebugConfigurationProvider(() => fixture.wsConfig, makeFakeContext());
+            const result = await provider.resolveDebugConfiguration(
+                undefined,
+                { name: "Zephyr IDE: Debug (jlink)", type: ZEPHYR_IDE_CORTEX_DEBUG_TYPE, request: "launch", runner: "jlink", runToEntryPoint: "app_main", zephyrIdePreview: true } as vscode.DebugConfiguration,
+            ) as any;
+            assert.ok(result);
+            assert.strictEqual(result.servertype, "jlink");
+            assert.strictEqual(result.swoConfig.cpuFrequency, 64000000);
+            assert.strictEqual(result.swoConfig.swoFrequency, 1000000);
+            assert.strictEqual(result.rtos, "Zephyr", "rtos is reserved");
+            assert.strictEqual(result.runToEntryPoint, "app_main", "launch.json fields win over profile options");
+            assert.strictEqual(result.zephyrIdePreview, undefined, "internal flag must not leak to cortex-debug");
         } finally {
             fixture.cleanup();
         }

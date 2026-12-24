@@ -974,6 +974,10 @@
         "title": "%zephyr-ide.debug-attach.title%"
       },
       {
+        "command": "zephyr-ide.show-resolved-debug-config",
+        "title": "%zephyr-ide.show-resolved-debug-config.title%"
+      },
+      {
         "command": "zephyr-ide.build-debug",
         "title": "%zephyr-ide.build-debug.title%"
       },
