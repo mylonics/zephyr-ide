@@ -26,6 +26,10 @@ import { ZephyrLitElement } from "../../webview_shared/lit-base";
 
 type BindKind = "auto" | "west-flash" | "launch" | "cortex-debug" | "west-debug";
 
+/** How a debug slot starts its session. */
+type DebugMethod = Exclude<BindKind, "west-flash">;
+type DebugSlot = "buildDebug" | "debug" | "attach";
+
 interface ProfileBind {
   kind: BindKind;
   runner?: string;
@@ -229,39 +233,53 @@ export class RunnerProfileApp extends ZephyrLitElement {
     this._updateDraft(scope, originalName, (p) => ({ ...p, name: value }));
   }
 
-  private _onBindSelectChange(
-    scope: Scope, originalName: string,
-    slot: "flash" | "buildDebug" | "debug" | "attach", e: Event,
-  ) {
-    const value = stringFromEvent(e);
+  private _onFlashSelectChange(scope: Scope, originalName: string, e: Event) {
+    const [kind, runner] = stringFromEvent(e).split(":");
+    this._updateDraft(scope, originalName, (p) => ({
+      ...p,
+      flash: kind === "west-flash" ? { kind, runner, extraArgs: p.flash.extraArgs ?? [] } : { kind: "auto" },
+    }));
+  }
+
+  private _onDebugMethodChange(scope: Scope, originalName: string, slot: DebugSlot, e: Event) {
+    const kind = stringFromEvent(e) as DebugMethod;
     this._updateDraft(scope, originalName, (p) => {
-      const existingBind: ProfileBind = p[slot] ?? { kind: "auto" };
-      let newBind: ProfileBind;
-      if (value === "auto") {
-        newBind = { kind: "auto" };
-      } else if (value.startsWith("launch:")) {
-        newBind = { kind: "launch", name: value.slice(7) };
-      } else if (value.startsWith("west-flash:")) {
-        const runnerName = value.slice("west-flash:".length);
-        const extraArgs = existingBind.kind === "west-flash" ? (existingBind.extraArgs ?? []) : [];
-        newBind = { kind: "west-flash", runner: runnerName, extraArgs };
-      } else if (value.startsWith("cortex-debug:")) {
-        const runnerName = value.slice("cortex-debug:".length);
-        // Preserve RTT and probe when switching between runners of the same kind.
-        const prevEnableRtt = existingBind.kind === "cortex-debug" ? existingBind.enableRtt : undefined;
-        const prevProbe = existingBind.kind === "cortex-debug" ? existingBind.probe : undefined;
-        newBind = { kind: "cortex-debug", runner: runnerName };
-        if (prevEnableRtt) { newBind.enableRtt = true; }
-        if (prevProbe) { newBind.probe = prevProbe; }
-      } else if (value.startsWith("west-debug:")) {
-        const runnerName = value.slice("west-debug:".length);
-        const extraArgs = existingBind.kind === "west-debug" ? (existingBind.extraArgs ?? []) : [];
-        newBind = { kind: "west-debug", runner: runnerName, extraArgs };
-      } else {
-        newBind = { kind: "auto" };
+      const current: ProfileBind = p[slot] ?? { kind: "auto" };
+      if (current.kind === kind) { return p; }
+      const bind: ProfileBind = { kind };
+      if (kind === "launch") {
+        bind.name = this._data!.launchConfigNames[0] ?? "";
+      } else if (kind !== "auto") {
+        // Keep the runner when the other method knows it too.
+        const runners = this._runnersFor(kind);
+        bind.runner = runners.find(name => name === current.runner) ?? runners[0];
       }
-      return { ...p, [slot]: newBind };
+      return { ...p, [slot]: bind };
     });
+  }
+
+  private _onDebugRunnerChange(scope: Scope, originalName: string, slot: DebugSlot, e: Event) {
+    const runner = stringFromEvent(e);
+    this._updateDraft(scope, originalName, (p) => {
+      const current = p[slot] ?? { kind: "auto" };
+      if (current.runner === runner) { return p; }
+      const bind: ProfileBind = { ...current, runner };
+      // A probe is named differently for every runner, and not every runner has RTT.
+      delete bind.probe;
+      if (!RTT_CAPABLE_RUNNERS.has(runner)) { delete bind.enableRtt; }
+      return { ...p, [slot]: bind };
+    });
+  }
+
+  private _onLaunchConfigChange(scope: Scope, originalName: string, slot: DebugSlot, e: Event) {
+    const name = stringFromEvent(e);
+    this._updateDraft(scope, originalName, (p) => ({ ...p, [slot]: { kind: "launch", name } }));
+  }
+
+  private _runnersFor(kind: DebugMethod): string[] {
+    const d = this._data!;
+    if (kind === "west-debug") { return d.knownWestDebugRunners; }
+    return d.knownCortexDebugRunners.length ? d.knownCortexDebugRunners : ["openocd"];
   }
 
   private _onArgItemChange(
@@ -686,10 +704,10 @@ export class RunnerProfileApp extends ZephyrLitElement {
   ) {
     const bind = bindOverride ?? (draft[slot] as ProfileBind | undefined) ?? { kind: "auto" as const };
     const labelMap: Record<string, string> = {
-      flash: "Flash",
-      buildDebug: "Build & Debug",
-      debug: "Debug",
-      attach: "Attach",
+      flash: panelText("Flash"),
+      buildDebug: panelText("Build & Debug"),
+      debug: panelText("Debug"),
+      attach: panelText("Attach"),
     };
     const label = labelMap[slot] ?? (slot.charAt(0).toUpperCase() + slot.slice(1));
     const isFlashSlot = slot === "flash";
@@ -704,7 +722,6 @@ export class RunnerProfileApp extends ZephyrLitElement {
   ) {
     const d = this._data!;
     const knownRunners = d.knownRunners.length > 0 ? d.knownRunners : ["openocd"];
-    const currentValue = bindToSelectValue(bind);
 
     return html`
       <div class="profile-slot-section">
@@ -714,8 +731,8 @@ export class RunnerProfileApp extends ZephyrLitElement {
         </div>
         <div class="profile-slot-body">
           <vscode-single-select class="profile-slot-select"
-            .value=${currentValue}
-            @change=${(e: Event) => this._onBindSelectChange(scope, originalName, slot, e)}>
+            .value=${bind.kind === "west-flash" ? `west-flash:${bind.runner}` : "auto"}
+            @change=${(e: Event) => this._onFlashSelectChange(scope, originalName, e)}>
             <vscode-option value="auto" ?selected=${bind.kind === "auto"}>${panelText("Auto (runners.yaml)")}</vscode-option>
             <vscode-option value="" disabled>${panelText("─── West Flash ───")}</vscode-option>
             ${knownRunners.map(r => html`
@@ -738,23 +755,31 @@ export class RunnerProfileApp extends ZephyrLitElement {
     `;
   }
 
+  private _renderSlotField(label: string, value: string | undefined, onChange: (e: Event) => void, options: unknown) {
+    return html`
+      <div class="slot-secondary-select">
+        <span class="slot-secondary-label">${label}</span>
+        <vscode-single-select class="profile-slot-select slot-secondary-dropdown" label=${label}
+          .value=${value ?? ""} @change=${onChange}>${options}</vscode-single-select>
+      </div>`;
+  }
+
   private _renderDebugSlotBody(
     scope: Scope, originalName: string, draft: Profile,
-    slot: "buildDebug" | "debug" | "attach", icon: string, label: string, bind: ProfileBind,
+    slot: DebugSlot, icon: string, label: string, bind: ProfileBind,
   ) {
     const d = this._data!;
-    const cortexRunners = (d.knownCortexDebugRunners ?? d.knownRunners).length > 0
-      ? (d.knownCortexDebugRunners ?? d.knownRunners)
-      : ["openocd"];
-    const westRunners = (d.knownWestDebugRunners ?? []).length > 0
-      ? (d.knownWestDebugRunners ?? [])
-      : [];
-    const currentValue = bindToSelectValue(bind);
-    const launchConfigNames = d.launchConfigNames ?? [];
-
-    // When the saved bind is a launch config not in the known list, keep it selectable.
-    const syntheticLaunch = bind.kind === "launch" && bind.name
-      && !launchConfigNames.includes(bind.name);
+    const method = bind.kind as DebugMethod;
+    const methods: [DebugMethod, string, string][] = [
+      ["auto", panelText("Auto (runners.yaml)"), panelText("Use the board's default debug runner.")],
+      ["cortex-debug", "cortex-debug", panelText("cortex-debug starts the GDB server for the runner you pick.")],
+      ["west-debug", "west debugserver", panelText("west starts the GDB server and cortex-debug connects to it. For runners cortex-debug can't start.")],
+      ["launch", "launch.json", panelText("Start a configuration from launch.json as it is.")],
+    ];
+    const launchConfigNames = d.launchConfigNames;
+    const missingLaunch = method === "launch" && !!bind.name && !launchConfigNames.includes(bind.name);
+    const usesRunner = method === "cortex-debug" || method === "west-debug";
+    const runners = usesRunner ? this._runnersFor(method) : [];
 
     return html`
       <div class="profile-slot-section">
@@ -762,51 +787,31 @@ export class RunnerProfileApp extends ZephyrLitElement {
           <i class="codicon codicon-${icon}"></i>
           <span class="profile-slot-title">${label}</span>
           ${slot === "debug" ? html`
-            <vscode-button icon-only icon="arrow-down"
-              title="${panelText("Copy Debug → Attach")}"
+            <vscode-button class="slot-copy-button" secondary icon="arrow-down"
               @click=${() => this._copySlot(scope, originalName, "debug", "attach", draft)}>
+              ${panelText("Copy to Attach")}
             </vscode-button>` : nothing}
           ${slot === "attach" ? html`
-            <vscode-button icon-only icon="arrow-up"
-              title="${panelText("Copy Attach → Debug")}"
+            <vscode-button class="slot-copy-button" secondary icon="arrow-up"
               @click=${() => this._copySlot(scope, originalName, "attach", "debug", draft)}>
+              ${panelText("Copy to Debug")}
             </vscode-button>` : nothing}
         </div>
         <div class="profile-slot-body">
-          <vscode-single-select class="profile-slot-select"
-            .value=${currentValue}
-            @change=${(e: Event) => this._onBindSelectChange(scope, originalName, slot, e)}>
-            <vscode-option value="auto" ?selected=${bind.kind === "auto"}>${panelText("Auto (runners.yaml)")}</vscode-option>
-            <vscode-option value="" disabled>${panelText("─── launch.json ───")}</vscode-option>
-            ${launchConfigNames.map(n => html`
-              <vscode-option
-                value=${"launch:" + n}
-                ?selected=${bind.kind === "launch" && bind.name === n}>${n}</vscode-option>
-            `)}
-            ${syntheticLaunch ? html`
-              <vscode-option
-                value=${"launch:" + bind.name}
-                ?selected=${true}>${bind.name} ${panelText("(not found)")}</vscode-option>
-            ` : nothing}
-            <vscode-option value="" disabled>${panelText("─── cortex-debug (auto-config) ───")}</vscode-option>
-            ${cortexRunners.map(r => html`
-              <vscode-option
-                value=${"cortex-debug:" + r}
-                ?selected=${bind.kind === "cortex-debug" && bind.runner === r}>${r}</vscode-option>
-            `)}
-            ${bind.kind === "cortex-debug" && bind.runner && !cortexRunners.includes(bind.runner) ? html`
-              <vscode-option value=${"cortex-debug:" + bind.runner} ?selected=${true}>${bind.runner} ${panelText("(custom)")}</vscode-option>
-            ` : nothing}
-            <vscode-option value="" disabled>${panelText("─── west debugserver bridge ───")}</vscode-option>
-            ${westRunners.map(r => html`
-              <vscode-option
-                value=${"west-debug:" + r}
-                ?selected=${bind.kind === "west-debug" && bind.runner === r}>${r} ${panelText("(west)")}</vscode-option>
-            `)}
-            ${bind.kind === "west-debug" && bind.runner && !westRunners.includes(bind.runner) ? html`
-              <vscode-option value=${"west-debug:" + bind.runner} ?selected=${true}>${bind.runner} ${panelText("(custom, west)")}</vscode-option>
-            ` : nothing}
-          </vscode-single-select>
+          ${this._renderSlotField(panelText("How"), method, e => this._onDebugMethodChange(scope, originalName, slot, e), html`
+            ${methods.map(([value, text, description]) => html`
+              <vscode-option value=${value} description=${description} ?selected=${method === value}
+                ?disabled=${value === "launch" && method !== "launch" && !launchConfigNames.length}>${text}</vscode-option>`)}`)}
+          ${usesRunner ? this._renderSlotField(panelText("Runner"), bind.runner, e => this._onDebugRunnerChange(scope, originalName, slot, e), html`
+            ${runners.map(name => html`
+              <vscode-option value=${name} ?selected=${bind.runner === name}>${name}</vscode-option>`)}
+            ${bind.runner && !runners.includes(bind.runner) ? html`
+              <vscode-option value=${bind.runner} ?selected=${true}>${bind.runner} ${panelText("(custom)")}</vscode-option>` : nothing}`) : nothing}
+          ${method === "launch" ? this._renderSlotField(panelText("Configuration"), bind.name, e => this._onLaunchConfigChange(scope, originalName, slot, e), html`
+            ${launchConfigNames.map(name => html`
+              <vscode-option value=${name} ?selected=${bind.name === name}>${name}</vscode-option>`)}
+            ${missingLaunch ? html`
+              <vscode-option value=${bind.name!} ?selected=${true}>${bind.name} ${panelText("(not found)")}</vscode-option>` : nothing}`) : nothing}
           ${bind.kind === "cortex-debug" && bind.runner
         ? this._renderCortexDebugOptions(scope, originalName, slot, bind)
         : nothing}
@@ -819,7 +824,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
           ? html`<span class="scope-section-hint">${panelText("Uses runners.yaml defaults. Drives both Debug and Build & Debug.")}</span>`
           : bind.kind === "auto"
             ? html`<span class="scope-section-hint">${panelText("Uses runners.yaml defaults.")}</span>`
-            : bind.kind === "launch" && launchConfigNames.length === 0 && !syntheticLaunch
+            : bind.kind === "launch" && launchConfigNames.length === 0 && !missingLaunch
               ? html`<span class="no-launch-warning">${panelText("No launch.json configs detected.")}</span>`
               : bind.kind === "cortex-debug"
                 ? html`<span class="scope-section-hint">${panelText("elf, gdb, and target auto-resolved from runners.yaml. RTT and probe selections are structured fields applied on top.")}</span>`
@@ -904,15 +909,6 @@ function stringFromEvent(e: Event): string {
   const target = e.target as { value?: unknown } | null;
   if (target && typeof target.value === "string") { return target.value; }
   return "";
-}
-
-function bindToSelectValue(bind: ProfileBind): string {
-  if (bind.kind === "auto") { return "auto"; }
-  if (bind.kind === "launch") { return `launch:${bind.name ?? ""}`; }
-  if (bind.kind === "west-flash") { return `west-flash:${bind.runner ?? ""}`; }
-  if (bind.kind === "cortex-debug") { return `cortex-debug:${bind.runner ?? ""}`; }
-  if (bind.kind === "west-debug") { return `west-debug:${bind.runner ?? ""}`; }
-  return "auto";
 }
 
 function cloneProfile(p: Profile): Profile {

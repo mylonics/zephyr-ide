@@ -174,8 +174,11 @@
   margin-bottom: 6px;
 }
 
-.profile-slot-title {
-  /* inherits from header */
+.profile-slot-header .slot-copy-button {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: normal;
 }
 
 .profile-slot-body {
@@ -237,6 +240,7 @@
 
 .slot-secondary-dropdown {
   flex: 1;
+  min-width: 0;
 }
 
 /* ── Arg editor ─────────────────────────────────────────────────────────── */
