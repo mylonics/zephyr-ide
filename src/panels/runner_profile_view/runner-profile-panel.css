@@ -243,6 +243,19 @@
   min-width: 0;
 }
 
+/* ── cortex-debug options ───────────────────────────────────────────────── */
+
+.options-editor {
+  width: 100%;
+  /* Keep the text readable; the border already shows that something is wrong. */
+  --vscode-inputValidation-errorBackground: var(--vscode-editor-background);
+}
+
+.options-error {
+  color: var(--vscode-errorForeground);
+  font-size: 0.85em;
+}
+
 /* ── Arg editor ─────────────────────────────────────────────────────────── */
 
 .arg-editor {

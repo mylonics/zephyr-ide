@@ -17,6 +17,7 @@ limitations under the License.
 
 import { webviewMessages } from "../webview-messages";
 import * as vscode from "vscode";
+import * as path from "upath";
 
 import { WorkspaceConfig, GlobalConfig } from "../../setup_utilities/types";
 import { generateNonce } from "../webview_shared/nonce";
@@ -24,6 +25,7 @@ import { notifyError } from "../../utilities/output";
 import { getLaunchConfigurations } from "../../utilities/utils";
 import { CORTEX_DEBUG_RUNNERS, WEST_DEBUG_RUNNERS, getAllWestRunners } from "../../project_utilities/runner_selector";
 import {
+  RESERVED_OPTIONS,
   RunnerProfile,
   RunnerProfileScope,
   listRunnerProfilesByScope,
@@ -247,10 +249,31 @@ export class RunnerProfilePanel {
         await vscode.commands.executeCommand("zephyr-ide.show-debug-config");
         return;
 
+      case "pickSvdFile":
+        await this.handlePickSvdFile(message);
+        return;
+
       case "openBuildDebugSetting":
         await vscode.commands.executeCommand("workbench.action.openSettings", "@id:zephyr-ide.separateBuildDebugProfile");
         return;
     }
+  }
+
+  private async handlePickSvdFile({ scope, name, slot }: Record<string, any>) {
+    const root = this._wsConfig.rootPath;
+    const [file] = await vscode.window.showOpenDialog({
+      title: vscode.l10n.t("Select SVD File"),
+      filters: { "SVD": ["svd"] },
+      defaultUri: root ? vscode.Uri.file(root) : undefined,
+    }) ?? [];
+    if (!file) { return; }
+    // Relative to the workspace when possible, so that others can use the profile too.
+    const relative = root && path.relative(root, file.fsPath);
+    const isInside = !!relative && !relative.startsWith("..") && !path.isAbsolute(relative);
+    void this._panel.webview.postMessage({
+      command: "svdFilePicked", scope, name, slot,
+      path: isInside ? `\${workspaceFolder}/${relative}` : path.normalize(file.fsPath),
+    });
   }
 
   private async handleSetActiveProfile(message: Record<string, any>) {
@@ -489,6 +512,7 @@ export class RunnerProfilePanel {
         activeProfileScope,
         activeBuildLabel,
         usageByName,
+        reservedOptions: [...RESERVED_OPTIONS],
         separateBuildDebugProfile,
         activeBuildRunners,
         scrollToProfile: this._pendingScrollTo,
