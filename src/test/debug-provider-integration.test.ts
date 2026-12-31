@@ -650,6 +650,69 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
+    test("runners without a cortex-debug server of their own -> go through west debugserver", async () => {
+        const fixture = setupRealWorkspace({
+            runnersYamlContents: [
+                "elf_file: zephyr/zephyr.elf",
+                "gdb: /sdk/arm-zephyr-eabi-gdb",
+                "runners:",
+                "  - linkserver",
+                "  - jlink",
+                "debug-runner: linkserver",
+                "",
+            ].join("\n"),
+        });
+        try {
+            fixture.wsConfig.activeSetupState = { setupPath: fixture.rootPath } as any;
+            const provider = new ZephyrIdeCortexDebugConfigurationProvider(() => fixture.wsConfig, makeFakeContext());
+            let started: any;
+            (provider as any).spawnAndAttachDebugServer = async (options: any, target: any) => {
+                started = options;
+                target.gdbTarget = "localhost:3333";
+                return true;
+            };
+            const resolve = async (extra: object = {}, localBind?: string) => {
+                started = undefined;
+                fixture.wsConfig.projectStates["blinky"].buildStates!["build"] = { localBinds: localBind ? { debug: localBind } : {} } as any;
+                return await provider.resolveDebugConfiguration(undefined, {
+                    name: "Debug", type: ZEPHYR_IDE_CORTEX_DEBUG_TYPE, request: "launch", ...extra,
+                } as vscode.DebugConfiguration) as any;
+            };
+
+            // The board's default runner, and one that launch.json names.
+            for (const extra of [{}, { runner: "linkserver" }]) {
+                const result = await resolve(extra);
+                assert.strictEqual(started?.runner, "linkserver");
+                assert.strictEqual(result.servertype, "external");
+                assert.strictEqual(result.gdbTarget, "localhost:3333");
+            }
+            // A build that is set to use west debugserver, for a runner that cortex-debug also knows.
+            assert.strictEqual((await resolve({}, "west-debug:openocd")).servertype, "external");
+            assert.strictEqual(started?.runner, "openocd");
+            // launch.json asks for a cortex-debug server.
+            assert.strictEqual((await resolve({ servertype: "jlink" }, "west-debug:nrfjprog")).servertype, "jlink");
+            assert.strictEqual(started, undefined);
+        } finally {
+            fixture.cleanup();
+        }
+    });
+
+    test("external runner -> connects to the given GDB server, and needs its address", async () => {
+        const fixture = setupRealWorkspace({ runnersYamlContents: NRF_RUNNERS_YAML });
+        try {
+            const provider = new ZephyrIdeCortexDebugConfigurationProvider(() => fixture.wsConfig, makeFakeContext());
+            const resolve = (extra: object) => provider.resolveDebugConfiguration(undefined, {
+                name: "Debug", type: ZEPHYR_IDE_CORTEX_DEBUG_TYPE, request: "launch", runner: "external", ...extra,
+            } as vscode.DebugConfiguration);
+            assert.strictEqual(await resolve({}), undefined);
+            const result = await resolve({ gdbTarget: "localhost:2331" }) as any;
+            assert.strictEqual(result.servertype, "external");
+            assert.strictEqual(result.gdbTarget, "localhost:2331");
+        } finally {
+            fixture.cleanup();
+        }
+    });
+
     suite("Show Debug Configuration", () => {
         /** Returns the comment lines and the parsed JSON of the shown document. */
         async function describe(wsConfig: WorkspaceConfig, mode: "debug" | "attach") {

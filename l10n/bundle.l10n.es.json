@@ -1476,5 +1476,6 @@
   "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE inicia la siguiente sesión de depuración. También puede copiarla en launch.json.",
   "Show the configuration of which action?": "¿De qué acción quiere mostrar la configuración?",
   "See what Debug and Attach start for this build, without starting it": "Ver qué inician Depurar y Asociar en esta compilación, sin iniciarlo",
-  "Show debug configuration": "Mostrar configuración de depuración"
+  "Show debug configuration": "Mostrar configuración de depuración",
+  "The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "El runner \"external\" se conecta a un servidor GDB que usted ha iniciado. Agregue su dirección en launch.json, por ejemplo \"gdbTarget\": \"localhost:3333\"."
 }

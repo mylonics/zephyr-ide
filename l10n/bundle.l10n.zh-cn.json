@@ -1476,5 +1476,6 @@
   "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE 将启动以下调试会话。你也可以将其复制到 launch.json。",
   "Show the configuration of which action?": "显示哪个操作的配置？",
   "See what Debug and Attach start for this build, without starting it": "查看“调试”和“附加调试”会为此构建启动什么，而不实际启动",
-  "Show debug configuration": "显示调试配置"
+  "Show debug configuration": "显示调试配置",
+  "The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "运行器“external”会连接到你自行启动的 GDB 服务器。请在 launch.json 中添加其地址，例如 \"gdbTarget\": \"localhost:3333\"。"
 }

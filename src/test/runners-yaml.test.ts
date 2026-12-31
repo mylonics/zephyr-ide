@@ -81,7 +81,7 @@ suite("runners.yaml parser & DebugConfigurationProvider translation", () => {
             );
         }
         // Native servertypes must not be flagged as bridged.
-        for (const r of ["jlink", "openocd", "pyocd", "stlink", "stutil", "pe", "bmp", "qemu"]) {
+        for (const r of ["jlink", "openocd", "pyocd", "stlink", "stutil", "pe", "bmp", "qemu", "external"]) {
             assert.strictEqual(runnerNeedsBridge(r), false, `${r} should not need bridge`);
         }
     });

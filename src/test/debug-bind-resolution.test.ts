@@ -28,7 +28,7 @@ import * as path from "path";
 import { parseLocalDebugBind, resolveEffectiveDebugBind } from "../project_utilities/debug-bind-resolution";
 import { RunnerVarContext } from "../project_utilities/runner_profiles";
 import { resolveActiveProjectBuild } from "../project_utilities/project";
-import { planBind, planForRunner } from "../zephyr_utilities/debug-provider";
+import { createDebugConfiguration, planBind, planForRunner } from "../zephyr_utilities/debug-provider";
 import type { WorkspaceConfig } from "../setup_utilities/types";
 
 function makeWorkspace(opts: { profiles?: unknown[]; activeProfile?: string; localBinds?: Record<string, string> } = {}) {
@@ -107,6 +107,20 @@ suite("Debug bind resolution", () => {
             assert.deepStrictEqual(eff.bind, { kind: "auto" });
             assert.strictEqual(eff.source, "default");
         } finally { ws.cleanup(); }
+    });
+
+    test("auto starts the same session with and without a profile", () => {
+        const ws = makeWorkspace({
+            profiles: [{ name: "P", flash: { kind: "auto" }, debug: { kind: "auto" }, attach: { kind: "auto" } }],
+            activeProfile: "P",
+        });
+        const none = makeWorkspace();
+        try {
+            const configs = [ws, none].map(({ wsConfig }) => createDebugConfiguration(
+                resolveEffectiveDebugBind(wsConfig, resolveActiveProjectBuild(wsConfig)!, "debug", false), "debug"));
+            assert.deepStrictEqual(configs[0], configs[1]);
+            assert.strictEqual(configs[0].type, "zephyr-ide-cortex");
+        } finally { ws.cleanup(); none.cleanup(); }
     });
 
     test("local bind wins over the active profile", () => {

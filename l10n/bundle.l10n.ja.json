@@ -1476,5 +1476,6 @@
   "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE は以下のデバッグ セッションを起動します。launch.json にコピーすることもできます。",
   "Show the configuration of which action?": "どの操作の構成を表示しますか?",
   "See what Debug and Attach start for this build, without starting it": "このビルドの [デバッグ] と [アタッチ] で起動される内容を、起動せずに表示します",
-  "Show debug configuration": "デバッグ構成を表示"
+  "Show debug configuration": "デバッグ構成を表示",
+  "The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "ランナー \"external\" は、ユーザーが起動した GDB サーバーに接続します。launch.json にそのアドレスを追加してください (例: \"gdbTarget\": \"localhost:3333\")。"
 }

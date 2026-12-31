@@ -59,7 +59,7 @@ The `zephyr-ide-cortex` debugger ships snippets for the most common servers: **J
 
 ### Runners via West Debugserver Bridge
 
-Some Zephyr runners have no native cortex-debug servertype. For these runners Zephyr IDE automatically spawns `west debugserver --runner <runner>` in the background, reads the GDB port it announces on stdout, and connects cortex-debug as `servertype: "external"` pointing at that port. If the port announcement is not detected within 10 seconds, Zephyr IDE falls back to the runner's known default port and emits a warning.
+Some Zephyr runners have no native cortex-debug servertype. For these runners Zephyr IDE automatically spawns, with either debugger type, `west debugserver --runner <runner>` in the background, reads the GDB port it announces on stdout, and connects cortex-debug as `servertype: "external"` pointing at that port. If the port announcement is not detected within 10 seconds, Zephyr IDE falls back to the runner's known default port and emits a warning.
 
 Bridged runners:
 
@@ -84,7 +84,7 @@ Each build can optionally reference one **active Runner Profile** that bundles b
 
 | Kind | Slots | Meaning |
 |---|---|---|
-| `auto` | all | Use `runners.yaml` defaults — `flash-runner` for Flash, `debug-runner` for Debug and Attach. |
+| `auto` | all | Use `runners.yaml` defaults — `flash-runner` for Flash, `debug-runner` for Debug and Attach. This does the same as having no profile. |
 | `west-flash` | Flash | A Zephyr runner directly (`openocd`, `jlink`, `pyocd`, `blackmagicprobe`, …) with optional `extraArgs`, invoked as `west flash -r <runner>`. |
 | `cortex-debug` | Debug, Attach | A Zephyr runner auto-configured for cortex-debug (elf/gdb/target read from `runners.yaml`), with optional RTT and probe selection. |
 | `west-debug` | Debug, Attach | A Zephyr runner run via `west debugserver`, bridged to cortex-debug as an external GDB server, with optional `extraArgs`. |

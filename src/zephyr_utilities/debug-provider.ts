@@ -34,7 +34,8 @@ limitations under the License.
  *   — Zephyr IDE spawns `west debugserver`, parses the listening port
  *   from its output (see `debug-server-bridge.ts`), and configures
  *   cortex-debug with `servertype: "external"` + `gdbTarget`. The server
- *   is terminated on `onDidTerminateDebugSession`.
+ *   is terminated on `onDidTerminateDebugSession`. The west debugger type
+ *   does this for every runner.
  * - **Unsupported** (dfu-util, uf2, bossac, teensy, …) — the provider
  *   surfaces an actionable error listing the rejected runners.
  *
@@ -203,12 +204,9 @@ export interface DebugPreview {
 export function createDebugConfiguration(effective: EffectiveDebugBind, mode: DebugMode): vscode.DebugConfiguration {
   const { bind } = effective;
   const runner = bind.kind === "cortex-debug" || bind.kind === "west-debug" ? bind.runner : undefined;
-  // "Auto" in a profile leaves the choice to west; without a profile the
-  // cortex provider picks the runner.
-  const useWest = bind.kind === "west-debug" || (bind.kind === "auto" && effective.source === "profile");
   const baseName = mode === "attach" ? "Zephyr IDE: Attach" : "Zephyr IDE: Debug";
   return {
-    type: useWest ? ZEPHYR_IDE_WEST_DEBUG_TYPE : ZEPHYR_IDE_CORTEX_DEBUG_TYPE,
+    type: bind.kind === "west-debug" ? ZEPHYR_IDE_WEST_DEBUG_TYPE : ZEPHYR_IDE_CORTEX_DEBUG_TYPE,
     name: runner ? `${baseName} (${runner})` : baseName,
     request: mode === "attach" ? "attach" : "launch",
     ...(runner ? { runner } : {}),
@@ -730,17 +728,6 @@ export function buildCortexDebugConfig(
       }
       break;
     }
-    case "external": {
-      // The actual `gdbTarget` is filled in by the provider after spawning
-      // `west debugserver` (see `runnerNeedsBridge` / `startWestDebugServer`).
-      // Forward any runner args to the bridge command line via a hidden field
-      // that resolveDebugConfiguration consumes — these are bridge args, NOT
-      // cortex-debug serverArgs.
-      if (runnerArgs.length) {
-        (cfg as any).__zephyrIdeBridgeArgs = runnerArgs;
-      }
-      break;
-    }
     default:
       break;
   }
@@ -918,7 +905,14 @@ export class ZephyrIdeDebugConfigurationProvider
     const bindPlan = planBind(ctx.effective, ctx.varCtx);
 
     if (this.mode === "west") {
-      return this.buildWestDebugSession(folder, cfg, ctx, bindPlan, preview);
+      // Of the bind, only a west-debug one applies here.
+      const plan = bindPlan.forceWestBridge ? planForRunner(bindPlan, cfg.runner) : undefined;
+      const runner = cfg.runner ?? plan?.runner ?? ctx.runnersYaml.debugRunner ?? ctx.runnersYaml.runners[0];
+      if (!runner) {
+        notifyError("Debug", vscode.l10n.t("No runner is available in \"{0}\".", ctx.runnersYamlPath));
+        return undefined;
+      }
+      return this.buildWestDebugSession(folder, cfg, ctx, runner, plan?.westArgs ?? [], preview);
     }
 
     if (cfg.useWestDebugServer === true) {
@@ -929,15 +923,17 @@ export class ZephyrIdeDebugConfigurationProvider
     }
 
     const { runnersYaml, runnersYamlPath, wsConfig } = ctx;
-    const plan = planForRunner(bindPlan, cfg.runner ?? serverTypeToRunner((cfg as any).servertype));
+    const serverRunner = serverTypeToRunner((cfg as any).servertype);
+    const plan = planForRunner(bindPlan, cfg.runner ?? serverRunner);
 
     // launch.json `runner` wins over a `servertype`-derived runner, which wins
     // over the bind's runner, which wins over runners.yaml auto-detection.
     // `servertype` lets a config name the cortex-debug server directly; we map it
     // back to the canonical runner so the right arg-extraction branch runs and the
     // matching runners.yaml args are read.
-    const requestedRunner = cfg.runner ?? serverTypeToRunner((cfg as any).servertype) ?? plan.runner;
-    const runner = pickDebugRunner(runnersYaml, requestedRunner);
+    const requestedRunner = cfg.runner ?? serverRunner ?? plan.runner;
+    const forcedToWest = plan.forceWestBridge && !serverRunner;
+    const runner = forcedToWest ? requestedRunner : pickDebugRunner(runnersYaml, requestedRunner);
     if (!runner) {
       // Issue #15: name the runners that were found but rejected so the user
       // understands why no debug session can be auto-translated.
@@ -955,6 +951,10 @@ export class ZephyrIdeDebugConfigurationProvider
         }
       });
       return undefined;
+    }
+
+    if (forcedToWest || runnerNeedsBridge(runner)) {
+      return this.buildWestDebugSession(folder, cfg, ctx, runner, plan.westArgs, preview);
     }
 
     const cortexCfg = buildCortexDebugConfig(runnersYaml, runner, {
@@ -1028,8 +1028,8 @@ export class ZephyrIdeDebugConfigurationProvider
       "type", "request", "name", "runner", "rtos",
       // Project/build selection fields — consumed above, not forwarded to cortex-debug.
       "project", "build", "ask",
-      // Internal hand-offs; never exposed in launch.json.
-      "zephyrIdeBuildDebug", "__zephyrIdeBridgeArgs",
+      // Internal; never exposed in launch.json.
+      "zephyrIdeBuildDebug",
     ]);
     for (const [k, v] of Object.entries(cfg)) {
       if (reservedKeys.has(k)) { continue; }
@@ -1068,14 +1068,9 @@ export class ZephyrIdeDebugConfigurationProvider
       return undefined;
     }
 
-    // The cortex provider handles cortex-debug / bmp-debug only.
-    // Runners requiring west debugserver are handled by zephyr-ide-west.
-    if (plan.forceWestBridge || runnerNeedsBridge(runner)) {
-      notifyError(
-        "Debug",
-        `Runner "${runner}" requires the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
-        `Use the west debug provider for this configuration.`
-      );
+    // The "external" runner connects to a GDB server that the user started.
+    if (cortexCfg.servertype === "external" && !(cortexCfg as any).gdbTarget) {
+      notifyError("Debug", vscode.l10n.t("The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\"."));
       return undefined;
     }
 
@@ -1344,23 +1339,18 @@ export class ZephyrIdeDebugConfigurationProvider
 
   /**
    * Build a cortex-debug `servertype: "external"` session backed by
-   * `west debugserver --runner <runner>`. Of the bind, only a west-debug one
-   * applies here: its runner, and its extra args before launch.json `westArgs`.
+   * `west debugserver --runner <runner>`. `bindArgs` are the bind's extra args;
+   * launch.json `westArgs` follow them.
    */
   private async buildWestDebugSession(
     folder: vscode.WorkspaceFolder | undefined,
     cfg: ZephyrIdeDebugConfig,
     ctx: SessionContext,
-    bindPlan: BindPlan,
+    runner: string,
+    bindArgs: string[],
     preview?: Omit<DebugPreview, "config">,
   ): Promise<vscode.DebugConfiguration | undefined> {
-    const { wsConfig, resolved, buildDir, runnersYaml, runnersYamlPath } = ctx;
-    const bind = bindPlan.forceWestBridge ? planForRunner(bindPlan, cfg.runner) : undefined;
-    const requestedRunner = cfg.runner ?? bind?.runner ?? runnersYaml.debugRunner ?? runnersYaml.runners[0];
-    if (!requestedRunner) {
-      notifyError("Debug", vscode.l10n.t("No runner is available in \"{0}\".", runnersYamlPath));
-      return undefined;
-    }
+    const { wsConfig, resolved, buildDir, runnersYaml } = ctx;
 
     const setupState = wsConfig.activeSetupState;
     if (!setupState) {
@@ -1523,7 +1513,7 @@ export class ZephyrIdeDebugConfigurationProvider
     if (cfg.resetType) {
       westArgs.push("--reset-type", cfg.resetType);
     }
-    westArgs.push(...(bind?.westArgs ?? []));
+    westArgs.push(...bindArgs);
     if (cfg.westArgs) {
       westArgs.push(...cfg.westArgs);
     }
@@ -1547,7 +1537,7 @@ export class ZephyrIdeDebugConfigurationProvider
     if (userSuppliedTarget) {
       westDebugCfg.gdbTarget = (cfg as any).gdbTarget;
     } else if (preview) {
-      preview.serverCommand = ["west", ...westDebugServerArgs(requestedRunner, buildDir, westArgs)];
+      preview.serverCommand = ["west", ...westDebugServerArgs(runner, buildDir, westArgs)];
       westDebugCfg.gdbTarget = "localhost:<port>";
     } else {
       const spawnOk = await this.spawnAndAttachDebugServer(
@@ -1555,7 +1545,7 @@ export class ZephyrIdeDebugConfigurationProvider
           setupState,
           cwd: getProjectFolder(wsConfig, resolved.project),
           buildDir,
-          runner: requestedRunner,
+          runner,
           extraArgs: westArgs,
         },
         westDebugCfg,
@@ -1565,7 +1555,8 @@ export class ZephyrIdeDebugConfigurationProvider
     }
 
     const reservedKeys = new Set([
-      "type", "request", "name", "runner", "project", "build", "ask", "zephyrIdeBuildDebug",
+      "type", "request", "name", "runner", "servertype", "rtos",
+      "project", "build", "ask", "zephyrIdeBuildDebug",
       "useWestDebugServer",
       "westArgs", "toolOpt", "domain",
       "file", "elfFile", "hexFile", "binFile", "gdbPort",
@@ -1589,7 +1580,7 @@ export class ZephyrIdeDebugConfigurationProvider
 
     if (preview) { return westDebugCfg as vscode.DebugConfiguration; }
     outputInfo("Debug",
-      `Launching external session via west debugserver (runner "${requestedRunner}")\n` +
+      `Launching external session via west debugserver (runner "${runner}")\n` +
       `${JSON.stringify(westDebugCfg, null, 2)}`);
     return westDebugCfg as vscode.DebugConfiguration;
   }
