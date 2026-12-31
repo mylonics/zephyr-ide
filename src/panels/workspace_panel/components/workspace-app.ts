@@ -328,13 +328,13 @@ export class WorkspaceApp extends ZephyrLitElement {
 
         <div class="section-container">
           <h3>${panelText("Workspace Information")}</h3>
-          <div class="info-box">
-            <p><strong>${panelText("Current Folder:")}</strong> <code>${info.currentFolderPath}</code></p>
-            <p><strong>${panelText("West Workspace Path:")}</strong> <code>${info.westWorkspacePath}</code></p>
-            <p><strong>${panelText("West.yml Location:")}</strong> <code>${info.westYmlPath}</code></p>
-            <p><strong>${panelText("Python .venv Location:")}</strong> <code>${info.venvPath}</code></p>
-            <p><strong>${panelText("Zephyr Version:")}</strong> <code>${info.zephyrVersion}</code></p>
-          </div>
+          <dl class="info-box workspace-paths">
+            <dt>${panelText("Current Folder:")}</dt><dd><code>${info.currentFolderPath}</code></dd>
+            <dt>${panelText("West Workspace Path:")}</dt><dd><code>${info.westWorkspacePath}</code></dd>
+            <dt>${panelText("West.yml Location:")}</dt><dd><code>${info.westYmlPath}</code></dd>
+            <dt>${panelText("Python .venv Location:")}</dt><dd><code>${info.venvPath}</code></dd>
+            <dt>${panelText("Zephyr Version:")}</dt><dd><code>${info.zephyrVersion}</code></dd>
+          </dl>
           ${d.readiness === 'ready' ? html`
             <div class="button-group" style="margin-top:12px;">
               <vscode-button secondary @click=${() => this._send('openProjectPanel')}>

@@ -136,6 +136,37 @@
 }
 
 /* ===================================================================
+   Workspace information
+   =================================================================== */
+
+.workspace-paths {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px 16px;
+    align-items: baseline;
+}
+
+.workspace-paths dt {
+    color: var(--vscode-descriptionForeground);
+}
+
+.workspace-paths dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+    .workspace-paths {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 2px;
+    }
+
+    .workspace-paths dd {
+        margin-bottom: 8px;
+    }
+}
+
+/* ===================================================================
    West.yml editor
    =================================================================== */
 
