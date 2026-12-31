@@ -1477,5 +1477,6 @@
   "Show the configuration of which action?": "Конфигурацию какого действия показать?",
   "See what Debug and Attach start for this build, without starting it": "Посмотреть, что запускают «Отладка» и «Подключение» для этой сборки, ничего не запуская",
   "Show debug configuration": "Показать конфигурацию отладки",
-  "The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "Раннер \"external\" подключается к серверу GDB, который вы запустили сами. Добавьте его адрес в launch.json, например \"gdbTarget\": \"localhost:3333\"."
+  "The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "Раннер \"external\" подключается к серверу GDB, который вы запустили сами. Добавьте его адрес в launch.json, например \"gdbTarget\": \"localhost:3333\".",
+  "Shows RTT output in a terminal while debugging. The build needs {0}.": "Показывает вывод RTT в терминале во время отладки. Для сборки требуется {0}."
 }

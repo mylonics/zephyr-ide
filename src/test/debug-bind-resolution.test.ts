@@ -141,6 +141,19 @@ suite("Debug bind resolution", () => {
         } finally { ws.cleanup(); }
     });
 
+    test("RTT is dropped from pyOCD profiles, where it never did anything", () => {
+        for (const [runner, enableRtt] of [["pyocd", undefined], ["jlink", true]] as const) {
+            const ws = makeWorkspace({
+                profiles: [{ name: "P", debug: { kind: "cortex-debug", runner, enableRtt: true } }],
+                activeProfile: "P",
+            });
+            try {
+                const { bind } = resolveEffectiveDebugBind(ws.wsConfig, resolveActiveProjectBuild(ws.wsConfig)!, "debug", false);
+                assert.strictEqual(bind.kind === "cortex-debug" && bind.enableRtt, enableRtt, runner);
+            } finally { ws.cleanup(); }
+        }
+    });
+
     test("build-debug uses the dedicated slot only when enabled and not auto", () => {
         const ws = makeWorkspace({
             profiles: [{
