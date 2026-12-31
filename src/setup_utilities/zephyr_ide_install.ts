@@ -326,9 +326,29 @@ export interface BlobModuleInfo {
 }
 
 /**
+ * Group the `{module}\t{status}\t{path}` lines of `west blobs list` by module.
+ *
+ * The status is A (present), M (hash mismatch, so outdated) or D (not present).
+ * A module counts as fetched once all of its blobs are present.
+ */
+export function parseBlobList(stdout: string): BlobModuleInfo[] {
+    const modules = new Map<string, BlobModuleInfo>();
+    for (const line of stdout.split(/\r?\n/)) {
+        const [moduleName, status, blobPath] = line.trim().split("\t");
+        // West may print warnings among the blobs; those have no status column.
+        if (!moduleName || !/^[AMD]$/.test(status ?? "")) { continue; }
+        const info = modules.get(moduleName);
+        if (!info) {
+            modules.set(moduleName, { moduleName, isFetched: status === "A", path: blobPath || undefined });
+        } else if (status !== "A") {
+            info.isFetched = false;
+        }
+    }
+    return [...modules.values()];
+}
+
+/**
  * Discover west modules that ship binary blobs, along with their fetch status.
- * Uses `west blobs list -f "{module}\t{status}\t{path}"` to detect whether each
- * blob module has already been fetched.
  *
  * Best-effort: returns an empty array if west isn't available or no modules
  * declare blobs. Uses activeSetupState directly to avoid the missing-environment
@@ -339,26 +359,13 @@ export async function listModulesWithBlobs(wsConfig: WorkspaceConfig, _context: 
     if (!setupState) { return []; }
 
     try {
-        // Format: {module}\t{status}\t{path} where status is usually "Fetched" or empty
-        // for modules that haven't been fetched yet.
         const res = await executeShellCommandInPythonEnv(
             `west blobs list -f "{module}\t{status}\t{path}"`,
             setupState.setupPath,
             setupState,
             false,
         );
-        if (!res.stdout) { return []; }
-        const seen = new Set<string>();
-        const out: BlobModuleInfo[] = [];
-        for (const line of res.stdout.split(/\r?\n/)) {
-            const [moduleName, rawStatus = "", blobPath] = line.trim().split("\t");
-            if (!moduleName || seen.has(moduleName)) { continue; }
-            seen.add(moduleName);
-            const status = rawStatus.toLowerCase();
-            const isFetched = status === "fetched" || status === "y";
-            out.push({ moduleName, isFetched, path: blobPath || undefined });
-        }
-        return out;
+        return parseBlobList(res.stdout ?? "");
     } catch (error) {
         outputWarning("Zephyr IDE Blobs", `Failed to list available blobs: ${error}`);
         return [];
