@@ -31,7 +31,11 @@ permissions:
 
 jobs:
   unit-tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
@@ -62,6 +66,7 @@ jobs:
         run: npm run lint
 
       - name: Run Unit Tests
+        shell: bash
         # Runs the `unit` labeled configuration from .vscode-test.mjs, which
         # is every compiled test file except the heavyweight integration
         # suites (workspace-*.test.ts, combined-installation.test.ts). Those
@@ -69,4 +74,8 @@ jobs:
         # instead. Selection is by explicit file list, not by suite title, so
         # newly added unit test files are never silently excluded here.
         run: |
-          xvfb-run -a npx vscode-test --label unit
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a npx vscode-test --label unit
+          else
+            npx vscode-test --label unit
+          fi

@@ -226,7 +226,7 @@ suite("Kconfig language server - build context", () => {
     assert.strictEqual(ctx.label, "app/build");
     assert.strictEqual(path.normalize(ctx.kconfigRoot), path.normalize(kconfigRoot));
     assert.strictEqual(ctx.env["BOARD"], "acme");
-    assert.ok(ctx.dotConfig?.endsWith(path.join("zephyr", ".config")));
+    assert.ok(ctx.dotConfig?.endsWith("zephyr/.config"), ctx.dotConfig);
   });
 
   test("contextForActiveBuild keeps the build's context while Build Pristine has removed its cache", () => {

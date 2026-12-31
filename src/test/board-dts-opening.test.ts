@@ -35,7 +35,8 @@ suite("Board DTS opening", () => {
 
   teardown(async () => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-    fs.rmSync(rootPath, { recursive: true, force: true });
+    // Windows can keep the folder of a closed file in use for a moment.
+    fs.rmSync(rootPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   async function openBoardDts(board: string, filenames: string[], expected: string, absoluteBoardPath = false) {

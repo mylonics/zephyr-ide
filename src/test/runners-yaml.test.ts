@@ -19,6 +19,7 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { toUnix } from "upath";
 
 import {
     parseRunnersYaml,
@@ -520,7 +521,7 @@ domains:
         });
 
         test("falls back to support/openocd.cfg when the board names no file", () => {
-            assert.deepStrictEqual(configFiles([]), [path.join(dir, "support", "openocd.cfg")]);
+            assert.deepStrictEqual(configFiles([]), [toUnix(path.join(dir, "support", "openocd.cfg"))]);
             assert.deepStrictEqual(
                 configFiles([], ["--openocd-config", "interface/stlink.cfg"]),
                 ["interface/stlink.cfg", "target/other.cfg"],
@@ -565,7 +566,7 @@ domains:
                 "--cmd-pre-init", "set_adapter_speed_if_not_set 5000",
             ], undefined, dir), [
                 undefined,
-                [support, "interface/cmsis-dap.cfg", "target/rp2350.cfg"],
+                [toUnix(support), "interface/cmsis-dap.cfg", "target/rp2350.cfg"],
                 ["set_adapter_speed_if_not_set 5000"],
             ]);
         });
@@ -574,7 +575,7 @@ domains:
             const cfg = buildCortexDebugConfig({
                 runners: ["openocd"], args: { openocd: [] }, boardDir: dir, openocdSearch: ["/share/openocd"],
             }, "openocd");
-            assert.deepStrictEqual(cfg?.searchDir, [path.join(dir, "support"), "/share/openocd"]);
+            assert.deepStrictEqual(cfg?.searchDir, [toUnix(path.join(dir, "support")), "/share/openocd"]);
         });
     });
 

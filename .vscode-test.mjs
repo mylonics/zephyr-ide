@@ -78,7 +78,7 @@ export default defineConfig([
 		workspaceFolder: testWorkspace,
 		mocha: {
 			...sharedMochaConfig,
-			timeout: 900000,
+			timeout: 120000,
 		}
 	},
 	{
