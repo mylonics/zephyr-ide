@@ -86,7 +86,7 @@ Each build can optionally reference one **active Runner Profile** that bundles b
 |---|---|---|
 | `auto` | all | Use `runners.yaml` defaults — `flash-runner` for Flash, `debug-runner` for Debug and Attach. This does the same as having no profile. |
 | `west-flash` | Flash | A Zephyr runner directly (`openocd`, `jlink`, `pyocd`, `blackmagicprobe`, …) with optional `extraArgs`, invoked as `west flash -r <runner>`. |
-| `cortex-debug` | Debug, Attach | A Zephyr runner auto-configured for cortex-debug (elf/gdb/target read from `runners.yaml`), with optional RTT and probe selection. |
+| `cortex-debug` | Debug, Attach | A Zephyr runner auto-configured for cortex-debug (elf/gdb/target read from `runners.yaml`), with optional RTT (OpenOCD, J-Link, and Black Magic Probe with BMP-Debug) and probe selection. |
 | `west-debug` | Debug, Attach | A Zephyr runner run via `west debugserver`, bridged to cortex-debug as an external GDB server, with optional `extraArgs`. |
 | `launch` | Debug, Attach | A `launch.json` configuration by name. Not available for Flash because flash actions never start a debug session. |
 

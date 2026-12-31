@@ -106,9 +106,8 @@ export type DebugBind =
     kind: "cortex-debug";
     runner: string;
     /**
-     * When `true`, `--enable-rtt` is injected into the west runner args so
-     * that the RTT terminal is opened automatically after the session starts.
-     * Only valid for runners that support RTT (openocd, jlink, bmp).
+     * Open a terminal with the board's RTT output while debugging. Only for
+     * runners that support RTT (openocd, jlink, bmp).
      */
     enableRtt?: boolean;
     /**
@@ -323,7 +322,8 @@ function sanitizeDebugBind(value: unknown): DebugBind | undefined {
   }
   if (v.kind === "cortex-debug" && typeof v.runner === "string" && v.runner.trim()) {
     const out: DebugBind = { kind: "cortex-debug", runner: v.runner.trim() };
-    if (v.enableRtt === true) { out.enableRtt = true; }
+    // Older versions offered RTT for pyOCD, where cortex-debug doesn't support it.
+    if (v.enableRtt === true && out.runner !== "pyocd") { out.enableRtt = true; }
     if (typeof v.probe === "string" && v.probe.trim()) { out.probe = v.probe.trim(); }
     return out;
   }

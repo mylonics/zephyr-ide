@@ -479,7 +479,7 @@
             },
             "enableRtt": {
               "type": "boolean",
-              "description": "When true, '--enable-rtt' is injected so the RTT terminal opens automatically. Only valid for runners that support RTT (openocd, jlink, bmp)."
+              "description": "Open a terminal with the board's RTT output while debugging. Only for runners that support RTT (openocd, jlink, bmp). The build needs CONFIG_USE_SEGGER_RTT=y."
             },
             "probe": {
               "type": "string",

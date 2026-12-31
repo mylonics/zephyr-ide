@@ -302,6 +302,16 @@ function withoutInterfaceConfig(file: string): string[] {
   }
 }
 
+/** An RTT terminal for channel 0. cortex-debug opens it when the session starts. */
+function rttConsole(address = "auto", searchSize?: number) {
+  return {
+    enabled: true,
+    address,
+    ...(searchSize !== undefined ? { searchSize } : {}),
+    decoders: [{ port: 0, type: "console", label: vscode.l10n.t("RTT Channel 0") }],
+  };
+}
+
 /** One step of the OpenOCD setup: a Tcl command, and the config file it loads, if any. */
 interface OpenOcdStep {
   command: string;
@@ -435,7 +445,6 @@ export function buildCortexDebugConfig(
       const boardCommands: string[] = [];
       const searchDir: string[] = [];
       let enableRtt = false;
-      let rttPort: number | undefined;
       let rttAddress: string | undefined;
       let rttSearchSize: number | undefined;
       // Parse runners.yaml args first, then user args, keeping them separate
@@ -471,11 +480,6 @@ export function buildCortexDebugConfig(
             boardCommands.push(a.slice("--cmd-pre-init=".length));
           } else if (a === "--enable-rtt") {
             enableRtt = true;
-          } else if (a === "--rtt-port") {
-            const next = args[i + 1];
-            if (next) { rttPort = parseInt(next, 10); i++; }
-          } else if (a.startsWith("--rtt-port=")) {
-            rttPort = parseInt(a.slice("--rtt-port=".length), 10);
           } else if (a === "--rtt-address") {
             const next = args[i + 1];
             if (next) { rttAddress = next; i++; }
@@ -527,16 +531,8 @@ export function buildCortexDebugConfig(
       }
       if (runnersYaml.openocd) { cfg.serverpath = runnersYaml.openocd; }
       if (enableRtt) {
-        // cortex-debug uses the rttConfig object for openocd RTT (unlike bmp-debug
-        // which uses the flat `rttEnabled` boolean).
-        // rtt_start_retry: 1000 gives OpenOCD up to 1 s to find the RTT block.
-        cfg.rttConfig = {
-          enabled: true,
-          address: rttAddress ?? "auto",
-          rtt_start_retry: 1000,
-          ...(rttSearchSize !== undefined ? { searchSize: rttSearchSize } : {}),
-          decoders: [{ port: rttPort ?? 0, type: "console", label: vscode.l10n.t("RTT Channel 0") }],
-        };
+        // OpenOCD looks for the RTT block every rtt_start_retry ms until it finds it.
+        cfg.rttConfig = { ...rttConsole(rttAddress, rttSearchSize), rtt_start_retry: 1000 };
       }
       break;
     }
@@ -552,6 +548,7 @@ export function buildCortexDebugConfig(
           if (a.startsWith(`${key}=`)) { return a.slice(key.length + 1); }
           return undefined;
         };
+        if (a === "--enable-rtt") { cfg.rttConfig = rttConsole(); continue; }
         const dev = eq("--device") ?? eq("-device");
         if (dev !== undefined && !cfg.device) { cfg.device = dev; if (a === "--device" || a === "-device") { i++; } continue; }
         const speed = eq("--speed");
@@ -571,12 +568,10 @@ export function buildCortexDebugConfig(
       // west-runner-specific) — everything else is forwarded to serverArgs.
       const WEST_PYOCD_META = new Set([
         "--dt-flash", "--skip-rebuild", "--runner", "--build-dir",
+        // cortex-debug has no RTT for pyOCD, and pyocd gdbserver rejects these.
+        "--enable-rtt", "--rtt-port", "--rtt-address", "--rtt-search-size",
       ]);
       const extraServerArgs: string[] = [];
-      let enableRtt = false;
-      let rttPort: number | undefined;
-      let rttAddress: string | undefined;
-      let rttSearchSize: number | undefined;
       for (let i = 0; i < runnerArgs.length; i++) {
         const a = runnerArgs[i];
         const eq = (key: string): string | undefined => {
@@ -588,26 +583,6 @@ export function buildCortexDebugConfig(
         if (target !== undefined) {
           cfg.targetId = target;
           if (a === "--target" || a === "-t") { i++; }
-          continue;
-        }
-        // Zephyr IDE RTT flags — translate to rttConfig, not serverArgs.
-        if (a === "--enable-rtt") { enableRtt = true; continue; }
-        const rttPortVal = eq("--rtt-port");
-        if (rttPortVal !== undefined) {
-          rttPort = parseInt(rttPortVal, 10);
-          if (a === "--rtt-port") { i++; }
-          continue;
-        }
-        const rttAddrVal = eq("--rtt-address");
-        if (rttAddrVal !== undefined) {
-          rttAddress = rttAddrVal;
-          if (a === "--rtt-address") { i++; }
-          continue;
-        }
-        const rttSearchVal = eq("--rtt-search-size");
-        if (rttSearchVal !== undefined) {
-          rttSearchSize = parseInt(rttSearchVal, 10);
-          if (a === "--rtt-search-size") { i++; }
           continue;
         }
         // Normalize --probe <type> → --probe <type>: so pyocd selects by probe
@@ -635,15 +610,6 @@ export function buildCortexDebugConfig(
         cfg.serverArgs = Array.isArray(cfg.serverArgs)
           ? [...cfg.serverArgs, ...extraServerArgs]
           : extraServerArgs;
-      }
-      if (enableRtt) {
-        cfg.rttConfig = {
-          enabled: true,
-          address: rttAddress ?? "auto",
-          rtt_start_retry: 1000,
-          ...(rttSearchSize !== undefined ? { searchSize: rttSearchSize } : {}),
-          decoders: [{ port: rttPort ?? 0, type: "console", label: vscode.l10n.t("RTT Channel 0") }],
-        };
       }
       // Resolve pyocd executable from the workspace venv so cortex-debug can
       // find it without requiring it on the system PATH.
@@ -679,12 +645,6 @@ export function buildCortexDebugConfig(
       // SWD is the overwhelmingly common interface for Black Magic Probe;
       // default it here so cortex-debug doesn't have to guess.
       cfg.interface = "swd";
-      // --enable-rtt / --rtt-port are Zephyr IDE-specific flags that are
-      // translated to cortex-debug / bmp-debug rttConfig here.  They have no
-      // effect on west flash (the debug slot arg editor only shows them for
-      // debug / attach / buildDebug slots).
-      let enableRtt = false;
-      let rttPort: number | undefined;
       for (let i = 0; i < runnerArgs.length; i++) {
         const a = runnerArgs[i];
         if (a === "--gdb-serial") {
@@ -700,18 +660,10 @@ export function buildCortexDebugConfig(
         } else if (a.startsWith("--interface=")) {
           cfg.interface = a.slice("--interface=".length);
         } else if (a === "--enable-rtt") {
-          enableRtt = true;
-        } else if (a === "--rtt-port") {
-          const next = runnerArgs[i + 1];
-          if (next) { rttPort = parseInt(next, 10); i++; }
-        } else if (a.startsWith("--rtt-port=")) {
-          rttPort = parseInt(a.slice("--rtt-port=".length), 10);
+          // bmp-debug uses a flat `rttEnabled` boolean, not the rttConfig object
+          // used by cortex-debug for openocd/jlink.
+          cfg.rttEnabled = true;
         }
-      }
-      if (enableRtt) {
-        // bmp-debug uses a flat `rttEnabled` boolean, not the rttConfig object
-        // used by cortex-debug for openocd/jlink.
-        cfg.rttEnabled = true;
       }
       break;
     }
@@ -1102,28 +1054,6 @@ export class ZephyrIdeDebugConfigurationProvider
     }
 
     outputInfo("Debug", `Launching ${cortexCfg.type} session with runner "${runner}"\n${JSON.stringify(cortexCfg, null, 2)}`);
-
-    // RTT auto-launch: register a one-shot listener so that after the debug
-    // session starts, the RTT terminal is opened automatically.
-    // Triggered when --enable-rtt is in extraArgs (parsed by buildCortexDebugConfig).
-    const rttEnabled = !!(cortexCfg.rttConfig || (cortexCfg as any).rttEnabled);
-    if (rttEnabled && this.context) {
-      const disposable = vscode.debug.onDidStartDebugSession(session => {
-        // Match by name to avoid auto-launching RTT for unrelated sessions.
-        if (session.name !== cortexCfg.name) { return; }
-        disposable.dispose(); // one-shot
-        // cortex-debug exposes an RTT terminal command. bmp-debug uses the same API.
-        setTimeout(() => {
-          void vscode.commands.executeCommand("cortex-debug.rttTerminal", {
-            source: "tcp",
-            port: (cortexCfg.rttConfig as any)?.decoders?.[0]?.port ?? 0,
-          }).then(undefined, () => {
-            // Command not available (e.g. older cortex-debug version) — ignore silently.
-          });
-        }, 1000); // brief delay to let the GDB server start the RTT session
-      });
-      this.context.subscriptions.push(disposable);
-    }
 
     return cortexCfg;
   }

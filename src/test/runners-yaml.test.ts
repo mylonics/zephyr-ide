@@ -428,6 +428,22 @@ domains:
         assert.strictEqual(cfg.serverpath, "/usr/bin/openocd");
     });
 
+    test("buildCortexDebugConfig: RTT is set up for the servers that support it", () => {
+        const withRtt = (runner: string): any =>
+            buildCortexDebugConfig({ runners: [runner], args: {} } as any, runner, { userArgs: ["--enable-rtt"] });
+        for (const runner of ["jlink", "openocd"]) {
+            const { rttConfig } = withRtt(runner);
+            assert.strictEqual(rttConfig.enabled, true, runner);
+            assert.strictEqual(rttConfig.address, "auto", runner);
+            assert.strictEqual(rttConfig.decoders[0].port, 0, runner);
+        }
+        assert.strictEqual(withRtt("bmp").rttEnabled, true);
+
+        // cortex-debug has no RTT for pyOCD, and pyocd gdbserver would reject the flag.
+        assert.strictEqual(withRtt("pyocd").rttConfig, undefined);
+        assert.strictEqual(withRtt("pyocd").serverArgs, undefined);
+    });
+
     test("buildCortexDebugConfig returns undefined for unknown runner", () => {
         const ry: any = { runners: ["weird"], args: {} };
         assert.strictEqual(buildCortexDebugConfig(ry, "weird"), undefined);

@@ -494,7 +494,9 @@ export class RunnerProfileApp extends ZephyrLitElement {
             @change=${(e: Event) => this._onRttToggle(scope, originalName, slot, (e.target as HTMLInputElement).checked)}>
             ${panelText("Enable RTT")}
           </vscode-checkbox>
-        </div>` : nothing}
+        </div>
+        ${rttEnabled ? html`<span class="scope-section-hint">${panelParts(
+      panelText("Shows RTT output in a terminal while debugging. The build needs {0}."), html`<code>CONFIG_USE_SEGGER_RTT=y</code>`)}</span>` : nothing}` : nothing}
         ${probeCfgs ? probeCfgs.map(cfg => html`
           <div class="slot-secondary-select">
             <span class="slot-secondary-label" title=${cfg.hint}>
@@ -885,12 +887,8 @@ interface SecondarySelectConfig {
   options: SecondarySelectOption[];
 }
 
-/**
- * Runners that support RTT via `--enable-rtt` (translated to cortex-debug's
- * `rttConfig` or `rttEnabled`). JLink, stlink, qemu, and others are NOT
- * included because their debug-provider cases do not handle the flag.
- */
-const RTT_CAPABLE_RUNNERS = new Set(["openocd", "pyocd", "bmp", "blackmagicprobe"]);
+/** Runners whose GDB server gives cortex-debug (bmp-debug for Black Magic Probe) RTT output. */
+const RTT_CAPABLE_RUNNERS = new Set(["openocd", "jlink", "bmp", "blackmagicprobe"]);
 
 const RUNNER_SECONDARY_SELECTS: Partial<Record<string, SecondarySelectConfig[]>> = {
   openocd: [
