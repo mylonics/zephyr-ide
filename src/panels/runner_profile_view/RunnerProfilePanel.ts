@@ -36,7 +36,8 @@ import {
   suggestProfileName,
   splitArgs,
 } from "../../project_utilities/runner_profiles";
-import { resolveActiveProjectBuild, setActiveProfile, getEffectiveActiveProfileName, saveActiveProfileToWorkspace, resetActiveProfileToWorkspace } from "../../project_utilities/project";
+import { resolveActiveProjectBuild, setActiveProfile, getEffectiveActiveProfileName, saveActiveProfileToWorkspace, resetActiveProfileToWorkspace, getBuildFolder } from "../../project_utilities/project";
+import { getRunnersYamlHint, resolveCanonicalRunner } from "../../zephyr_utilities/runners-yaml";
 import { setWorkspaceState } from "../../setup_utilities/state-management";
 
 /**
@@ -464,6 +465,18 @@ export class RunnerProfilePanel {
 
     const separateBuildDebugProfile = !!vscode.workspace.getConfiguration().get<boolean>("zephyr-ide.separateBuildDebugProfile");
 
+    const allRunners = [...new Set([...getAllWestRunners(), ...CORTEX_DEBUG_RUNNERS, ...WEST_DEBUG_RUNNERS])];
+    // Undefined until the active build has been built once.
+    const hint = resolved && getRunnersYamlHint(
+      getBuildFolder(this._wsConfig, resolved.project, resolved.build),
+      this._wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName]?.sysbuildImage,
+    );
+    const activeBuildRunners = hint && {
+      flash: hint.flashRunner,
+      debug: hint.debugRunner,
+      unlisted: allRunners.filter(name => name !== "external" && !hint.availableRunners.includes(resolveCanonicalRunner(name, hint.availableRunners))),
+    };
+
     this._panel.webview.postMessage({
       command: "updateContent",
       data: {
@@ -479,6 +492,7 @@ export class RunnerProfilePanel {
         activeBuildLabel,
         usageByName,
         separateBuildDebugProfile,
+        activeBuildRunners,
         scrollToProfile: this._pendingScrollTo,
       },
     });

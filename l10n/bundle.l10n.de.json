@@ -1108,7 +1108,6 @@
   "User": "Benutzer",
   "User:": "Benutzer:",
   "Uses runners.yaml defaults.": "Verwendet Standardwerte aus runners.yaml.",
-  "Uses runners.yaml defaults. Drives both Debug and Build & Debug.": "Verwendet Standardwerte aus runners.yaml. Steuert sowohl „Debuggen“ als auch „Erstellen und debuggen“.",
   "Using it registers the workspace and configures Zephyr IDE from these paths. Nothing is downloaded or installed.": "Dadurch wird der Arbeitsbereich registriert und Zephyr IDE anhand dieser Pfade konfiguriert. Es wird nichts heruntergeladen oder installiert.",
   "Using system environment variables": "Systemumgebungsvariablen werden verwendet",
   "Using user-defined `ZEPHYR_SDK_INSTALL_DIR`": "Benutzerdefiniertes `ZEPHYR_SDK_INSTALL_DIR` wird verwendet",
@@ -1440,5 +1439,9 @@
   "Use the board's default debug runner.": "Den Standard-Debug-Runner des Boards verwenden.",
   "cortex-debug starts the GDB server for the runner you pick.": "cortex-debug startet den GDB-Server für den gewählten Runner.",
   "west starts the GDB server and cortex-debug connects to it. For runners cortex-debug can't start.": "west startet den GDB-Server und cortex-debug verbindet sich damit. Für Runner, die cortex-debug nicht starten kann.",
-  "Start a configuration from launch.json as it is.": "Eine Konfiguration aus launch.json unverändert starten."
+  "Start a configuration from launch.json as it is.": "Eine Konfiguration aus launch.json unverändert starten.",
+  "Uses {0}, the default flash runner of the active build.": "Verwendet {0}, den Standard-Flash-Runner des aktiven Builds.",
+  "The active build does not list {0} in runners.yaml, so it may not work with this board.": "Der aktive Build führt {0} nicht in runners.yaml auf, daher funktioniert er möglicherweise nicht mit diesem Board.",
+  "Uses {0}, the default debug runner of the active build.": "Verwendet {0}, den Standard-Debug-Runner des aktiven Builds.",
+  "Also used by Build & Debug.": "Wird auch von „Erstellen und debuggen“ verwendet."
 }

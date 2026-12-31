@@ -1108,7 +1108,6 @@
   "User": "用户",
   "User:": "用户：",
   "Uses runners.yaml defaults.": "使用 runners.yaml 默认值。",
-  "Uses runners.yaml defaults. Drives both Debug and Build & Debug.": "使用 runners.yaml 默认值，同时用于调试和构建并调试。",
   "Using it registers the workspace and configures Zephyr IDE from these paths. Nothing is downloaded or installed.": "使用后将登记该工作区，并根据这些路径配置 Zephyr IDE。不会下载或安装任何内容。",
   "Using system environment variables": "使用系统环境变量",
   "Using user-defined `ZEPHYR_SDK_INSTALL_DIR`": "使用用户定义的 ZEPHYR_SDK_INSTALL_DIR",
@@ -1440,5 +1439,9 @@
   "Use the board's default debug runner.": "使用开发板的默认调试运行器。",
   "cortex-debug starts the GDB server for the runner you pick.": "由 cortex-debug 启动所选运行器的 GDB 服务器。",
   "west starts the GDB server and cortex-debug connects to it. For runners cortex-debug can't start.": "由 west 启动 GDB 服务器，cortex-debug 再连接。适用于 cortex-debug 无法启动的运行器。",
-  "Start a configuration from launch.json as it is.": "按原样启动 launch.json 中的配置。"
+  "Start a configuration from launch.json as it is.": "按原样启动 launch.json 中的配置。",
+  "Uses {0}, the default flash runner of the active build.": "使用 {0}，即当前构建的默认烧录运行器。",
+  "The active build does not list {0} in runners.yaml, so it may not work with this board.": "当前构建的 runners.yaml 中没有 {0}，因此可能不适用于此开发板。",
+  "Uses {0}, the default debug runner of the active build.": "使用 {0}，即当前构建的默认调试运行器。",
+  "Also used by Build & Debug.": "也用于“构建并调试”。"
 }

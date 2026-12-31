@@ -1108,7 +1108,6 @@
   "User": "사용자",
   "User:": "사용자:",
   "Uses runners.yaml defaults.": "runners.yaml 기본값을 사용합니다.",
-  "Uses runners.yaml defaults. Drives both Debug and Build & Debug.": "runners.yaml 기본값을 사용합니다. '디버그'와 '빌드 및 디버그'에 모두 사용됩니다.",
   "Using it registers the workspace and configures Zephyr IDE from these paths. Nothing is downloaded or installed.": "이 항목을 사용하면 작업 영역이 등록되고 이러한 경로에서 Zephyr IDE가 구성됩니다. 아무것도 다운로드하거나 설치하지 않습니다.",
   "Using system environment variables": "시스템 환경 변수 사용 중",
   "Using user-defined `ZEPHYR_SDK_INSTALL_DIR`": "사용자 정의 `ZEPHYR_SDK_INSTALL_DIR` 사용 중",
@@ -1440,5 +1439,9 @@
   "Use the board's default debug runner.": "보드의 기본 디버그 러너를 사용합니다.",
   "cortex-debug starts the GDB server for the runner you pick.": "선택한 러너의 GDB 서버를 cortex-debug가 시작합니다.",
   "west starts the GDB server and cortex-debug connects to it. For runners cortex-debug can't start.": "west가 GDB 서버를 시작하고 cortex-debug가 연결합니다. cortex-debug가 시작할 수 없는 러너에 사용합니다.",
-  "Start a configuration from launch.json as it is.": "launch.json의 구성을 그대로 시작합니다."
+  "Start a configuration from launch.json as it is.": "launch.json의 구성을 그대로 시작합니다.",
+  "Uses {0}, the default flash runner of the active build.": "활성 빌드의 기본 플래시 러너 {0}을(를) 사용합니다.",
+  "The active build does not list {0} in runners.yaml, so it may not work with this board.": "활성 빌드의 runners.yaml에 {0}이(가) 없어 이 보드에서 작동하지 않을 수 있습니다.",
+  "Uses {0}, the default debug runner of the active build.": "활성 빌드의 기본 디버그 러너 {0}을(를) 사용합니다.",
+  "Also used by Build & Debug.": "빌드 및 디버그에서도 사용됩니다."
 }

@@ -1108,7 +1108,6 @@
   "User": "Пользователь",
   "User:": "Пользователь:",
   "Uses runners.yaml defaults.": "Используются значения по умолчанию из runners.yaml.",
-  "Uses runners.yaml defaults. Drives both Debug and Build & Debug.": "Используются значения по умолчанию из runners.yaml. Применяется к «Отладка» и «Сборка и отладка».",
   "Using it registers the workspace and configures Zephyr IDE from these paths. Nothing is downloaded or installed.": "При использовании рабочая область регистрируется, а Zephyr IDE настраивается по этим путям. Ничего не скачивается и не устанавливается.",
   "Using system environment variables": "Используются системные переменные среды",
   "Using user-defined `ZEPHYR_SDK_INSTALL_DIR`": "Используется пользовательская `ZEPHYR_SDK_INSTALL_DIR`",
@@ -1440,5 +1439,9 @@
   "Use the board's default debug runner.": "Использовать раннер отладки платы по умолчанию.",
   "cortex-debug starts the GDB server for the runner you pick.": "cortex-debug запускает GDB-сервер для выбранного раннера.",
   "west starts the GDB server and cortex-debug connects to it. For runners cortex-debug can't start.": "west запускает GDB-сервер, а cortex-debug подключается к нему. Для раннеров, которые cortex-debug не может запустить.",
-  "Start a configuration from launch.json as it is.": "Запустить конфигурацию из launch.json без изменений."
+  "Start a configuration from launch.json as it is.": "Запустить конфигурацию из launch.json без изменений.",
+  "Uses {0}, the default flash runner of the active build.": "Использует {0} — раннер прошивки по умолчанию для активной сборки.",
+  "The active build does not list {0} in runners.yaml, so it may not work with this board.": "В runners.yaml активной сборки нет {0}, поэтому он может не работать с этой платой.",
+  "Uses {0}, the default debug runner of the active build.": "Использует {0} — раннер отладки по умолчанию для активной сборки.",
+  "Also used by Build & Debug.": "Также используется для «Сборка и отладка»."
 }

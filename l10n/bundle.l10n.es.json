@@ -1108,7 +1108,6 @@
   "User": "Usuario",
   "User:": "Usuario:",
   "Uses runners.yaml defaults.": "Usa los valores predeterminados de runners.yaml.",
-  "Uses runners.yaml defaults. Drives both Debug and Build & Debug.": "Usa los valores predeterminados de runners.yaml. Controla tanto Depurar como Compilar y depurar.",
   "Using it registers the workspace and configures Zephyr IDE from these paths. Nothing is downloaded or installed.": "Al usarla, se registra el área de trabajo y se configura Zephyr IDE a partir de estas rutas. No se descarga ni se instala nada.",
   "Using system environment variables": "Usando variables de entorno del sistema",
   "Using user-defined `ZEPHYR_SDK_INSTALL_DIR`": "Usando `ZEPHYR_SDK_INSTALL_DIR` definido por el usuario",
@@ -1440,5 +1439,9 @@
   "Use the board's default debug runner.": "Usar el runner de depuración predeterminado de la placa.",
   "cortex-debug starts the GDB server for the runner you pick.": "cortex-debug inicia el servidor GDB del runner que elija.",
   "west starts the GDB server and cortex-debug connects to it. For runners cortex-debug can't start.": "west inicia el servidor GDB y cortex-debug se conecta a él. Para runners que cortex-debug no puede iniciar.",
-  "Start a configuration from launch.json as it is.": "Iniciar una configuración de launch.json tal cual."
+  "Start a configuration from launch.json as it is.": "Iniciar una configuración de launch.json tal cual.",
+  "Uses {0}, the default flash runner of the active build.": "Usa {0}, el runner de flasheo predeterminado de la compilación activa.",
+  "The active build does not list {0} in runners.yaml, so it may not work with this board.": "La compilación activa no incluye {0} en runners.yaml, por lo que puede no funcionar con esta placa.",
+  "Uses {0}, the default debug runner of the active build.": "Usa {0}, el runner de depuración predeterminado de la compilación activa.",
+  "Also used by Build & Debug.": "También lo usa Compilar y depurar."
 }
