@@ -25,6 +25,8 @@ import { panelText } from "./panel-text";
 
 export interface ModuleListItem {
   name: string;
+  /** Where the module is in the west workspace. The filter looks at it too. */
+  folder?: string;
   detail: string;
   /** Nothing left to do for this module. It gets a check mark instead of a checkbox and is listed last. */
   done?: boolean;
@@ -44,7 +46,7 @@ export function renderModuleList(options: ModuleListOptions) {
   const { filter, selected, disabled = false, onFilter, onSelect } = options;
   const query = filter.trim().toLowerCase();
   const shown = options.items
-    .filter(item => item.name.toLowerCase().includes(query))
+    .filter(item => [item.name, item.folder].some(text => text?.toLowerCase().includes(query)))
     .sort((a, b) => Number(a.done ?? false) - Number(b.done ?? false) || a.name.localeCompare(b.name, "en"));
   const selectable = shown.filter(item => !item.done);
 
@@ -72,6 +74,7 @@ export function renderModuleList(options: ModuleListOptions) {
             ? html`<vscode-icon name="check"></vscode-icon><span>${item.name}</span>`
             : html`<vscode-checkbox label=${item.name} .checked=${live(selected.has(item.name))} ?disabled=${disabled}
                 @change=${() => toggle(item.name)}></vscode-checkbox>`}
+          ${item.folder ? html`<span class="module-list-detail module-list-folder" title=${item.folder}>${item.folder}</span>` : nothing}
           <span class="module-list-detail">${item.detail}</span>
         </div>
       `)}

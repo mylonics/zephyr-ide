@@ -593,7 +593,7 @@ export class WorkspaceApp extends ZephyrLitElement {
               ${panelText("A check mark means that a module is at the revision in the manifest.")}`}
       </p>
       ${modules ? renderModuleList({
-        items: modules.map(module => ({ name: module.name, detail: this._moduleDetail(module), done: module.matches })),
+        items: modules.map(module => ({ name: module.name, folder: module.path, detail: this._moduleDetail(module), done: module.matches })),
         filter: this._moduleFilter,
         selected: this._selectedModules,
         disabled: this._updatingModules,
