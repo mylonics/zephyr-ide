@@ -912,6 +912,22 @@ export async function executeTaskHelperInPythonEnv(setupState: SetupState | unde
   return await executeTaskHelper(taskName, cmd, cwd, env, logFile);
 }
 
+/** The shell that VS Code runs tasks in on Windows. */
+function windowsTaskShell(): string {
+  const profile = vscode.workspace.getConfiguration("terminal.integrated").get<{ path?: string | string[]; source?: string } | null>("automationProfile.windows");
+  return String(profile?.path ?? profile?.source ?? vscode.env.shell);
+}
+
+/**
+ * VS Code runs `powershell -Command <command>` without escaping the command. The double quotes are
+ * then gone before PowerShell reads it, so "C:/My Files" turns into two arguments.
+ */
+export function quoteForPowerShell(cmd: string, shell: string): string {
+  if (!cmd.includes('"') || !/powershell|pwsh/i.test(shell)) { return cmd; }
+  // Backslashes only have to be doubled in front of a quote.
+  return `"${cmd.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, "$&$&")}"`;
+}
+
 export async function executeTaskHelper(taskName: string, cmd: string, cwd: string | undefined, env?: { [key: string]: string }, logFile?: string) {
   outputCommand(taskName, cmd);
   if (logFile) {
@@ -934,7 +950,7 @@ export async function executeTaskHelper(taskName: string, cmd: string, cwd: stri
     ...(env && { env }),
   };
 
-  const exec = new vscode.ShellExecution(cmd, options);
+  const exec = new vscode.ShellExecution(isWindows() ? quoteForPowerShell(cmd, windowsTaskShell()) : cmd, options);
 
   // Task
   const task = new vscode.Task(
