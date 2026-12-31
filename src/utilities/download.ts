@@ -75,6 +75,30 @@ export function downloadFile(
     });
 }
 
+/** Fetch text, following redirects. As in `downloadFile`, auth headers stay with the first host. */
+export function httpsGet(url: string, headers: Record<string, string> = {}): Promise<{ statusCode: number; body: string }> {
+    return new Promise((resolve, reject) => {
+        const parsed = new URL(url);
+        const get = parsed.protocol === "https:" ? https.get : http.get;
+        const req = get(parsed, { headers: { "User-Agent": "zephyr-ide-vscode", ...headers }, timeout: 20000 }, (res) => {
+            const { location } = res.headers;
+            if (location && [301, 302, 307, 308].includes(res.statusCode ?? 0)) {
+                res.resume();
+                const target = new URL(location, parsed);
+                httpsGet(target.href, target.origin === parsed.origin ? headers : {}).then(resolve, reject);
+                return;
+            }
+            let body = "";
+            res.setEncoding("utf8");
+            res.on("data", (chunk: string) => body += chunk);
+            res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
+            res.on("error", reject);
+        });
+        req.on("timeout", () => req.destroy(new Error(`No answer from ${parsed.host}`)));
+        req.on("error", reject);
+    });
+}
+
 /** Compute the lowercase hex SHA-256 digest of a file. */
 export async function computeSha256(filePath: string): Promise<string> {
     return new Promise((resolve, reject) => {

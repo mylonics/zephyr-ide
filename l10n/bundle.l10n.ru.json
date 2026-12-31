@@ -1525,8 +1525,6 @@
   "Enter a folder inside the west workspace, such as modules/lib/name.": "Введите папку внутри рабочей области west, например modules/lib/name.",
   "{0} is already used by another project.": "{0} уже используется другим проектом.",
   "Add Project to west.yml": "Добавление проекта в west.yml",
-  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Адрес репозитория Git. Подойдёт и ссылка на ветку, тег или коммит на GitHub.",
-  "Enter a Git address, or owner/name for a repository on GitHub.": "Введите адрес Git или owner/name для репозитория на GitHub.",
   "west.yml already has a project named {0}.": "В west.yml уже есть проект с именем {0}.",
   "Contacting {0}…": "Подключение к {0}…",
   "Branch, tag or commit of {0}": "Ветка, тег или коммит {0}",
@@ -1537,5 +1535,7 @@
   "Please enter a valid Git URL": "Введите корректный URL Git",
   "Please enter a valid Git URL (supported protocols: http, https, ssh, git)": "Введите корректный URL Git (поддерживаются протоколы http, https, ssh, git)",
   "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "Введите корректный URL Git (например, https://github.com/user/repo.git или git@github.com:user/repo.git)",
-  "Add Project…": "Добавить проект…"
+  "Add Project…": "Добавить проект…",
+  "Could not search GitHub: {0}": "Не удалось выполнить поиск на GitHub: {0}",
+  "Enter a Git address, or search GitHub. Links to a branch, tag or commit on GitHub work too.": "Введите адрес Git или выполните поиск на GitHub. Подойдут и ссылки на ветку, тег или коммит на GitHub."
 }

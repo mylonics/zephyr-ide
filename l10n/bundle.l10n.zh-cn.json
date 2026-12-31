@@ -1525,8 +1525,6 @@
   "Enter a folder inside the west workspace, such as modules/lib/name.": "请输入 west 工作区内的文件夹，例如 modules/lib/name。",
   "{0} is already used by another project.": "{0} 已被其他项目使用。",
   "Add Project to west.yml": "向 west.yml 添加项目",
-  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Git 仓库地址。也可以使用指向 GitHub 分支、标签或提交的链接。",
-  "Enter a Git address, or owner/name for a repository on GitHub.": "请输入 Git 地址，或使用 owner/name 指定 GitHub 仓库。",
   "west.yml already has a project named {0}.": "west.yml 中已有名为 {0} 的项目。",
   "Contacting {0}…": "正在连接 {0}…",
   "Branch, tag or commit of {0}": "{0} 的分支、标签或提交",
@@ -1537,5 +1535,7 @@
   "Please enter a valid Git URL": "请输入有效的 Git URL",
   "Please enter a valid Git URL (supported protocols: http, https, ssh, git)": "请输入有效的 Git URL（支持的协议：http、https、ssh、git）",
   "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "请输入有效的 Git URL（例如 https://github.com/user/repo.git 或 git@github.com:user/repo.git）",
-  "Add Project…": "添加项目…"
+  "Add Project…": "添加项目…",
+  "Could not search GitHub: {0}": "无法搜索 GitHub：{0}",
+  "Enter a Git address, or search GitHub. Links to a branch, tag or commit on GitHub work too.": "输入 Git 地址，或搜索 GitHub。也可以使用指向 GitHub 分支、标签或提交的链接。"
 }

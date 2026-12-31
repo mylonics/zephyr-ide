@@ -19,6 +19,7 @@ import * as path from "upath";
 import { promisify } from "util";
 import * as vscode from "vscode";
 import { validateGitUrl } from "../utilities/utils";
+import { GitHubRepository, listZephyrRepositories, searchRepositories } from "./github-repositories";
 import { UNATTENDED_GIT_ENV } from "./modules";
 
 /** A project to add to a west.yml. */
@@ -75,6 +76,103 @@ export async function readDefaultBranch(url: string): Promise<string | undefined
   }
 }
 
+interface AddressItem extends vscode.QuickPickItem {
+  /** Missing on rows that only tell something. */
+  address?: RepositoryAddress;
+}
+
+export interface FoundRepositories {
+  zephyr?: GitHubRepository[];
+  github?: GitHubRepository[];
+  error?: string;
+}
+
+/** The rows for what the user typed: an address to use as it is, or matching repositories on GitHub. */
+export function repositoryItems(typed: string, found: FoundRepositories, listedNames: string[]): AddressItem[] {
+  const address = parseRepositoryAddress(typed);
+  if (address) {
+    return listedNames.includes(address.name)
+      ? [{ label: `$(error) ${vscode.l10n.t("west.yml already has a project named {0}.", address.name)}`, alwaysShow: true }]
+      : [{ label: address.name, description: address.url, address, alwaysShow: true }];
+  }
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  const group = (label: string, repositories: GitHubRepository[] = []): AddressItem[] => {
+    const items = repositories.map(({ full_name, description, default_branch, stargazers_count }) => {
+      const name = full_name.split("/")[1];
+      return {
+        label: full_name,
+        description: [stargazers_count ? `$(star-empty) ${stargazers_count}` : "", description].filter(Boolean).join("  "),
+        address: { name, url: `https://github.com/${full_name}`, revision: default_branch },
+        alwaysShow: true,
+      };
+    }).filter(({ address: { name } }) => !listedNames.includes(name));
+    return items.length ? [{ label, kind: vscode.QuickPickItemKind.Separator }, ...items] : [];
+  };
+  const zephyr = found.zephyr?.filter(({ full_name }) => words.every(word => full_name.split("/")[1].toLowerCase().includes(word)));
+  const known = new Set(zephyr?.map(repository => repository.full_name));
+  const items = [
+    ...group("zephyrproject-rtos", zephyr?.sort((a, b) => b.stargazers_count - a.stargazers_count)),
+    ...group("GitHub", words.length ? found.github?.filter(repository => !known.has(repository.full_name)) : []),
+  ];
+  if (found.error) { items.push({ label: `$(warning) ${vscode.l10n.t("Could not search GitHub: {0}", found.error)}`, alwaysShow: true }); }
+  return items;
+}
+
+/** Let the user type an address, or find a repository on GitHub. */
+function pickRepository(title: string, listedNames: string[]): Promise<RepositoryAddress | undefined> {
+  return new Promise(resolve => {
+    const picker = vscode.window.createQuickPick<AddressItem>();
+    let found: FoundRepositories = {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let open = true;
+    const show = (update: FoundRepositories) => {
+      if (!open) { return; }
+      found = { ...found, ...update };
+      picker.items = repositoryItems(picker.value, found, listedNames);
+    };
+    const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+    const search = async (typed: string) => {
+      try {
+        const github = await searchRepositories(typed);
+        if (typed === picker.value) { show({ github, error: undefined }); }
+      } catch (error) {
+        if (typed === picker.value) { show({ error: message(error) }); }
+      }
+      if (open && typed === picker.value) { picker.busy = false; }
+    };
+
+    // Not in the public API yet. Without it, VS Code sorts by name while the user types, and drops the groups.
+    (picker as { sortByLabel?: boolean }).sortByLabel = false;
+    picker.title = title;
+    picker.placeholder = vscode.l10n.t("Enter a Git address, or search GitHub. Links to a branch, tag or commit on GitHub work too.");
+    picker.ignoreFocusOut = true;
+    picker.busy = true;
+    picker.onDidChangeValue(typed => {
+      clearTimeout(timer);
+      show({ github: undefined, error: undefined });
+      picker.busy = typed.trim().length > 1 && !parseRepositoryAddress(typed);
+      // GitHub allows ten searches a minute, so wait for a pause in typing.
+      if (picker.busy) { timer = setTimeout(() => void search(typed), 600); }
+    });
+    picker.onDidAccept(() => {
+      const address = picker.selectedItems[0]?.address;
+      if (address) {
+        resolve(address);
+        picker.hide();
+      }
+    });
+    picker.onDidHide(() => {
+      open = false;
+      clearTimeout(timer);
+      picker.dispose();
+      resolve(undefined);
+    });
+    picker.show();
+    listZephyrRepositories().then(zephyr => show({ zephyr }), error => show({ error: message(error) }))
+      .finally(() => { if (open && !picker.value) { picker.busy = false; } });
+  });
+}
+
 /**
  * Ask the user for a repository to add to the manifest.
  * @param listed Projects that the manifest already lists itself.
@@ -84,18 +182,7 @@ export async function askForWestProject(
   listed: { name: string; path: string }[], imported: { name: string; path: string }[],
 ): Promise<NewWestProject | undefined> {
   const title = vscode.l10n.t("Add Project to west.yml");
-  const input = await vscode.window.showInputBox({
-    title,
-    prompt: vscode.l10n.t("Address of the Git repository. A link to a branch, tag or commit on GitHub works too."),
-    placeHolder: "https://github.com/owner/name",
-    ignoreFocusOut: true,
-    validateInput: value => {
-      const address = parseRepositoryAddress(value);
-      if (!address) { return value.trim() ? vscode.l10n.t("Enter a Git address, or owner/name for a repository on GitHub.") : undefined; }
-      return listed.some(project => project.name === address.name) ? vscode.l10n.t("west.yml already has a project named {0}.", address.name) : undefined;
-    },
-  });
-  const address = input && parseRepositoryAddress(input);
+  const address = await pickRepository(title, listed.map(project => project.name));
   if (!address) { return undefined; }
 
   const branch = address.revision ?? await vscode.window.withProgress(

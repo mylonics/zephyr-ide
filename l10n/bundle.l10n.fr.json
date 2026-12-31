@@ -1525,8 +1525,6 @@
   "Enter a folder inside the west workspace, such as modules/lib/name.": "Saisissez un dossier dans l'espace de travail west, par exemple modules/lib/name.",
   "{0} is already used by another project.": "{0} est déjà utilisé par un autre projet.",
   "Add Project to west.yml": "Ajouter un projet à west.yml",
-  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Adresse du dépôt Git. Un lien vers une branche, un tag ou un commit sur GitHub fonctionne aussi.",
-  "Enter a Git address, or owner/name for a repository on GitHub.": "Saisissez une adresse Git, ou owner/name pour un dépôt sur GitHub.",
   "west.yml already has a project named {0}.": "west.yml contient déjà un projet nommé {0}.",
   "Contacting {0}…": "Connexion à {0}…",
   "Branch, tag or commit of {0}": "Branche, tag ou commit de {0}",
@@ -1537,5 +1535,7 @@
   "Please enter a valid Git URL": "Saisissez une URL Git valide",
   "Please enter a valid Git URL (supported protocols: http, https, ssh, git)": "Saisissez une URL Git valide (protocoles pris en charge : http, https, ssh, git)",
   "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "Saisissez une URL Git valide (par exemple https://github.com/user/repo.git ou git@github.com:user/repo.git)",
-  "Add Project…": "Ajouter un projet…"
+  "Add Project…": "Ajouter un projet…",
+  "Could not search GitHub: {0}": "Impossible de rechercher sur GitHub : {0}",
+  "Enter a Git address, or search GitHub. Links to a branch, tag or commit on GitHub work too.": "Saisissez une adresse Git ou recherchez sur GitHub. Les liens vers une branche, un tag ou un commit sur GitHub fonctionnent aussi."
 }

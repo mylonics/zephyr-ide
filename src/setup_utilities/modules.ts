@@ -185,11 +185,9 @@ async function wantedCommit(folder: string, revision: string): Promise<string | 
 /** Makes git fail where it would ask for a password. */
 export const UNATTENDED_GIT_ENV = {
   ...process.env,
-  /* eslint-disable @typescript-eslint/naming-convention */
   GIT_TERMINAL_PROMPT: "0",
   GCM_INTERACTIVE: "never",
   GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
-  /* eslint-enable @typescript-eslint/naming-convention */
 };
 
 /** Ask the server which commit a branch or tag points to. Never asks for a password. */
