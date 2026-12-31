@@ -20,7 +20,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import * as yaml from "js-yaml";
-import { addProject, checkWestManifest, manifestProjects, removeProject, setModules, setRevision } from "../panels/workspace_panel/west-manifest";
+import { addProject, changeProject, checkWestManifest, manifestProjects, removeProject, setModules, setRevision } from "../panels/workspace_panel/west-manifest";
 import { importableModules } from "../setup_utilities/west-module-picker";
 import { indentLines, isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from "../panels/workspace_panel/west-yml-draft";
 import { WorkspacePanel } from "../panels/workspace_panel/WorkspacePanel";
@@ -139,8 +139,8 @@ manifest:
 
     test("lists projects with their folder, revision and modules", () => {
       assert.deepStrictEqual(manifestProjects(commented), [
-        { name: "zephyr", revision: "v4.4.0", source: "up", path: "external/zephyr", modules: ["cmsis_6", "hal_nordic"], importFile: "west.yml" },
-        { name: "my-lib", revision: undefined, source: "https://example.com/my-lib", path: "my-lib", modules: undefined, importFile: undefined },
+        { name: "zephyr", revision: "v4.4.0", source: "up", url: "https://example.com/zephyr", path: "external/zephyr", prefix: "external", modules: ["cmsis_6", "hal_nordic"], importFile: "west.yml" },
+        { name: "my-lib", revision: undefined, source: "https://example.com/my-lib", url: "https://example.com/my-lib", path: "my-lib", prefix: undefined, modules: undefined, importFile: undefined },
       ]);
       assert.deepStrictEqual(manifestProjects("manifest: ["), []);
     });
@@ -152,6 +152,31 @@ manifest:
     test("a missing revision is added, and quoted when YAML would read a number", () => {
       assert.strictEqual(setRevision(commented, "my-lib", "1234567"),
         commented.replace("    - name: my-lib\n", "    - name: my-lib\n      revision: \"1234567\"\n"));
+    });
+
+    test("changing the address switches between url and remote on the same line", () => {
+      const fork = { url: "https://example.org/me/zephyr", revision: "my-branch" };
+      const forked = commented.replace("remote: up", `url: ${fork.url}`).replace("v4.4.0", "my-branch");
+      assert.strictEqual(changeProject(commented, "zephyr", fork), forked);
+      assert.strictEqual(changeProject(forked, "zephyr", { url: "https://example.com/zephyr.git", revision: "v4.4.0" }), commented);
+
+      // The other repository has another name on the server.
+      const renamed = commented.replace("      remote: up\n", "      repo-path: rtos/zephyr.git\n      remote: up\n");
+      assert.strictEqual(manifestProjects(renamed)[0].url, "https://example.com/rtos/zephyr.git");
+      assert.strictEqual(changeProject(renamed, "zephyr", fork), forked);
+
+      // A project without a line for its remote.
+      const inherited = commented.replace("      remote: up\n", "").replace("  projects:\n", "  defaults:\n    remote: up\n  projects:\n");
+      assert.strictEqual(manifestProjects(inherited)[0].url, "https://example.com/zephyr");
+      assert.strictEqual(changeProject(inherited, "zephyr", { url: fork.url }), inherited.replace("- name: zephyr\n", `- name: zephyr\n      url: ${fork.url}\n`));
+    });
+
+    test("changing the folder leaves the prefix out of the path", () => {
+      const moved = changeProject(commented, "zephyr", { path: "external/rtos/zephyr" });
+      assert.strictEqual(moved, commented.replace("- name: zephyr\n", "- name: zephyr\n      path: rtos/zephyr\n"));
+      assert.strictEqual(manifestProjects(moved!)[0].path, "external/rtos/zephyr");
+      assert.strictEqual(changeProject(moved!, "zephyr", { path: "external/zephyr" }), moved!.replace("rtos/zephyr", "zephyr"));
+      assert.strictEqual(changeProject(commented, "zephyr", { path: "zephyr" }), undefined);
     });
 
     test("changing modules keeps the other lines, comments included", () => {
@@ -173,6 +198,8 @@ manifest:
       assert.strictEqual(setModules(commented, "zephyr", []), undefined, "an empty list would import everything");
       assert.strictEqual(setModules(commented, "my-lib", ["a"]), undefined);
       assert.strictEqual(setRevision(commented, "gone", "main"), undefined);
+      const both = commented.replace("remote: up\n", "remote: up\n      url: https://example.com/zephyr\n");
+      assert.strictEqual(changeProject(both, "zephyr", { url: "https://example.org/zephyr" }), undefined);
       assert.strictEqual(setRevision("manifest: {projects: [{name: a, url: b}]}\n", "a", "main"), undefined);
     });
 
@@ -211,6 +238,9 @@ manifest:
         for (const project of manifestProjects(text)) {
           const changed = setRevision(text, project.name, "main");
           assert.strictEqual(manifestProjects(changed ?? "").find(({ name }) => name === project.name)?.revision, "main", file);
+          const change = { url: "https://example.org/fork", path: [project.prefix, "fork"].filter(Boolean).join("/") };
+          const { url, path: folder } = manifestProjects(changeProject(text, project.name, change) ?? "").find(({ name }) => name === project.name) ?? {};
+          assert.deepStrictEqual({ url, path: folder }, change, file);
           const added = addProject(text, { name: "lib", url: "https://example.com/lib", revision: "main", path: "lib" });
           assert.strictEqual(manifestProjects(added ?? "").at(-1)?.name, "lib", file);
           assert.deepStrictEqual(manifestProjects(removeProject(added!, project.name) ?? "").at(-1)?.name, "lib", file);

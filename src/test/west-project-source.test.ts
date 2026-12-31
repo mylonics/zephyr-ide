@@ -17,11 +17,12 @@ limitations under the License.
 import * as assert from "assert";
 import * as http from "http";
 import type { AddressInfo } from "net";
+import * as vscode from "vscode";
 import { gzipSync } from "zlib";
 import * as download from "../utilities/download";
 import { httpsGet } from "../utilities/download";
 import { isZephyrModule, searchRepositories } from "../setup_utilities/github-repositories";
-import { checkProjectPath, defaultProjectPath, parseRepositoryAddress, repositoryItems } from "../setup_utilities/west-project-source";
+import { askForProjectChange, checkProjectPath, defaultProjectPath, parseRepositoryAddress, repositoryItems } from "../setup_utilities/west-project-source";
 
 suite("Adding a west project", () => {
   test("understands git addresses and GitHub links", () => {
@@ -53,6 +54,36 @@ suite("Adding a west project", () => {
     assert.strictEqual(checkProjectPath("modules/lib/ab", used), undefined);
     for (const folder of ["", "/abs", "C:/x", "../up", "a/../b", "a//b", "a/.", "a b", "modules/lib/a", "Modules/lib/A", "modules/lib/a/sub", "modules"]) {
       assert.ok(checkProjectPath(folder, used), folder);
+    }
+  });
+
+  test("asks for a revision only when the address changes, and returns what is different", async () => {
+    const project = { name: "zephyr", url: "https://example.com/zephyr", revision: "v4.4.0", path: "external/zephyr", prefix: "external" };
+    const original = vscode.window.showInputBox;
+    /** Answers the questions in order. Undefined keeps the value that is there. */
+    const ask = async (...answers: (string | undefined)[]) => {
+      const steps: string[] = [];
+      (vscode.window as any).showInputBox = async ({ value, validateInput }: vscode.InputBoxOptions) => {
+        steps.push(value ?? "");
+        const answer = answers.shift() ?? value ?? "";
+        assert.strictEqual(await validateInput?.(answer), undefined, answer);
+        return answer;
+      };
+      return { change: await askForProjectChange(project, ["app", "external/modules/lib/a"]), steps };
+    };
+    try {
+      assert.deepStrictEqual(await ask(), { change: undefined, steps: ["https://example.com/zephyr", "external/zephyr"] });
+      assert.deepStrictEqual((await ask(undefined, "external/rtos")).change, { path: "external/rtos" });
+      assert.deepStrictEqual(await ask("me/zephyr"),
+        { change: { url: "https://github.com/me/zephyr" }, steps: ["https://example.com/zephyr", "v4.4.0", "external/zephyr"] });
+      assert.deepStrictEqual(await ask("https://github.com/me/zephyr/tree/fix"),
+        { change: { url: "https://github.com/me/zephyr", revision: "fix" }, steps: ["https://example.com/zephyr", "fix", "external/zephyr"] });
+      for (const folder of ["zephyr", "externals/zephyr", "external/modules", "external/../app"]) {
+        await assert.rejects(ask(undefined, folder), folder);
+      }
+      await assert.rejects(ask("zephyr"));
+    } finally {
+      (vscode.window as any).showInputBox = original;
     }
   });
 

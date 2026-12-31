@@ -31,7 +31,7 @@ import type { WestModule } from '../../../setup_utilities/modules';
 import { shortRevision } from '../../../utilities/west-revision';
 import { renderModuleList } from '../../webview_shared/module-list';
 import { indentLines, isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from '../west-yml-draft';
-import { addProject, checkWestManifest, manifestProjects, removeProject, setModules, setRevision, type ManifestProject } from '../west-manifest';
+import { addProject, changeProject, checkWestManifest, manifestProjects, removeProject, setModules, setRevision, type ManifestProject } from '../west-manifest';
 
 @customElement('workspace-app')
 export class WorkspaceApp extends ZephyrLitElement {
@@ -97,6 +97,9 @@ export class WorkspaceApp extends ZephyrLitElement {
         break;
       case 'westProjectAdded':
         this._editWestYml(text => addProject(text, msg.project));
+        break;
+      case 'westProjectChanged':
+        this._editWestYml(text => changeProject(text, msg.name, msg.change));
         break;
       case 'workspaceSetupProgress':
         this._handleProgress(msg.data as SetupProgressData);
@@ -517,8 +520,12 @@ export class WorkspaceApp extends ZephyrLitElement {
               </label>
               <span class="muted-text">${project.source} → <code>${project.path}</code></span>
               ${readOnly ? nothing : html`
-                <vscode-button class="west-project-remove" icon-only icon="trash" title="${panelText("Remove {0}", project.name)}"
-                  @click=${() => this._editWestYml(text => removeProject(text, project.name))}></vscode-button>`}
+                <span class="west-project-actions">
+                  <vscode-button icon-only icon="edit" title="${panelText("Edit the address and folder of {0}", project.name)}"
+                    @click=${() => this._send('editWestProject', { project, others: this._namesAndPaths(projects.filter(other => other !== project)) })}></vscode-button>
+                  <vscode-button icon-only icon="trash" title="${panelText("Remove {0}", project.name)}"
+                    @click=${() => this._editWestYml(text => removeProject(text, project.name))}></vscode-button>
+                </span>`}
             </div>
             ${project.modules ? html`
               <div class="west-project-row">
@@ -537,10 +544,14 @@ export class WorkspaceApp extends ZephyrLitElement {
           </div>`)}
         ${readOnly ? nothing : html`
           <vscode-button secondary icon="add"
-            @click=${() => this._send('addWestProject', { listed: projects.map(({ name, path }) => ({ name, path })) })}>
+            @click=${() => this._send('addWestProject', { listed: this._namesAndPaths(projects) })}>
             ${panelText("Add Project…")}
           </vscode-button>`}
       </div>`;
+  }
+
+  private _namesAndPaths(projects: ManifestProject[]) {
+    return projects.map(({ name, path }) => ({ name, path }));
   }
 
   /** Apply an edit made on the Projects tab to the text. */
@@ -582,7 +593,7 @@ export class WorkspaceApp extends ZephyrLitElement {
               ${panelText("A check mark means that a module is at the revision in the manifest.")}`}
       </p>
       ${modules ? renderModuleList({
-        items: modules.map(module => ({ name: module.name, detail: this._moduleDetail(module), done: module.matches })),
+        items: modules.map(module => ({ name: module.name, folder: module.path, detail: this._moduleDetail(module), done: module.matches })),
         filter: this._moduleFilter,
         selected: this._selectedModules,
         disabled: this._updatingModules,

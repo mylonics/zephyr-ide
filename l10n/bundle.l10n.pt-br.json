@@ -1552,5 +1552,12 @@
   "Ask": "Perguntar",
   "Download without asking": "Baixar sem perguntar",
   "Don't look for missing modules": "Não procurar módulos ausentes",
-  "Tab indents. Press Esc first to move on with Tab.": "Tab recua o texto. Pressione Esc antes para avançar com Tab."
+  "Tab indents. Press Esc first to move on with Tab.": "Tab recua o texto. Pressione Esc antes para avançar com Tab.",
+  "A west update is already running in this workspace.": "Uma atualização do west já está em execução neste espaço de trabalho.",
+  "The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.": "A pasta deve começar com {0}/, porque o west.yml define isso como path-prefix deste projeto.",
+  "Edit {0} in west.yml": "Editar {0} no west.yml",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Endereço do repositório Git. Um link para um branch, tag ou commit no GitHub também funciona.",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Insira um endereço Git, ou owner/name para um repositório no GitHub.",
+  "Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk.": "Pasta no espaço de trabalho do west. O west baixa o projeto novamente em uma pasta nova e deixa a antiga no disco.",
+  "Edit the address and folder of {0}": "Editar o endereço e a pasta de {0}"
 }

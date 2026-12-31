@@ -1552,5 +1552,12 @@
   "Ask": "묻기",
   "Download without asking": "묻지 않고 다운로드",
   "Don't look for missing modules": "누락된 모듈을 찾지 않음",
-  "Tab indents. Press Esc first to move on with Tab.": "Tab 키는 들여쓰기를 합니다. Tab 키로 다음 항목으로 이동하려면 먼저 Esc 키를 누르세요."
+  "Tab indents. Press Esc first to move on with Tab.": "Tab 키는 들여쓰기를 합니다. Tab 키로 다음 항목으로 이동하려면 먼저 Esc 키를 누르세요.",
+  "A west update is already running in this workspace.": "이 작업 영역에서 west update가 이미 실행 중입니다.",
+  "The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.": "west.yml에서 이 프로젝트의 path-prefix로 설정되어 있으므로 폴더는 {0}/(으)로 시작해야 합니다.",
+  "Edit {0} in west.yml": "west.yml에서 {0} 편집",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Git 리포지토리의 주소입니다. GitHub의 브랜치, 태그 또는 커밋 링크도 사용할 수 있습니다.",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Git 주소를 입력하거나, GitHub 리포지토리의 경우 owner/name을 입력하세요.",
+  "Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk.": "west 작업 영역의 폴더입니다. 새 폴더로 바꾸면 west가 프로젝트를 다시 다운로드하고 이전 폴더는 디스크에 남겨 둡니다.",
+  "Edit the address and folder of {0}": "{0}의 주소와 폴더 편집"
 }
