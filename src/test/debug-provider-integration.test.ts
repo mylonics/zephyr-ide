@@ -576,4 +576,75 @@ suite("Debug Provider Integration Test Suite", () => {
             fixture.cleanup();
         }
     });
+
+    const NRF_RUNNERS_YAML = [
+        "elf_file: zephyr/zephyr.elf",
+        "gdb: /sdk/arm-zephyr-eabi-gdb",
+        "runners:",
+        "  - nrfjprog",
+        "  - jlink",
+        "debug-runner: jlink",
+        "args:",
+        "  jlink:",
+        "    - --device=nRF52840_xxAA",
+        "",
+    ].join("\n");
+
+    test("west-debug profile -> its extra args and the build's override reach west debugserver", async () => {
+        const fixture = setupRealWorkspace({ runnersYamlContents: NRF_RUNNERS_YAML });
+        try {
+            writeFileEnsureDir(path.join(fixture.rootPath, ".vscode", "zephyr-ide.json"), JSON.stringify({
+                runnerProfiles: [{
+                    name: "Bench",
+                    flash: { kind: "auto" },
+                    debug: { kind: "west-debug", runner: "nrfjprog", extraArgs: ["--dev-id", "683000123"] },
+                    attach: { kind: "auto" },
+                }],
+            }));
+            fixture.wsConfig.activeSetupState = { setupPath: fixture.rootPath } as any;
+            Object.assign(fixture.wsConfig.projects["blinky"].buildConfigs["build"], {
+                activeProfile: "Bench",
+                bindOverrides: { debug: { extraArgs: ["--softreset"] } },
+            });
+
+            const provider = new ZephyrIdeWestDebugConfigurationProvider(() => fixture.wsConfig, makeFakeContext());
+            let options: any;
+            (provider as any).spawnAndAttachDebugServer = async (o: any, target: any) => {
+                options = o;
+                target.gdbTarget = "localhost:3333";
+                return true;
+            };
+            const start = (extra: object) => provider.resolveDebugConfiguration(undefined, {
+                name: "Zephyr IDE: Debug", type: ZEPHYR_IDE_WEST_DEBUG_TYPE, request: "launch", ...extra,
+            } as vscode.DebugConfiguration);
+
+            assert.ok(await start({}));
+            assert.strictEqual(options.runner, "nrfjprog");
+            assert.deepStrictEqual(options.extraArgs, ["--dev-id", "683000123", "--softreset"]);
+
+            // Args written for one runner are not passed to another.
+            assert.ok(await start({ runner: "jlink" }));
+            assert.strictEqual(options.runner, "jlink");
+            assert.deepStrictEqual(options.extraArgs, []);
+        } finally {
+            fixture.cleanup();
+        }
+    });
+
+    test("a build bound to a launch.json config, or to a runner by an older version -> starts", async () => {
+        const fixture = setupRealWorkspace({ runnersYamlContents: NRF_RUNNERS_YAML });
+        try {
+            const provider = new ZephyrIdeCortexDebugConfigurationProvider(() => fixture.wsConfig, makeFakeContext());
+            for (const bind of ["My board", "runner:jlink"]) {
+                fixture.wsConfig.projectStates["blinky"].buildStates!["build"] = { localBinds: { debug: bind } } as any;
+                const result = await provider.resolveDebugConfiguration(undefined, {
+                    name: "My board", type: ZEPHYR_IDE_CORTEX_DEBUG_TYPE, request: "launch",
+                } as vscode.DebugConfiguration) as any;
+                assert.strictEqual(result?.servertype, "jlink", `local bind "${bind}"`);
+                assert.strictEqual(result.device, "nRF52840_xxAA");
+            }
+        } finally {
+            fixture.cleanup();
+        }
+    });
 });
