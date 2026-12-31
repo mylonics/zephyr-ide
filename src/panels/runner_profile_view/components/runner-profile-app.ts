@@ -207,6 +207,11 @@ export class RunnerProfileApp extends ZephyrLitElement {
     this.vscodeApi.postMessage({ command: "duplicateProfile", scope, name });
   }
 
+  private _openBuildDebugSetting(e: Event) {
+    e.preventDefault();
+    this.postCommand("openBuildDebugSetting");
+  }
+
   private _onSelectActiveProfile() {
     // Omit `name` -> host opens the QuickPick.
     this.vscodeApi.postMessage({ command: "setActiveProfile" });
@@ -543,7 +548,8 @@ export class RunnerProfileApp extends ZephyrLitElement {
               ${panelParts(panelText("Workspace profiles live in {0}; user profiles live in the {1} setting. Workspace overrides user on name collision."),
                 html`<code>.vscode/zephyr-ide.json</code>`, html`<code>zephyr-ide.runnerProfiles</code>`)}
               ${d.separateBuildDebugProfile ? nothing : html`
-                <br><span class="scope-section-hint">${panelParts(panelText("Tip: enable {0} to configure Build & Debug separately from Debug."), html`<code>zephyr-ide.separateBuildDebugProfile</code>`)}</span>`}
+                <br><span class="scope-section-hint">${panelParts(panelText("Tip: enable {0} to configure Build & Debug separately from Debug."),
+                  html`<a href="#" @click=${this._openBuildDebugSetting}>zephyr-ide.separateBuildDebugProfile</a>`)}</span>`}
             </p>
           </div>
         </div>

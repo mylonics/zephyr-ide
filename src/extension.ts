@@ -2265,7 +2265,10 @@ export async function activate(context: vscode.ExtensionContext) {
         }
       } else if (
         e.affectsConfiguration("zephyr-ide.runnerProfiles") ||
-        e.affectsConfiguration("zephyr-ide.extraRunners")
+        e.affectsConfiguration("zephyr-ide.extraRunners") ||
+        // These decide which slots and actions the trees and panels show.
+        e.affectsConfiguration("zephyr-ide.separateBuildDebugProfile") ||
+        e.affectsConfiguration("zephyr-ide.activeProjectPanel")
       ) {
         // User-scope runner profiles are read fresh on every lookup (no cache),
         // but the tree views / panels / status bar only re-render on an explicit
