@@ -35,9 +35,9 @@ For a higher-level alternative that does not require any `launch.json` at all, c
 
 ### Bridged runners and external GDB servers
 
-Some runners (nrfjprog, linkserver, esp32, stm32cubeprogrammer, probe-rs) have no native cortex-debug servertype. Use `zephyr-ide-west` for these flows: it spawns `west debugserver --runner <runner>` in the background, reads the GDB port it announces on stdout, and connects cortex-debug as `servertype: "external"`. If the port is not detected within 10 seconds, Zephyr IDE falls back to the runner's default port and emits a warning.
+Some runners (nrfjprog, linkserver, esp32, stm32cubeprogrammer, probe-rs) have no native cortex-debug servertype. For these, both debugger types spawn `west debugserver --runner <runner>` in the background, read the GDB port it announces on stdout, and connect cortex-debug as `servertype: "external"`. If the port is not detected within 10 seconds, Zephyr IDE falls back to the runner's default port and emits a warning.
 
-`zephyr-ide-west` includes curated launch fields for common west arguments. Each field name mirrors its `west debugserver` flag (e.g. `port` → `--port`, `gdbPort` → `--gdb-port`, `device`, `speed`, `config`, `chip`), and its description is tagged with the runner(s) it applies to. `westArgs` is preserved for full passthrough coverage of any flag not yet modeled.
+`zephyr-ide-west` does this for every runner. It includes curated launch fields for common west arguments. Each field name mirrors its `west debugserver` flag (e.g. `port` → `--port`, `gdbPort` → `--gdb-port`, `device`, `speed`, `config`, `chip`), and its description is tagged with the runner(s) it applies to. `westArgs` is preserved for full passthrough coverage of any flag not yet modeled.
 
 To connect to an **already-running** GDB server (Segger Ozone, a vendor IDE, or a manually started server) instead of having Zephyr IDE spawn one, add `"gdbTarget": "host:port"` to the configuration. This suppresses the bridge auto-spawn for bridged runners and passes the address directly to cortex-debug.
 

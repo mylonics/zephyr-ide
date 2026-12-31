@@ -438,13 +438,14 @@ export function serverTypeToRunner(servertype: string | undefined): string | und
 
 /**
  * True when the runner requires west debugserver bridging because there is no
- * native cortex-debug servertype for it.
+ * native cortex-debug servertype for it. False for `external`, where the user
+ * runs the GDB server.
  *
  * Runners that are supported by both west debugserver and cortex-debug native
  * servertypes (for example `bmp`) return false here.
  */
 export function runnerNeedsBridge(runner: string): boolean {
-  return runnerToServerType(runner) === "external";
+  return runner !== "external" && runnerToServerType(runner) === "external";
 }
 
 /**
