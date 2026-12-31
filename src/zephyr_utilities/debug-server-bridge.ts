@@ -157,6 +157,11 @@ export function matchPortAnnouncement(
   return undefined;
 }
 
+/** Arguments of the `west debugserver` command that serves `runner`. */
+export function westDebugServerArgs(runner: string, buildDir: string, extraArgs: string[] = []): string[] {
+  return ["debugserver", "--runner", runner, "--build-dir", buildDir, ...extraArgs];
+}
+
 /**
  * Spawn `west debugserver --runner <runner> --build-dir <buildDir> [extraArgs]`
  * and resolve once a listening port is detected on stdout/stderr, or once
@@ -174,12 +179,7 @@ export async function startWestDebugServer(
   const { setupState, cwd, buildDir, runner } = options;
   const timeoutMs = options.listenTimeoutMs ?? DEFAULT_LISTEN_TIMEOUT_MS;
 
-  const args = [
-    "debugserver",
-    "--runner", runner,
-    "--build-dir", buildDir,
-    ...(options.extraArgs ?? []),
-  ];
+  const args = westDebugServerArgs(runner, buildDir, options.extraArgs);
 
   // Build environment: prepend venv bin so `west` (and any tooling it shells
   // out to: JLinkGDBServerCL, LinkServer, openocd, STM32_Programmer_CLI) is

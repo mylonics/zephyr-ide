@@ -41,6 +41,8 @@ The IDE for Zephyr ships with two built-in debugger types:
 
 With these providers in place, the **Debug**, **Build and Debug**, and **Debug Attach** buttons work out of the box on a freshly-created build — no `launch.json` entries are required.
 
+To see what a debug button starts, right-click **Debug** in the **Active Project** view and choose **Show Debug Configuration**, or use the button of the same name in the Runner Profiles panel. A read-only document shows the full cortex-debug configuration, which setting it comes from, and the `west debugserver` command if one is needed. Nothing is started. You can copy the configuration to `launch.json` as a starting point.
+
 If you do create a `launch.json`, the simplest possible configuration is:
 
 ```json

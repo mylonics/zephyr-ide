@@ -87,7 +87,10 @@ import {
   ZephyrIdeWestDebugConfigurationProvider,
   ZEPHYR_IDE_CORTEX_DEBUG_TYPE,
   ZEPHYR_IDE_WEST_DEBUG_TYPE,
+  createDebugConfiguration,
+  getDebugWorkspaceFolder,
 } from "./zephyr_utilities/debug-provider";
+import { DEBUG_PREVIEW_SCHEME, DebugConfigPreview } from "./zephyr_utilities/debug-config-preview";
 import { getSysbuildDomains, resolveRunnersYamlPath, resolveEffectiveBuildDir } from "./zephyr_utilities/runners-yaml";
 import { formatBindLabel } from "./project_utilities/runner_profiles";
 import { resolveEffectiveDebugBind } from "./project_utilities/debug-bind-resolution";
@@ -405,29 +408,8 @@ async function startDebugSession(
       notifyError("Debug", vscode.l10n.t("No active project or build configuration found"));
       return;
     }
-    const { bind } = effective;
-    const runner = bind.kind === 'cortex-debug' || bind.kind === 'west-debug' ? bind.runner : undefined;
-    // "Auto" in a profile leaves the choice to west; without a profile the
-    // cortex provider picks the runner.
-    const useWest = bind.kind === 'west-debug' || (bind.kind === 'auto' && effective.source === 'profile');
-    const baseName = mode === 'attach' ? "Zephyr IDE: Attach" : "Zephyr IDE: Debug";
-    const inlineCfg: vscode.DebugConfiguration = {
-      type: useWest ? ZEPHYR_IDE_WEST_DEBUG_TYPE : ZEPHYR_IDE_CORTEX_DEBUG_TYPE,
-      name: runner ? `${baseName} (${runner})` : baseName,
-      request: mode === 'attach' ? "attach" : "launch",
-      ...(runner ? { runner } : {}),
-      // Tells the debug provider to look up the profile's `buildDebug` slot too.
-      ...(effective.usedBuildDebugSlot ? { zephyrIdeBuildDebug: true } : {}),
-    };
-    // Prefer the workspace folder whose uri.fsPath matches wsConfig.rootPath (case-insensitive on Windows)
-    const folders = vscode.workspace.workspaceFolders ?? [];
-    const isWindows = process.platform === "win32";
-    const folder = folders.find(f =>
-      isWindows
-        ? f.uri.fsPath.toLowerCase() === wsConfig.rootPath.toLowerCase()
-        : f.uri.fsPath === wsConfig.rootPath
-    ) ?? folders[0];
-    const started = await vscode.debug.startDebugging(folder, inlineCfg);
+    const started = await vscode.debug.startDebugging(
+      getDebugWorkspaceFolder(wsConfig), createDebugConfiguration(effective, mode));
     if (!started) {
       outputInfo("Debug", `${mode === 'attach' ? 'Attach' : 'Debug'} session did not start. Check the Debug Console and the Zephyr IDE output channel for details.`);
     }
@@ -1802,6 +1784,21 @@ export async function activate(context: vscode.ExtensionContext) {
   );
   context.subscriptions.push(
     vscode.debug.registerDebugConfigurationProvider(ZEPHYR_IDE_WEST_DEBUG_TYPE, zephyrIdeWestDebugProvider)
+  );
+
+  const debugConfigPreview = new DebugConfigPreview(() => wsConfig, {
+    [ZEPHYR_IDE_CORTEX_DEBUG_TYPE]: zephyrIdeCortexDebugProvider,
+    [ZEPHYR_IDE_WEST_DEBUG_TYPE]: zephyrIdeWestDebugProvider,
+  });
+  context.subscriptions.push(
+    vscode.workspace.registerTextDocumentContentProvider(DEBUG_PREVIEW_SCHEME, debugConfigPreview),
+    vscode.commands.registerCommand("zephyr-ide.show-debug-config", () => debugConfigPreview.show()),
+    vscode.commands.registerCommand("zephyr-ide.active-view.show-debug-config", (item: any) => {
+      const contextValue: string = item?.contextValue ?? "";
+      return debugConfigPreview.show(
+        contextValue.startsWith("activeProject.debugAttach") ? "attach"
+          : contextValue.startsWith("activeProject.buildDebug") ? "build-debug" : "debug");
+    }),
   );
 
   context.subscriptions.push(

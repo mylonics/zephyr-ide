@@ -1463,5 +1463,18 @@
   "Variables": "Переменные",
   "{0} set": "Задано: {0}",
   "Host/Vendor Tools": "Инструменты хоста и поставщиков",
-  "Add/Modify/Delete": "Добавить/Изменить/Удалить"
+  "Add/Modify/Delete": "Добавить/Изменить/Удалить",
+  "Set by: local bind on this build": "Источник: локальная привязка этой сборки",
+  "Set by: runner profile \"{0}\"": "Источник: профиль раннера \"{0}\"",
+  "Set by: nothing, so the board's defaults are used": "Источник: не задано, используются значения платы по умолчанию",
+  "Build: {0}": "Сборка: {0}",
+  "Debugger: {0}": "Отладчик: {0}",
+  "launch.json has no configuration named \"{0}\".": "В launch.json нет конфигурации с именем \"{0}\".",
+  "This launch.json configuration is started as it is:": "Эта конфигурация launch.json запускается без изменений:",
+  "Zephyr IDE first starts this GDB server and waits for its port:": "Zephyr IDE сначала запускает этот сервер GDB и ожидает его порт:",
+  "Then it starts this debug session:": "Затем запускается этот сеанс отладки:",
+  "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE запускает приведённый ниже сеанс отладки. Его также можно скопировать в launch.json.",
+  "Show the configuration of which action?": "Конфигурацию какого действия показать?",
+  "See what Debug and Attach start for this build, without starting it": "Посмотреть, что запускают «Отладка» и «Подключение» для этой сборки, ничего не запуская",
+  "Show debug configuration": "Показать конфигурацию отладки"
 }

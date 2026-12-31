@@ -526,6 +526,12 @@
       ]
     },
     "menus": {
+      "commandPalette": [
+        {
+          "command": "zephyr-ide.active-view.show-debug-config",
+          "when": "false"
+        }
+      ],
       "view/title": [
         {
           "command": "zephyr-ide.add-project",
@@ -608,6 +614,11 @@
           "command": "zephyr-ide.active-view.set-runner-binding",
           "when": "view == zephyrIdeActiveProject && viewItem =~ /^activeProject\\.(flash|buildFlash|debug|buildDebug|debugAttach)/",
           "group": "inline@1"
+        },
+        {
+          "command": "zephyr-ide.active-view.show-debug-config",
+          "when": "view == zephyrIdeActiveProject && viewItem =~ /^activeProject\\.(debug|buildDebug|debugAttach)/",
+          "group": "1_debug"
         },
         {
           "command": "zephyr-ide.active-view.clean-test-dirs",
@@ -1003,6 +1014,10 @@
         "title": "%zephyr-ide.debug-attach.title%"
       },
       {
+        "command": "zephyr-ide.show-debug-config",
+        "title": "%zephyr-ide.show-debug-config.title%"
+      },
+      {
         "command": "zephyr-ide.build-debug",
         "title": "%zephyr-ide.build-debug.title%"
       },
@@ -1287,6 +1302,10 @@
         "command": "zephyr-ide.active-view.set-runner-binding",
         "title": "%zephyr-ide.active-view.set-runner-binding.title%",
         "icon": "$(target)"
+      },
+      {
+        "command": "zephyr-ide.active-view.show-debug-config",
+        "title": "%zephyr-ide.active-view.show-debug-config.title%"
       },
       {
         "command": "zephyr-ide.active-view.clean-test-dirs",

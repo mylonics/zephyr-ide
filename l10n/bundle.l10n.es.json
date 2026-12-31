@@ -1463,5 +1463,18 @@
   "Variables": "Variables",
   "{0} set": "{0} definidas",
   "Host/Vendor Tools": "Herramientas del host y del proveedor",
-  "Add/Modify/Delete": "Agregar/Modificar/Eliminar"
+  "Add/Modify/Delete": "Agregar/Modificar/Eliminar",
+  "Set by: local bind on this build": "Definido por: vinculación local de esta compilación",
+  "Set by: runner profile \"{0}\"": "Definido por: perfil de runner \"{0}\"",
+  "Set by: nothing, so the board's defaults are used": "Definido por: nada, por lo que se usan los valores predeterminados de la placa",
+  "Build: {0}": "Compilación: {0}",
+  "Debugger: {0}": "Depurador: {0}",
+  "launch.json has no configuration named \"{0}\".": "launch.json no tiene ninguna configuración llamada \"{0}\".",
+  "This launch.json configuration is started as it is:": "Esta configuración de launch.json se inicia tal cual:",
+  "Zephyr IDE first starts this GDB server and waits for its port:": "Zephyr IDE inicia primero este servidor GDB y espera su puerto:",
+  "Then it starts this debug session:": "Después inicia esta sesión de depuración:",
+  "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE inicia la siguiente sesión de depuración. También puede copiarla en launch.json.",
+  "Show the configuration of which action?": "¿De qué acción quiere mostrar la configuración?",
+  "See what Debug and Attach start for this build, without starting it": "Ver qué inician Depurar y Asociar en esta compilación, sin iniciarlo",
+  "Show debug configuration": "Mostrar configuración de depuración"
 }
