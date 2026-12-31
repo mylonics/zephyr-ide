@@ -17,6 +17,7 @@ limitations under the License.
 import * as assert from "assert";
 import * as http from "http";
 import type { AddressInfo } from "net";
+import { gzipSync } from "zlib";
 import { httpsGet } from "../utilities/download";
 import { checkProjectPath, defaultProjectPath, parseRepositoryAddress, repositoryItems } from "../setup_utilities/west-project-source";
 
@@ -94,6 +95,22 @@ suite("Adding a west project", () => {
     } finally {
       first.server.close();
       other.server.close();
+    }
+  });
+
+  test("answers are compressed on the way", async () => {
+    const compressed = gzipSync("größe".repeat(1000));
+    const server = http.createServer((req, res) => {
+      assert.strictEqual(req.headers["accept-encoding"], "gzip");
+      res.writeHead(200, { "content-encoding": "gzip" }).end(req.url === "/" ? compressed : compressed.subarray(0, 20));
+    });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      assert.deepStrictEqual(await httpsGet(`${url}/`), { statusCode: 200, body: "größe".repeat(1000) });
+      await assert.rejects(httpsGet(`${url}/incomplete`));
+    } finally {
+      server.close();
     }
   });
 });
