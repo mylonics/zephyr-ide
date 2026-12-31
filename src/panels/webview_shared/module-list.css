@@ -1,0 +1,50 @@
+.module-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.module-list-toolbar vscode-textfield {
+  flex: 1;
+  min-width: 180px;
+}
+
+.module-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+}
+
+.module-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+.module-list-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+/* The clickable label fills the row up to the detail text. */
+.module-list-row vscode-checkbox {
+  flex: 1;
+}
+
+.module-list-row > vscode-icon {
+  width: 18px;
+  color: var(--vscode-terminal-ansiGreen);
+}
+
+.module-list-row > vscode-icon + span {
+  flex: 1;
+}
+
+.module-list-detail {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}

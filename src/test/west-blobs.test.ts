@@ -21,26 +21,26 @@ import { parseBlobList } from "../setup_utilities/zephyr_ide_install";
 suite("West blob list", () => {
     test("marks a module as fetched only when all of its blobs are present", () => {
         const modules = parseBlobList([
-            "hal_nordic\tA\tsuit/bin/suit_manifest_starter.hex",
-            "nrf_wifi\tA\twifi_fw_bins/default/nrf70.bin",
-            "nrf_wifi\tD\twifi_fw_bins/scan_only/nrf70.bin",
-            "hal_silabs\tD\tsimplicity_sdk/lib.a",
-            "hal_silabs\tA\tsimplicity_sdk/lib2.a",
-            "hal_stm32\tM\tstm32wb/ble.a",
+            "hal_nordic\tA",
+            "nrf_wifi\tA",
+            "nrf_wifi\tD",
+            "hal_silabs\tD",
+            "hal_silabs\tA",
+            "hal_stm32\tM",
         ].join("\n"));
 
-        assert.deepStrictEqual(modules.map(m => [m.moduleName, m.isFetched]), [
-            ["hal_nordic", true],
-            ["nrf_wifi", false],
-            ["hal_silabs", false],
-            ["hal_stm32", false],
+        assert.deepStrictEqual(modules, [
+            { moduleName: "hal_nordic", isFetched: true, fileCount: 1, fetchedCount: 1 },
+            { moduleName: "nrf_wifi", isFetched: false, fileCount: 2, fetchedCount: 1 },
+            { moduleName: "hal_silabs", isFetched: false, fileCount: 2, fetchedCount: 1 },
+            { moduleName: "hal_stm32", isFetched: false, fileCount: 1, fetchedCount: 0 },
         ]);
     });
 
     test("accepts Windows line endings and skips lines that are not blobs", () => {
-        const modules = parseBlobList("WARNING: something about a fetcher\r\nhal_nxp\tA\tlib/a.a\r\n\r\n");
+        const modules = parseBlobList("WARNING: something about a fetcher\r\nhal_nxp\tA\r\n\r\n");
 
-        assert.deepStrictEqual(modules, [{ moduleName: "hal_nxp", isFetched: true, path: "lib/a.a" }]);
+        assert.deepStrictEqual(modules, [{ moduleName: "hal_nxp", isFetched: true, fileCount: 1, fetchedCount: 1 }]);
     });
 
     test("returns nothing for empty output", () => {

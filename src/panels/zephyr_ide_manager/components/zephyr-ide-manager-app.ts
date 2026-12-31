@@ -19,11 +19,13 @@ import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderModuleList } from "../../webview_shared/module-list";
 
 interface BlobModuleInfo {
   moduleName: string;
   isFetched: boolean;
-  path?: string;
+  fileCount: number;
+  fetchedCount: number;
 }
 
 interface SampleProjectInfo {
@@ -50,6 +52,7 @@ interface ManagerData {
 export class ZephyrIDEManagerApp extends ZephyrLitElement {
   @state() private _data: ManagerData | undefined;
   @state() private _blobModules: BlobModuleInfo[] = [];
+  @state() private _blobFilter = "";
   @state() private _blobLoading = false;
   @state() private _selectedBlobs = new Set<string>();
   @state() private _blobInstalling = false;
@@ -84,8 +87,8 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
         this._blobProgress = String(msg.data ?? "");
         break;
       case "blobInstallResult":
+        // The refreshed list that follows drops fetched modules from the selection; failed ones stay selected.
         this._blobInstalling = false;
-        this._selectedBlobs = new Set();
         this._blobProgress = msg.data ? panelText("Blob installation completed.") : panelText("Blob installation failed.");
         break;
     }
@@ -96,22 +99,18 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
     this.postCommand("refresh");
   }
 
-  private _toggleBlob(moduleName: string) {
-    const next = new Set(this._selectedBlobs);
-    if (next.has(moduleName)) {
-      next.delete(moduleName);
-    } else {
-      next.add(moduleName);
-    }
-    this._selectedBlobs = next;
-  }
-
   private _installSelectedBlobs() {
     const modules = Array.from(this._selectedBlobs);
     if (modules.length === 0) { return; }
     this._blobInstalling = true;
     this._blobProgress = "";
     this.vscodeApi.postMessage({ command: "installBlobModules", modules });
+  }
+
+  private _blobDetail({ isFetched, fileCount, fetchedCount }: BlobModuleInfo): string {
+    if (isFetched) { return panelText("Fetched"); }
+    if (fetchedCount > 0) { return panelText("{0} of {1} files fetched", fetchedCount, fileCount); }
+    return fileCount === 1 ? panelText("1 file") : panelText("{0} files", fileCount);
   }
 
   private _renderCommandsSection(commands: ZephyrIdeCommandsInfo) {
@@ -220,7 +219,7 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
                 <vscode-button secondary @click=${() => this.postCommand("modifyBlobs")}>${panelText("Modify JSON List")}</vscode-button>
                 <vscode-button secondary @click=${() => this.postCommand("installBlobsFromJson")}>${panelText("Install from JSON")}</vscode-button>
                 <vscode-button ?disabled=${selectedCount === 0 || this._blobInstalling} @click=${() => this._installSelectedBlobs()}>
-                  ${panelText("Fetch Selected (")}${selectedCount})
+                  ${panelText("Fetch Selected ({0})", selectedCount)}
                 </vscode-button>
               </div>
             </div>
@@ -228,20 +227,14 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
             ${this._blobLoading
               ? html`<div class="inline-status"><vscode-progress-ring></vscode-progress-ring><span>${panelText("Loading blob modules…")}</span></div>`
               : this._blobModules.length > 0
-                ? html`<div class="blob-chip-list">${this._blobModules.map(m => {
-                  const selected = this._selectedBlobs.has(m.moduleName);
-                  const classes = `blob-chip ${m.isFetched ? "fetched" : selected ? "selected" : ""}`;
-                  return html`
-                    <button
-                      class=${classes}
-                      ?disabled=${m.isFetched || this._blobInstalling}
-                      @click=${() => this._toggleBlob(m.moduleName)}
-                      title=${m.path ?? m.moduleName}
-                    >
-                      ${m.moduleName}
-                    </button>
-                  `;
-                })}</div>`
+                ? renderModuleList({
+                  items: this._blobModules.map(m => ({ name: m.moduleName, detail: this._blobDetail(m), done: m.isFetched })),
+                  filter: this._blobFilter,
+                  selected: this._selectedBlobs,
+                  disabled: this._blobInstalling,
+                  onFilter: filter => { this._blobFilter = filter; },
+                  onSelect: selected => { this._selectedBlobs = selected; },
+                })
                 : html`<div class="info-box">${panelText("No west blob modules discovered. Run west update and refresh.")}</div>`}
             ${this._blobProgress ? html`<div class="inline-status">${this._blobInstalling ? html`<vscode-progress-ring></vscode-progress-ring>` : nothing}<span>${this._blobProgress}</span></div>` : nothing}
           </section>

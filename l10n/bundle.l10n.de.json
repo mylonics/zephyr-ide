@@ -420,7 +420,6 @@
   "Failed to switch workspace: {0}": "Arbeitsbereich konnte nicht gewechselt werden: {0}",
   "Failed: {0}": "Fehlgeschlagen: {0}",
   "Falling back to read-only table view.": "Ersatzweise wird eine schreibgeschützte Tabellenansicht verwendet.",
-  "Fetch Selected (": "Ausgewählte abrufen (",
   "Fetch and update Zephyr modules and dependencies defined in the west manifest.": "In west-Manifest definierte Zephyr-Module und Abhängigkeiten abrufen und aktualisieren.",
   "Fetched:": "Abgerufen:",
   "File": "Datei",
@@ -1443,5 +1442,14 @@
   "Uses {0}, the default flash runner of the active build.": "Verwendet {0}, den Standard-Flash-Runner des aktiven Builds.",
   "The active build does not list {0} in runners.yaml, so it may not work with this board.": "Der aktive Build führt {0} nicht in runners.yaml auf, daher funktioniert er möglicherweise nicht mit diesem Board.",
   "Uses {0}, the default debug runner of the active build.": "Verwendet {0}, den Standard-Debug-Runner des aktiven Builds.",
-  "Also used by Build & Debug.": "Wird auch von „Erstellen und debuggen“ verwendet."
+  "Also used by Build & Debug.": "Wird auch von „Erstellen und debuggen“ verwendet.",
+  "Filter modules…": "Module filtern…",
+  "Select all": "Alle auswählen",
+  "Clear selection": "Auswahl aufheben",
+  "No modules match “{0}”.": "Keine Module entsprechen „{0}“.",
+  "Fetched": "Abgerufen",
+  "{0} of {1} files fetched": "{0} von {1} Dateien abgerufen",
+  "1 file": "1 Datei",
+  "{0} files": "{0} Dateien",
+  "Fetch Selected ({0})": "Ausgewählte abrufen ({0})"
 }
