@@ -595,11 +595,13 @@
         },
         {
           "command": "zephyr-ide.disable-automatic-project-target",
-          "when": "view == zephyrIdeActiveProject"
+          "when": "view == zephyrIdeActiveProject && config.zephyr-ide.automaticProjectSelection",
+          "group": "navigation"
         },
         {
           "command": "zephyr-ide.enable-automatic-project-target",
-          "when": "view == zephyrIdeActiveProject"
+          "when": "view == zephyrIdeActiveProject && !config.zephyr-ide.automaticProjectSelection",
+          "group": "navigation"
         }
       ],
       "view/item/context": [
@@ -896,11 +898,13 @@
       },
       {
         "command": "zephyr-ide.disable-automatic-project-target",
-        "title": "%zephyr-ide.disable-automatic-project-target.title%"
+        "title": "%zephyr-ide.disable-automatic-project-target.title%",
+        "icon": "$(unlock)"
       },
       {
         "command": "zephyr-ide.enable-automatic-project-target",
-        "title": "%zephyr-ide.enable-automatic-project-target.title%"
+        "title": "%zephyr-ide.enable-automatic-project-target.title%",
+        "icon": "$(lock)"
       },
       {
         "command": "zephyr-ide.create-project",
