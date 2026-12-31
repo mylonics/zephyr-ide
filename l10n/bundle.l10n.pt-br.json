@@ -739,6 +739,7 @@
   "Path to the toolchain directory": "Caminho para o diretório da toolchain",
   "Pending Restart": "Reinicialização Pendente",
   "Per-build custom variable ({0})": "Variável personalizada por build ({0})",
+  "The projects were not saved, because .vscode/zephyr-ide.json can't be read or written: {0}": "Os projetos não foram salvos porque não é possível ler ou gravar .vscode/zephyr-ide.json: {0}",
   "Per-build extra args override": "Substituição de argumentos extras por build",
   "Per-project custom variable ({0})": "Variável personalizada por projeto ({0})",
   "Pick Additional Board Directory": "Escolher Diretório de Placas Adicional",

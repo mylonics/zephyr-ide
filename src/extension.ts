@@ -2545,6 +2545,7 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.select-existing-west-workspace", async () => {
       await selectExistingWestWorkspace(context, wsConfig, globalConfig);
+      void vscode.commands.executeCommand("zephyr-ide.update-web-view");
       // Refresh the setup panel if it's open
       if (SetupPanel.currentPanel) {
         SetupPanel.currentPanel.updateContent(wsConfig, globalConfig);
