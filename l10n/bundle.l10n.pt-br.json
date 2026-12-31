@@ -1451,5 +1451,17 @@
   "{0} of {1} files fetched": "{0} de {1} arquivos buscados",
   "1 file": "1 arquivo",
   "{0} files": "{0} arquivos",
-  "Fetch Selected ({0})": "Buscar Selecionados ({0})"
+  "Fetch Selected ({0})": "Buscar Selecionados ({0})",
+  "Fetching blobs for {0}...": "Buscando blobs de {0}...",
+  "Fetched blobs for {0} module(s).": "Blobs buscados para {0} módulo(s).",
+  "None": "Nenhum",
+  "Starting blob installation...": "Iniciando a instalação de blobs...",
+  "{0} in progress…": "{0} em andamento…",
+  "not set": "não definida",
+  "Configuration Files": "Arquivos de configuração",
+  "Build Arguments": "Argumentos de build",
+  "Variables": "Variáveis",
+  "{0} set": "{0} definidas",
+  "Host/Vendor Tools": "Ferramentas do Host e de fornecedores",
+  "Add/Modify/Delete": "Adicionar/Modificar/Excluir"
 }

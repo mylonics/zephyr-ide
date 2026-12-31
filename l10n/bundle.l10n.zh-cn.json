@@ -1451,5 +1451,17 @@
   "{0} of {1} files fetched": "已获取 {0}/{1} 个文件",
   "1 file": "1 个文件",
   "{0} files": "{0} 个文件",
-  "Fetch Selected ({0})": "获取选中项（{0}）"
+  "Fetch Selected ({0})": "获取选中项（{0}）",
+  "Fetching blobs for {0}...": "正在获取 {0} 的二进制组件...",
+  "Fetched blobs for {0} module(s).": "已获取 {0} 个模块的二进制组件。",
+  "None": "无",
+  "Starting blob installation...": "正在开始安装二进制组件...",
+  "{0} in progress…": "{0} 正在进行…",
+  "not set": "未设置",
+  "Configuration Files": "配置文件",
+  "Build Arguments": "构建参数",
+  "Variables": "变量",
+  "{0} set": "已设置 {0} 个",
+  "Host/Vendor Tools": "主机/厂商工具",
+  "Add/Modify/Delete": "添加/编辑/删除"
 }

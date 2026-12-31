@@ -143,10 +143,10 @@ export class ActiveProjectView implements vscode.TreeDataProvider<ActiveProjectI
 
     const flashProfile = activeProfile
       ? formatBindLabel(activeProfile.flash, activeBuild && getBindOverride(activeBuild, "flash")) + localSuffix
-      : "None";
+      : vscode.l10n.t("None");
     const debugProfile = activeProfile
       ? formatBindLabel(activeProfile.debug, activeBuild && getBindOverride(activeBuild, "debug")) + localSuffix
-      : "None";
+      : vscode.l10n.t("None");
     const buildDebugProfile = separateBuildDebug && activeProfile && activeBuild
       ? (() => {
         const effective = getEffectiveBuildDebugBind(activeProfile, activeBuild);
@@ -155,7 +155,7 @@ export class ActiveProjectView implements vscode.TreeDataProvider<ActiveProjectI
       : debugProfile;
     const attachProfile = activeProfile
       ? formatBindLabel(activeProfile.attach, activeBuild && getBindOverride(activeBuild, "attach")) + localSuffix
-      : "None";
+      : vscode.l10n.t("None");
 
     const flashDisplay = slotDesc("flash", flashProfile);
     const debugDisplay = slotDesc("debug", debugProfile);
@@ -190,11 +190,11 @@ export class ActiveProjectView implements vscode.TreeDataProvider<ActiveProjectI
 
     const items: ActiveProjectItem[] = [];
     if (showBuildPristine) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build Pristine"), "project", activeBuild ? activeBuild.name : "None",
+      items.push(new ActiveProjectItem(vscode.l10n.t("Build Pristine"), "project", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
         buildPristineContextValue, "zephyr-ide.build-pristine"));
     }
     if (showBuild) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build"), "project", activeBuild ? activeBuild.name : "None",
+      items.push(new ActiveProjectItem(vscode.l10n.t("Build"), "project", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
         buildContextValue, "zephyr-ide.build"));
     }
     if (showFlash) {
@@ -224,7 +224,7 @@ export class ActiveProjectView implements vscode.TreeDataProvider<ActiveProjectI
     }
 
     if (showBuildDashboard) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build Dashboard"), "dashboard", activeBuild ? activeBuild.name : "None",
+      items.push(new ActiveProjectItem(vscode.l10n.t("Build Dashboard"), "dashboard", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
         'activeProject.buildDashboard', "zephyr-ide.run-dashboard"));
     }
 

@@ -177,7 +177,7 @@ export class BuildSection extends ZephyrLitElement {
     const isThisActive = this.activeAction === action;
     const otherActive = this.activeAction !== null && !isThisActive;
     const buttonIcon = isThisActive ? 'sync' : icon;
-    const buttonTitle = isThisActive ? `${title} in progress…` : title;
+    const buttonTitle = isThisActive ? panelText("{0} in progress…", title) : title;
     return html`
       <vscode-button
         ?secondary=${style === 'secondary'}
@@ -420,14 +420,14 @@ export class BuildSection extends ZephyrLitElement {
         : nothing}
           <span class="info-item">
             <span class="info-item-label">${panelText("Optimization:")}</span>
-            <span class="info-item-value">${b.compilerOptimization ?? "not set"}</span>
+            <span class="info-item-value">${b.compilerOptimization ?? panelText("not set")}</span>
           </span>
         </div>
 
         <div class="build-card-body">
           ${this._collapsibleSection(
           "config",
-          "Configuration Files",
+          panelText("Configuration Files"),
           `${kconfigCount} kconfig, ${overlayCount} overlay`,
           html`<config-file-group
               idPrefix="build-${b.name}"
@@ -443,7 +443,7 @@ export class BuildSection extends ZephyrLitElement {
 
           ${this._collapsibleSection(
           "args",
-          "Build Arguments",
+          panelText("Build Arguments"),
           `${westArgCount} west, ${cmakeArgCount} cmake`,
           html`
               <div class="variables-section">
@@ -489,8 +489,8 @@ export class BuildSection extends ZephyrLitElement {
 
           ${this._collapsibleSection(
           "variables",
-          "Variables",
-          `${Object.keys(this.buildVars ?? {}).length} set`,
+          panelText("Variables"),
+          panelText("{0} set", Object.keys(this.buildVars ?? {}).length),
           html`
               <div class="variables-section">
                 <div class="section-row-header">
@@ -514,8 +514,8 @@ export class BuildSection extends ZephyrLitElement {
 
           ${this._collapsibleSection(
           "runners",
-          "Runner Profile",
-          b.activeProfile ?? "(none)",
+          panelText("Runner Profile"),
+          b.activeProfile ?? panelText("None"),
           html`
             ${this._renderRunnerProfile()}
             ${this._renderRunnersYamlHint()}

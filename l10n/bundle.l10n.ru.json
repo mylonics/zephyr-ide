@@ -1451,5 +1451,17 @@
   "{0} of {1} files fetched": "Получено файлов: {0} из {1}",
   "1 file": "1 файл",
   "{0} files": "Файлов: {0}",
-  "Fetch Selected ({0})": "Получить выбранные ({0})"
+  "Fetch Selected ({0})": "Получить выбранные ({0})",
+  "Fetching blobs for {0}...": "Получение блобов для {0}...",
+  "Fetched blobs for {0} module(s).": "Блобы получены, модулей: {0}.",
+  "None": "Нет",
+  "Starting blob installation...": "Запуск установки блобов...",
+  "{0} in progress…": "{0}: выполняется…",
+  "not set": "не задано",
+  "Configuration Files": "Файлы конфигурации",
+  "Build Arguments": "Аргументы сборки",
+  "Variables": "Переменные",
+  "{0} set": "Задано: {0}",
+  "Host/Vendor Tools": "Инструменты хоста и поставщиков",
+  "Add/Modify/Delete": "Добавить/Изменить/Удалить"
 }

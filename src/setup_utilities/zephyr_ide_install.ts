@@ -826,7 +826,7 @@ export async function installBlobModulesInteractive(
             allOk = false;
             continue;
         }
-        _onBlobProgress.fire(`Fetching blobs for ${moduleName}...`);
+        _onBlobProgress.fire(vscode.l10n.t("Fetching blobs for {0}...", moduleName));
         outputInfo("Zephyr IDE Blobs", `Fetching blobs for module '${moduleName}'...`);
         const ok = await executeTaskHelperInPythonEnv(
             setupState,
@@ -843,7 +843,7 @@ export async function installBlobModulesInteractive(
     if (!allOk) {
         notifyError("Zephyr IDE Blobs", vscode.l10n.t("One or more blob modules failed to fetch. Check the Zephyr IDE output for details."));
     } else {
-        _onBlobProgress.fire(`Fetched blobs for ${modules.length} module(s).`);
+        _onBlobProgress.fire(vscode.l10n.t("Fetched blobs for {0} module(s).", modules.length));
         outputInfo("Zephyr IDE Blobs", `Fetched blobs for ${modules.length} module(s).`);
     }
     return allOk;
