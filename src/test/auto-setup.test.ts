@@ -22,12 +22,17 @@ import * as path from "path";
 import * as vscode from "vscode";
 
 import {
+    adoptExistingWorkspace,
     describeMissing,
     detectExistingWorkspace,
     formatDetectedWorkspace,
     getAutoSetupMode,
+    markDirectoryAsSetup,
     resolveAutoSetupPath,
 } from "../setup_utilities/auto-setup";
+import { setSetupState, setWorkspaceState } from "../setup_utilities/state-management";
+import { generateSetupState, WorkspaceConfig } from "../setup_utilities/types";
+import { loadProjectsFromFile } from "../setup_utilities/workspace-config";
 import { parseWestConfigZephyrBase } from "../setup_utilities/west-config-parser";
 import { parseWorkspaceSetupCommandOptions } from "../setup_utilities/workspace-setup";
 import { normalizePath } from "./test-runner";
@@ -168,6 +173,78 @@ suite("Auto Setup Test Suite", () => {
 
         assert.strictEqual((await detectExistingWorkspace(appDir, appDir)).topDir, undefined);
         assert.strictEqual(normalizePath((await detectExistingWorkspace(appDir, topDir)).topDir ?? ""), normalizePath(topDir));
+    });
+
+    suite("binding a folder that already has projects", () => {
+        const project = {
+            name: "app", relPath: "app", confFiles: { config: [], overlay: [] }, twisterConfigs: {},
+            buildConfigs: { nrf: { name: "nrf", board: "nrf52840dk/nrf52840", westBuildArgs: [], westBuildCMakeArgs: [], confFiles: { config: [], overlay: [] } } },
+        };
+        const jsonPath = () => path.join(topDir, ".vscode", "zephyr-ide.json");
+        const readJson = () => fs.readJsonSync(jsonPath());
+
+        function fakeContext(): vscode.ExtensionContext {
+            const memento = () => {
+                const values = new Map<string, unknown>();
+                return {
+                    get: (key: string, fallback?: unknown) => values.has(key) ? values.get(key) : fallback,
+                    update: async (key: string, value: unknown) => { values.set(key, value); },
+                    keys: () => [...values.keys()],
+                };
+            };
+            return {
+                workspaceState: memento(), globalState: memento(), subscriptions: [], extensionPath: topDir,
+                environmentVariableCollection: { replace: () => undefined, prepend: () => undefined, append: () => undefined, delete: () => undefined, clear: () => undefined },
+            } as unknown as vscode.ExtensionContext;
+        }
+
+        function unboundConfig(): WorkspaceConfig {
+            return { rootPath: topDir, projects: {}, projectStates: {} };
+        }
+
+        setup(() => {
+            createCompleteWorkspace();
+            fs.outputJsonSync(jsonPath(), { projects: { app: project }, runnerProfiles: [{ name: "bench" }] });
+        });
+
+        test("mark-as-setup keeps the projects in zephyr-ide.json", async () => {
+            const wsConfig = unboundConfig();
+            await markDirectoryAsSetup(fakeContext(), wsConfig, {}, topDir, "Test", { applyWorkspaceFiles: false });
+            assert.deepStrictEqual(Object.keys(readJson().projects), ["app"]);
+            assert.deepStrictEqual(Object.keys(wsConfig.projects), ["app"]);
+            assert.strictEqual(wsConfig.activeProject, "app");
+            assert.strictEqual(readJson().runnerProfiles[0].name, "bench");
+        });
+
+        test("adopting an existing workspace keeps the projects in zephyr-ide.json", async () => {
+            const wsConfig = unboundConfig();
+            const info = await detectExistingWorkspace(topDir);
+            assert.ok(await adoptExistingWorkspace(fakeContext(), wsConfig, {}, info, "Test", { applyWorkspaceFiles: false }));
+            assert.deepStrictEqual(Object.keys(readJson().projects), ["app"]);
+            assert.deepStrictEqual(Object.keys(wsConfig.projects), ["app"]);
+        });
+
+        test("binding to a workspace that is already registered keeps the projects", async () => {
+            const wsConfig = unboundConfig();
+            const registered = { ...generateSetupState(topDir), initialized: true };
+            await setSetupState(fakeContext(), wsConfig, { setupStateDictionary: { [topDir]: registered } }, topDir, { applyWorkspaceFiles: false });
+            assert.deepStrictEqual(Object.keys(readJson().projects), ["app"]);
+        });
+
+        test("removing the last project is still saved", async () => {
+            const wsConfig: WorkspaceConfig = { ...unboundConfig(), activeSetupState: { ...generateSetupState(topDir), initialized: true } };
+            await loadProjectsFromFile(wsConfig);
+            wsConfig.projects = {};
+            await setWorkspaceState(fakeContext(), wsConfig);
+            assert.deepStrictEqual(readJson().projects, {});
+        });
+
+        test("an unreadable zephyr-ide.json is left for the user to fix", async () => {
+            fs.writeFileSync(jsonPath(), '{ "projects": { "app": ');
+            const wsConfig: WorkspaceConfig = { ...unboundConfig(), activeSetupState: { ...generateSetupState(topDir), initialized: true } };
+            await setWorkspaceState(fakeContext(), wsConfig);
+            assert.strictEqual(fs.readFileSync(jsonPath(), "utf8"), '{ "projects": { "app": ');
+        });
     });
 
     test("resolveAutoSetupPath expands ${workspaceFolder} and relative paths", () => {

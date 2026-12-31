@@ -22,7 +22,7 @@ import * as crypto from "crypto";
 import { getRootPathFs, reloadEnvironmentVariables, isWSL, getPlatformName, syncActiveRunnerDiscoveryKey } from "../utilities/utils";
 import { initializeDtsExtIfReady } from "./dts_interface";
 import { GlobalConfig, WorkspaceConfig, SetupState, generateSetupState, isActiveWorkspaceInitialized } from "./types";
-import { loadProjectsFromFile, setWorkspaceSettings, generateGitIgnore, generateExtensionsRecommendations } from "./workspace-config";
+import { haveProjectsBeenLoaded, loadProjectsFromFile, setWorkspaceSettings, generateGitIgnore, generateExtensionsRecommendations } from "./workspace-config";
 import { readZephyrIdeJson, writeZephyrIdeJson } from "./zephyr_ide_json";
 import { splitArgs } from "../project_utilities/runner_profiles";
 import { outputError } from "../utilities/output";
@@ -675,10 +675,24 @@ export async function migrateLegacyRunnersToProfiles(
 
 export async function setWorkspaceState(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig) {
   const filePath = path.join(wsConfig.rootPath, ".vscode", "zephyr-ide.json");
+  const projectCount = () => Object.keys(wsConfig.projects ?? {}).length;
+  // Binding a folder to a workspace saves state before anything has read the
+  // folder's projects (they load only once a workspace is initialized). Read
+  // them now; writing the empty in-memory list would delete every project in
+  // a committed zephyr-ide.json.
+  let projectsKnown = projectCount() > 0 || haveProjectsBeenLoaded(wsConfig);
+  if (isActiveWorkspaceInitialized(wsConfig) && !projectsKnown && fs.pathExistsSync(filePath)) {
+    try {
+      await loadProjectsFromFile(wsConfig);
+      projectsKnown = true;
+    } catch {
+      // Already reported by loadProjectsFromFile. Leave the unreadable file
+      // for the user to fix rather than replacing it.
+    }
+  }
   // Do not create the file just to hold an empty project list: binding a
   // folder to a workspace alone writes nothing into it.
-  const hasProjects = Object.keys(wsConfig.projects ?? {}).length > 0;
-  if (isActiveWorkspaceInitialized(wsConfig) && (hasProjects || fs.pathExistsSync(filePath))) {
+  if (isActiveWorkspaceInitialized(wsConfig) && (projectCount() > 0 || (projectsKnown && fs.pathExistsSync(filePath)))) {
     // Merge the projects field into any existing zephyr-ide.json so we don't
     // wipe out other top-level keys (e.g. `toolchains`, `blobs`, custom vars)
     // that the user may have added or that other helpers manage.

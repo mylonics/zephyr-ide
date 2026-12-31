@@ -307,6 +307,18 @@ export async function getVariable(config: WorkspaceConfig, variable_name: string
   }
 }
 
+/** Configs whose `projects` came from (or were compared with) `.vscode/zephyr-ide.json`. */
+const configsWithLoadedProjects = new WeakSet<WorkspaceConfig>();
+
+/**
+ * Whether `loadProjectsFromFile` has completed for this config. While it has
+ * not, an empty `config.projects` means "not read yet", not "no projects", so
+ * it must not be written over the projects in `zephyr-ide.json`.
+ */
+export function haveProjectsBeenLoaded(config: WorkspaceConfig): boolean {
+  return configsWithLoadedProjects.has(config);
+}
+
 export async function loadProjectsFromFile(config: WorkspaceConfig) {
   const zephyrIdeSettingFilePath = path.join(config.rootPath, ".vscode", "zephyr-ide.json");
   try {
@@ -322,6 +334,7 @@ export async function loadProjectsFromFile(config: WorkspaceConfig) {
         await markZephyrIdeJsonWrite(() => fs.outputFile(zephyrIdeSettingFilePath, JSON.stringify(object, null, 2)));
       }
     }
+    configsWithLoadedProjects.add(config);
   } catch (error) {
     outputError("Workspace Config", `Failed to load .vscode/zephyr-ide.json: ${String(error)}`);
     throw error;
