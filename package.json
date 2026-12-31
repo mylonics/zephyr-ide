@@ -526,9 +526,20 @@
     },
     "viewsWelcome": [
       {
-        "view": "welcome",
-        "contents": "%welcome.contents%",
-        "when": "config.git.enabled && git.state == initialized && workbenchState == empty"
+        "view": "zephyrIdeWestWorkspaces",
+        "contents": "%zephyrIdeWestWorkspaces.welcome%"
+      },
+      {
+        "view": "zephyrIdeProjects",
+        "contents": "%zephyrIdeProjects.welcome%"
+      },
+      {
+        "view": "zephyrIdeProjectStatus",
+        "contents": "%zephyrIdeProjectStatus.welcome%"
+      },
+      {
+        "view": "zephyrIdeActiveProject",
+        "contents": "%zephyrIdeActiveProject.welcome%"
       }
     ],
     "viewsContainers": {
@@ -543,7 +554,151 @@
     "menus": {
       "commandPalette": [
         {
+          "command": "zephyr-ide.active-view.kconfig",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.active-view.build-pristine",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.active-view.build-flash",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.active-view.build-debug",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.active-view.open-project-details",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.active-view.set-runner-binding",
+          "when": "false"
+        },
+        {
           "command": "zephyr-ide.active-view.show-debug-config",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.active-view.clean-test-dirs",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.west-workspace.activate",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.west-workspace.deselect",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.west-workspace.delete",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.add-file",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.delete-file",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.open-board-dtc",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.open-board-dir",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.open-main",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.open-cmake",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.open-project-details",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.modify-build-args",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.modify-test-args",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.select",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.open-project-details",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.add-build",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.add-test",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.delete-project",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.build",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.build-pristine",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.config",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.delete-build",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.test",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.delete-test",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.set-build-profile",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.set-workspace-build-profile",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.save-build-profile-to-workspace",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.tree-view.reset-build-profile",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.open-setup-panel-workspace",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.open-setup-panel-sdk",
           "when": "false"
         }
       ],

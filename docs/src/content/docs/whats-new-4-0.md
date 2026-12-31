@@ -18,7 +18,7 @@ Runner Profiles replace that model. A **Runner Profile** is a named, reusable `{
 - **Profiles are named and reusable.** Create a profile for your J-Link, another for your OpenOCD ST-Link, a third for your Black Magic Probe, and switch between them per-build with a single click.
 - **Three slots per profile: Flash, Debug, Attach.** Each slot independently chooses between `auto` (use `runners.yaml` defaults), `runner` (name a specific Zephyr runner with optional `extraArgs`), or `launch` (reference a `launch.json` config by name — Debug and Attach only).
 - **Variable substitution in runner args.** `extraArgs` supports `${workspaceFolder}`, `${buildFolder}`, `${board}`, `${cmake:VAR}`, `${kconfig:VAR}`, `${env:VAR}`, and custom build/project variables, so a profile can be truly portable across boards and environments.
-- **Dedicated Runner Profile panel.** The **`Zephyr IDE: Open Runner Profile Panel`** command opens a full CRUD UI listing workspace-scope and user-scope profiles side by side, with a usage badge on each card showing how many builds reference it.
+- **Dedicated Runner Profile panel.** The **`Zephyr IDE: Open Runner Profiles`** command opens a full CRUD UI listing workspace-scope and user-scope profiles side by side, with a usage badge on each card showing how many builds reference it.
 - **No `launch.json` required.** The built-in debug providers (`zephyr-ide-cortex` for cortex-debug/bmp-debug and `zephyr-ide-west` for west debugserver) read `runners.yaml` from the active build and start debug sessions automatically. A Runner Profile is optional — builds without one continue to use `runners.yaml` defaults.
 
 ### West debugserver options expanded

@@ -37,6 +37,7 @@ import {
   setActiveDiscoveredRunnerKey,
   setDiscoveredRunners,
 } from "../project_utilities/runner_selector";
+import { showInputBox, showQuickPick } from "./multistepQuickPick";
 export type { ShellCommandResult } from "./output";
 
 /**
@@ -460,13 +461,13 @@ export async function getRootPath(first = false) {
       return rootPaths[0].uri;
     }
 
-    const pickOptions: vscode.QuickPickOptions = {
-      ignoreFocusOut: true,
-      placeHolder: vscode.l10n.t("Select Workspace Root"),
-    };
     const roots: vscode.QuickPickItem[] = rootPaths.map(x => ({ label: x.name, description: x.uri.fsPath }));
 
-    const selectedRoot = await vscode.window.showQuickPick(roots, pickOptions);
+    const selectedRoot = await showQuickPick({
+      title: vscode.l10n.t("Select Workspace Folder"),
+      placeholder: vscode.l10n.t("Select the folder to use with Zephyr IDE"),
+      items: roots,
+    });
     if (selectedRoot && selectedRoot.description) {
       return vscode.Uri.file(selectedRoot.description);
     }
@@ -579,7 +580,8 @@ export async function resolveConfigInputs(
         value = await vscode.commands.executeCommand<string>(def.command, def.args);
         break;
       case 'promptString':
-        value = await vscode.window.showInputBox({
+        value = await showInputBox({
+          title: config.name,
           prompt: def.description,
           value: def.default,
           password: def.password,
@@ -592,19 +594,11 @@ export async function resolveConfigInputs(
             ? { label: opt }
             : { label: opt.label ?? opt.value, description: opt.label ? opt.value : undefined }
         );
-        const picked = await new Promise<vscode.QuickPickItem | undefined>(resolve => {
-          const qp = vscode.window.createQuickPick();
-          qp.items = items;
-          qp.placeholder = def.description;
-          if (def.default) {
-            const defaultItem = items.find(item => item.label === def.default || item.description === def.default);
-            if (defaultItem) {
-              qp.activeItems = [defaultItem];
-            }
-          }
-          qp.onDidAccept(() => { resolve(qp.activeItems[0]); qp.dispose(); });
-          qp.onDidHide(() => { resolve(undefined); qp.dispose(); });
-          qp.show();
+        const picked = await showQuickPick({
+          title: config.name,
+          placeholder: def.description,
+          items,
+          activeItem: items.find(item => def.default && (item.label === def.default || item.description === def.default)),
         });
         if (picked) {
           const match = rawOptions.find((opt: any) =>
@@ -688,7 +682,9 @@ const _WEST_LABEL_SUFFIX = " (west)";
 
 export async function selectLaunchConfiguration(
   wsConfig: WorkspaceConfig,
-  defaultLabel?: string,
+  title: string,
+  /** The first item. It stands for no choice of its own. */
+  defaultItem?: vscode.QuickPickItem,
   /**
    * Issue #23: when supplied, runners not present in this list are demoted to
    * "(not in board's runners.yaml)" so the user understands which runners the
@@ -707,20 +703,11 @@ export async function selectLaunchConfiguration(
 ): Promise<{ name: string; workspaceFolder?: string; isDefault?: boolean; isRunner?: boolean } | undefined> {
   const configurations = mode === "flash" ? undefined : await getLaunchConfigurations(wsConfig);
 
-  const pickOptions: vscode.QuickPickOptions = {
-    ignoreFocusOut: true,
-    placeHolder: mode === "flash" ? vscode.l10n.t("Select Flash Runner") : vscode.l10n.t("Select Launch Configuration"),
-  };
   const isMultiRoot = (vscode.workspace.workspaceFolders?.length ?? 0) > 1;
   const items: vscode.QuickPickItem[] = [];
 
-  if (defaultLabel) {
-    items.push({
-      label: defaultLabel,
-      detail: mode === "flash"
-        ? vscode.l10n.t("Use the default flash runner from runners.yaml")
-        : vscode.l10n.t("Use Zephyr IDE automatic debug configuration (runners.yaml)"),
-    });
+  if (defaultItem) {
+    items.push(defaultItem);
   }
 
   const availableSet = availableRunners ? new Set(availableRunners) : undefined;
@@ -770,10 +757,14 @@ export async function selectLaunchConfiguration(
     } as vscode.QuickPickItem)));
   }
 
-  const selected = await vscode.window.showQuickPick(items, pickOptions);
+  const selected = await showQuickPick({
+    title,
+    placeholder: mode === "flash" ? vscode.l10n.t("Select a flash runner") : vscode.l10n.t("Select a launch configuration or a runner"),
+    items,
+  });
   if (!selected) { return undefined; }
 
-  if (defaultLabel && selected.label === defaultLabel) {
+  if (selected === defaultItem) {
     return { name: "", isDefault: true };
   }
 

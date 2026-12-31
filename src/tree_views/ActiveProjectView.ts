@@ -190,15 +190,15 @@ export class ActiveProjectView implements vscode.TreeDataProvider<ActiveProjectI
 
     const items: ActiveProjectItem[] = [];
     if (showBuildPristine) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build Pristine"), "project", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
+      items.push(new ActiveProjectItem(vscode.l10n.t("Build Pristine"), "debug-rerun", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
         buildPristineContextValue, "zephyr-ide.build-pristine"));
     }
     if (showBuild) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build"), "project", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
+      items.push(new ActiveProjectItem(vscode.l10n.t("Build"), "play", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
         buildContextValue, "zephyr-ide.build"));
     }
     if (showFlash) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Flash"), "chip", flashDisplay,
+      items.push(new ActiveProjectItem(vscode.l10n.t("Flash"), "zap", flashDisplay,
         flashContextValue, "zephyr-ide.flash"));
     }
     if (showBuildFlash) {

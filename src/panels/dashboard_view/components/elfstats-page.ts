@@ -8,6 +8,7 @@ import { panelText, panelParts } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderEmptyState, renderPageHeader } from "../../webview_shared/page-elements";
 import type { DashboardElfStats } from "../dashboard-data";
 
 @customElement("elfstats-page")
@@ -15,23 +16,16 @@ export class ElfStatsPage extends ZephyrLitElement {
   @property({ attribute: false }) data!: DashboardElfStats;
 
   render() {
-    if (!this.data) {
-      return nothing;
-    }
+    if (!this.data) { return nothing; }
+    const { path, contents } = this.data;
     return html`
-      <h1>${panelText("ELF Stats")}</h1>
-      <p style="font-size:12px;color:var(--vscode-descriptionForeground);margin:0 0 12px">
-        <code>${this.data.path}</code>
-      </p>
-      ${this.data.contents
-        ? html`<pre class="text-viewer">${this.data.contents}</pre>`
-        : html`
-            <div class="empty-state">
-              <span class="codicon codicon-file-binary" style="font-size:24px;opacity:0.5"></span>
-              <p>${panelText("No ELF stats available.")}</p>
-              <p style="font-size:12px">${panelParts(panelText("The {0} file is generated during a normal build."), html`<code>zephyr.stat</code>`)}</p>
-            </div>
-          `}
+      ${renderPageHeader({
+        title: panelText("ELF Stats"),
+        subtitle: html`<button type="button" class="link-button" @click=${() => this.postCommand("openMemorySymbol", { path })}>${path}</button>`,
+      })}
+      ${contents ? html`<pre class="text-viewer">${contents}</pre>` : renderEmptyState("file-binary", panelText("No ELF Stats"), {
+        text: panelParts(panelText("The {0} file is generated during a normal build."), html`<code>zephyr.stat</code>`),
+      })}
     `;
   }
 }

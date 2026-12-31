@@ -7,7 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 import { panelText, panelParts } from "../../webview_shared/panel-text";
 import { html, nothing, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { live } from "lit/directives/live.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderBadge, renderEmptyState, renderIcon, renderLoading, renderNotice, renderPageHeader } from "../../webview_shared/page-elements";
+import { renderSourceFiles, renderViewTabs } from "./dashboard-elements";
 import type { DashboardKconfigEntry } from "../dashboard-data";
 
 /**
@@ -184,6 +187,7 @@ export class KconfigPage extends ZephyrLitElement {
   /** True while a reload (discard + re-parse) is in progress — disables all
    * interactive controls so the user cannot edit while the tree is stale. */
   @state() private _reloading = false;
+  @state() private _sourceFilesOpen = false;
   /** True from when the "Build & Re-parse" button is clicked until the
    * extension posts back `kconfigExternalDone` after the build finishes. */
   @state() private _building = false;
@@ -264,9 +268,77 @@ export class KconfigPage extends ZephyrLitElement {
       "_viewMode", "_history", "_historyIndex", "_lastSaveTarget",
     ];
     if (persistKeys.some((k) => changed.has(k))) { this._persistState(); }
+
+    if ((changed.has("_saveMenuOpen") && this._saveMenuOpen) || (changed.has("_contextMenu") && this._contextMenu)) {
+      this.querySelector<HTMLElement>(".menu .menu-item")?.focus();
+    }
+    this._keepContextMenuInside();
+    this._keepTreeTabStop();
   }
 
-  /** Alt+Left/Right navigate history; Esc clears the filter. */
+  /** The context menu opens at the pointer, which can be close to the edge of the window. */
+  private _keepContextMenuInside(): void {
+    const menu = this._contextMenu && this.querySelector<HTMLElement>(".context-menu");
+    if (!menu || !this._contextMenu) { return; }
+    const { width, height } = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(0, Math.min(this._contextMenu.x, window.innerWidth - width - 4))}px`;
+    menu.style.top = `${Math.max(0, Math.min(this._contextMenu.y, window.innerHeight - height - 4))}px`;
+  }
+
+  // ------------------------------------------------------------------
+  // Keyboard access to the tree and the menus
+  // ------------------------------------------------------------------
+
+  private get _treeRows(): HTMLElement[] {
+    return [...this.querySelectorAll<HTMLElement>(".kconfig-tree-row")];
+  }
+
+  /** Tab goes to one row of the tree; the arrow keys go to the others. */
+  private _keepTreeTabStop(target?: HTMLElement): void {
+    const rows = this._treeRows;
+    const current = target ?? rows.find(row => row.tabIndex === 0) ?? rows.find(row => row.closest(".is-selected")) ?? rows[0];
+    for (const row of rows) { row.tabIndex = row === current ? 0 : -1; }
+  }
+
+  private _onTreeFocus = (e: FocusEvent) => {
+    const row = e.target as HTMLElement;
+    if (row.matches(".kconfig-tree-row")) { this._keepTreeTabStop(row); }
+  };
+
+  private _onTreeKeydown = (e: KeyboardEvent) => {
+    const row = e.target as HTMLElement;
+    // An editor in the row handles its own keys.
+    if (e.altKey || !row.matches(".kconfig-tree-row")) { return; }
+    const rows = this._treeRows;
+    const index = rows.indexOf(row);
+    const item = row.parentElement!;
+    const expanded = item.getAttribute("aria-expanded");
+    const id = Number(item.dataset.nodeId);
+    switch (e.key) {
+      case "ArrowDown": rows[index + 1]?.focus(); break;
+      case "ArrowUp": rows[index - 1]?.focus(); break;
+      case "ArrowRight":
+        if (expanded === "false") { this._toggleExpand(id); } else if (expanded === "true") { rows[index + 1]?.focus(); }
+        break;
+      case "ArrowLeft":
+        if (expanded === "true") { this._toggleExpand(id); } else { item.parentElement?.closest("li")?.querySelector<HTMLElement>(".kconfig-tree-row")?.focus(); }
+        break;
+      case "Enter":
+      case " ": row.click(); break;
+      default: return;
+    }
+    e.preventDefault();
+  };
+
+  private _onMenuKeydown = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") { return; }
+    e.preventDefault();
+    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".menu-item")];
+    const next = items.indexOf(document.activeElement as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1);
+    items[(next + items.length) % items.length]?.focus();
+  };
+
+  /** Alt+Left/Right navigate history; Esc closes the menu, or clears the filter. */
   private _onKeydown = (e: KeyboardEvent) => {
     if (e.altKey && e.key === "ArrowLeft") {
       e.preventDefault();
@@ -274,6 +346,9 @@ export class KconfigPage extends ZephyrLitElement {
     } else if (e.altKey && e.key === "ArrowRight") {
       e.preventDefault();
       void this._historyForward();
+    } else if (e.key === "Escape" && (this._saveMenuOpen || this._contextMenu)) {
+      this._saveMenuOpen = false;
+      this._contextMenu = undefined;
     } else if (e.key === "Escape" && this._filter) {
       this._filter = "";
       this._searchHits = undefined;
@@ -659,23 +734,9 @@ export class KconfigPage extends ZephyrLitElement {
   /** Clicked outside the save menu / context menu: dismiss them.  Wired up
    * via `connectedCallback`. */
   private _onDocumentMouseDown = (e: MouseEvent) => {
-    const root = this.shadowRoot;
-    if (!root) { return; }
-    const path = e.composedPath();
-    if (this._saveMenuOpen) {
-      const inMenu = path.some((n) => {
-        return n instanceof Element
-          && (n.classList?.contains?.("kconfig-save-menu")
-            || n.classList?.contains?.("kconfig-save-button"));
-      });
-      if (!inMenu) { this._saveMenuOpen = false; }
-    }
-    if (this._contextMenu) {
-      const inCtx = path.some((n) => {
-        return n instanceof Element && n.classList?.contains?.("kconfig-ctx-menu");
-      });
-      if (!inCtx) { this._contextMenu = undefined; }
-    }
+    const target = e.target as Element;
+    if (this._saveMenuOpen && !target.closest(".save-control")) { this._saveMenuOpen = false; }
+    if (this._contextMenu && !target.closest(".context-menu")) { this._contextMenu = undefined; }
   };
 
   private async _onReload(): Promise<void> {
@@ -829,82 +890,55 @@ export class KconfigPage extends ZephyrLitElement {
     } catch { /* clipboard may be blocked */ }
   }
 
+  private _renderMenuItem(icon: string, label: unknown, onClick: () => void, { title, after }: { title?: string; after?: unknown } = {}) {
+    return html`
+      <button type="button" class="menu-item" role="menuitem" title=${title ?? nothing} @click=${onClick}>
+        ${renderIcon(icon)}<span class="menu-item-label">${label}</span>${after ?? nothing}
+      </button>`;
+  }
+
+  private _renderSaveTarget(target: KconfigSaveTarget, onClick: () => void) {
+    const isOverride = target.kind === "override";
+    const kinds = { override: panelText("Override"), auto: panelText("Auto"), extra: panelText("Extra") };
+    const note = isOverride ? panelText("Override file (CONF_FILE). Changes will be merged in-place.")
+      : !target.exists ? panelText("File does not exist yet — will be created")
+        : target.kind === "auto" ? panelText("Auto-detected by west (not yet attached to build/project)") : undefined;
+    return this._renderMenuItem(target.absPath === this._lastSaveTarget ? "check" : "file", target.path, onClick, {
+      title: note ? `${target.absPath}\n${note}` : target.absPath,
+      after: html`
+        ${renderBadge(kinds[target.kind], isOverride ? "warning" : "neutral")}
+        ${renderBadge(target.scope === "build" ? panelText("This Build") : panelText("Project"))}
+        ${!target.exists && !isOverride ? renderBadge(panelText("New"), "info") : nothing}`,
+    });
+  }
+
   private _renderContextMenu(): TemplateResult | typeof nothing {
     const ctx = this._contextMenu;
     if (!ctx) { return nothing; }
-    const node = ctx.node;
+    const { node, modified } = ctx;
     const isMenu = this._isMenuLike(node);
+    const separator = html`<hr>`;
+    const run = (action: () => void) => () => { this._contextMenu = undefined; action(); };
     return html`
-      <ul
-        class="kconfig-ctx-menu"
-        role="menu"
-        style="left:${ctx.x}px;top:${ctx.y}px"
-        @mousedown=${(e: Event) => e.stopPropagation()}
-      >
-        ${isMenu
-        ? html`
-            <li class="kconfig-ctx-item" role="menuitem"
-                @click=${() => this._expandSubtree(node)}>
-              <span class="codicon codicon-expand-all"></span>${panelText("Expand subtree")}
-            </li>
-            <li class="kconfig-ctx-item" role="menuitem"
-                @click=${() => this._collapseSubtree(node)}>
-              <span class="codicon codicon-collapse-all"></span>${panelText("Collapse subtree")}
-            </li>
-            <li class="kconfig-ctx-sep" role="separator"></li>`
-        : nothing}
-        ${node.is_symbol && node.name
-        ? html`
-            <li class="kconfig-ctx-item" role="menuitem"
-                @click=${() => { this._contextMenu = undefined; void this._jumpToDefinition(node.name); }}>
-              <span class="codicon codicon-go-to-file"></span>${panelText("Go to definition")}
-            </li>
-            <li class="kconfig-ctx-item" role="menuitem"
-                @click=${() => void this._copyConfigName(node.name)}>
-              <span class="codicon codicon-copy"></span>${panelText("Copy")} <code>CONFIG_${node.name}</code>
-            </li>`
-        : nothing}
-        ${ctx.modified
-        ? html`
-            <li class="kconfig-ctx-sep" role="separator"></li>
-            <li class="kconfig-ctx-item" role="menuitem"
-                @click=${() => { this._contextMenu = undefined; void this._resetSymbol(node.name); }}>
-              <span class="codicon codicon-discard"></span>${panelText("Reset to original")}
-            </li>
-            ${node.is_symbol && !isMenu
-            ? html`
-              <li class="kconfig-ctx-sep" role="separator"></li>
-              <li class="kconfig-ctx-item kconfig-ctx-item-header" role="presentation">
-                ${panelText("Save this symbol to…")}
-              </li>
-              ${this._saveTargetsLoading
-                ? html`<li class="kconfig-ctx-item kconfig-ctx-disabled">
-                  <span class="codicon codicon-loading codicon-modifier-spin"></span> ${panelText("Loading…")}
-                </li>`
-                : (this._saveTargets ?? []).map((t) => {
-                  const badge = t.kind === "override"
-                    ? html`<span class="badge badge-warning">${panelText("override")}</span>`
-                    : html`<span class="badge badge-muted">${t.kind}</span>`;
-                  return html`
-                    <li class="kconfig-ctx-item" role="menuitem"
-                        @click=${() => void this._onSaveSymbolToTarget(node.name, t)}>
-                      <span class="codicon codicon-file"></span>
-                      ${t.path} ${badge}
-                    </li>
-                  `;
-                })}
-              <li class="kconfig-ctx-item" role="menuitem"
-                  @click=${() => void this._onSaveSymbolAsNew(node.name, "build")}>
-                <span class="codicon codicon-new-file"></span>${panelText("New fragment (build)…")}
-              </li>
-              <li class="kconfig-ctx-item" role="menuitem"
-                  @click=${() => void this._onSaveSymbolAsNew(node.name, "project")}>
-                <span class="codicon codicon-new-file"></span>${panelText("New fragment (project)…")}
-              </li>
-            `
-            : nothing}`
-        : nothing}
-      </ul>
+      <div class="menu context-menu" role="menu" @keydown=${this._onMenuKeydown}>
+        ${isMenu ? html`
+          ${this._renderMenuItem("expand-all", panelText("Expand subtree"), () => this._expandSubtree(node))}
+          ${this._renderMenuItem("collapse-all", panelText("Collapse subtree"), () => this._collapseSubtree(node))}` : nothing}
+        ${node.is_symbol && node.name ? html`
+          ${isMenu ? separator : nothing}
+          ${this._renderMenuItem("go-to-file", panelText("Go to definition"), run(() => void this._jumpToDefinition(node.name)))}
+          ${this._renderMenuItem("copy", html`${panelText("Copy")} <code>CONFIG_${node.name}</code>`, () => void this._copyConfigName(node.name))}` : nothing}
+        ${modified ? html`
+          ${separator}
+          ${this._renderMenuItem("discard", panelText("Reset to original"), run(() => void this._resetSymbol(node.name)))}
+          ${node.is_symbol && !isMenu ? html`
+            ${separator}
+            <p class="hint">${panelText("Save this symbol to…")}</p>
+            ${this._saveTargetsLoading ? renderLoading()
+              : (this._saveTargets ?? []).map(target => this._renderSaveTarget(target, () => void this._onSaveSymbolToTarget(node.name, target)))}
+            ${this._renderMenuItem("new-file", panelText("New fragment (build)…"), () => void this._onSaveSymbolAsNew(node.name, "build"))}
+            ${this._renderMenuItem("new-file", panelText("New fragment (project)…"), () => void this._onSaveSymbolAsNew(node.name, "project"))}` : nothing}` : nothing}
+      </div>
     `;
   }
 
@@ -914,279 +948,120 @@ export class KconfigPage extends ZephyrLitElement {
 
   render() {
     if (this._useFallback) { return this._renderFallback(); }
-    if (this._loading && !this._treeRoot) {
-      // If the session was preloaded we keep the shell (toolbar etc.) visible
-      // with an inline spinner so the UI feels faster.
-      if (!this.preloaded) { return this._renderLoading(); }
+    // If the session was preloaded we keep the shell (toolbar etc.) visible
+    // with an inline spinner so the UI feels faster.
+    if (this._loading && !this._treeRoot && !this.preloaded) {
+      return html`${renderPageHeader({ title: "Kconfig" })}${renderLoading(panelText("Loading Kconfig tree…"))}`;
     }
-    if (this._treeError && !this._treeRoot) { return this._renderError(); }
+    if (this._treeError && !this._treeRoot) {
+      return html`${renderPageHeader({ title: "Kconfig" })}${renderNotice("error", this._treeError)}`;
+    }
 
+    const changes = this._changes.length;
     return html`
-      <h1>
-        ${panelText("Kconfig")}
-        ${this._changes.length > 0
-        ? html`<span class="kconfig-header-badge">
-                ${this._changes.length === 1 ? panelText("1 change") : panelText("{0} changes", this._changes.length)}
-              </span>`
-        : nothing}
-      </h1>
-
+      ${renderPageHeader({
+        title: "Kconfig",
+        status: changes ? renderBadge(changes === 1 ? panelText("1 change") : panelText("{0} changes", changes), "warning") : undefined,
+        actions: this._renderActions(),
+      })}
+      ${this._renderStatus()}
       ${this._renderSourceFiles()}
       ${this._renderToolbar()}
-      ${this._renderStatus()}
 
       <div class="kconfig-split">
-        <div class="kconfig-pane kconfig-pane-tree${this._reloading ? " kconfig-pane--reloading" : ""}">
-          ${this._reloading
-        ? html`<div class="kconfig-pane-loading">
-                <span class="codicon codicon-loading codicon-modifier-spin" style="font-size:28px;opacity:0.7"></span>
-                <p>${panelText("Reloading Kconfig tree…")}</p>
-              </div>`
-        : this._loading && !this._treeRoot
-          ? html`<div class="kconfig-pane-loading">
-                <span class="codicon codicon-loading codicon-modifier-spin" style="font-size:28px;opacity:0.7"></span>
-                <p>${panelText("Loading Kconfig tree…")}</p>
-              </div>`
-          : this._viewMode === "tree" ? this._renderTree() : this._renderChanges()}
+        <div class="card kconfig-tree-pane">
+          ${renderViewTabs([
+            { id: "tree", label: panelText("Tree"), title: panelText("Show Kconfig tree") },
+            { id: "changes", label: panelText("Changes"), title: panelText("Show pending changes"), count: changes },
+          ], this._viewMode, mode => {
+            this._viewMode = mode;
+            if (mode === "changes") { void this._refreshChanges(); }
+          })}
+          <div class="kconfig-scroll">
+            ${this._reloading ? renderLoading(panelText("Reloading Kconfig tree…"))
+              : this._loading && !this._treeRoot ? renderLoading(panelText("Loading Kconfig tree…"))
+                : this._viewMode === "tree" ? this._renderTree() : this._renderChanges()}
+          </div>
         </div>
-        <div class="kconfig-pane kconfig-pane-detail">
-          ${this._renderDetail()}
-        </div>
+        <div class="card kconfig-detail">${this._renderDetail()}</div>
       </div>
       ${this._renderContextMenu()}
     `;
   }
 
-  // ------------------------------------------------------------------
-  // Render: Kconfig source file list
-  // ------------------------------------------------------------------
-
-  /** Displays the .conf files that contributed to this build (from
-   * build_info.yml).  Each file is clickable to open it in the editor. */
-  private _renderSourceFiles(): TemplateResult | typeof nothing {
-    const raw = this.kconfigSourceFiles;
-    if (!raw || raw.length === 0) { return nothing; }
-    // Deduplicate while preserving order.
-    const seen = new Set<string>();
-    const files = raw.filter((f) => {
-      const k = f.replace(/\\/g, "/").toLowerCase();
-      if (seen.has(k)) { return false; }
-      seen.add(k);
-      return true;
-    });
-    return html`
-      <details class="source-files-panel">
-        <summary class="source-files-heading">
-          <span class="codicon codicon-file-text" aria-hidden="true"></span>
-          ${panelText("Configuration sources")}
-          <span class="source-files-count">(${files.length})</span>
-        </summary>
-        <ul class="source-files-list">
-          ${files.map((f) => {
-      const display = f.replace(/\\/g, '/').split('/').slice(-2).join('/');
-      return html`
-              <li class="source-files-item" title="${f}">
-                <span class="codicon codicon-file" aria-hidden="true"></span>
-                <button class="link-button" @click=${() => this._onOpenSourceFile(f)}>${display}</button>
-              </li>
-            `;
-    })}
-        </ul>
-      </details>
-    `;
-  }
-
-  private _onOpenSourceFile(absPath: string): void {
-    this.vscodeApi.postMessage({ command: "openMemorySymbol", path: absPath });   // reuse existing extension file-open handler
-  }
-
-  private _renderLoading() {
-    return html`
-      <h1>${panelText("Kconfig")}</h1>
-      <p class="kconfig-info">
-        <span class="codicon codicon-loading codicon-modifier-spin"></span>
-        ${panelText("Loading Kconfig tree…")}
-      </p>
-    `;
-  }
-
-  private _renderError() {
-    return html`
-      <h1>${panelText("Kconfig")}</h1>
-      <p class="kconfig-status kconfig-status-error">
-        <span class="codicon codicon-error"></span>
-        ${this._treeError}
-      </p>
-      ${this.entries
-        ? html`<p class="kconfig-info">
-            ${panelText("Falling back to read-only table view.")}
-            <vscode-button secondary @click=${() => this._useFallback = true}>
-              ${panelText("Open table view")}
-            </vscode-button>
-          </p>`
-        : nothing}
-    `;
+  /** The .conf files that contributed to this build (from build_info.yml). */
+  private _renderSourceFiles() {
+    return renderSourceFiles(panelText("Configuration Sources"), this.kconfigSourceFiles, this._sourceFilesOpen,
+      () => { this._sourceFilesOpen = !this._sourceFilesOpen; }, path => this._onOpenSavedFile(path));
   }
 
   // ------------------------------------------------------------------
   // Render: toolbar
   // ------------------------------------------------------------------
 
-  private _renderToolbar() {
+  /** What applies to the whole configuration. */
+  private _renderActions() {
     const dirty = this._changes.length;
-    const saving = this._saveStatus.kind === "saving";
     const reloading = this._reloading;
-    const canBack = !reloading && this._historyIndex > 0;
-    const canFwd = !reloading && this._historyIndex < this._history.length - 1;
+    const saving = this._saveStatus.kind === "saving" || reloading;
+    const running = reloading || this._building;
     return html`
-      <div class="kconfig-toolbar${reloading ? " kconfig-toolbar--reloading" : ""}">
-        <vscode-button
-          icon-only
-          ?disabled=${!canBack}
-          title="${panelText("Back (Alt+Left)")}"
-          @click=${() => void this._historyBack()}
-        >
-          <span class="codicon codicon-arrow-left"></span>
-        </vscode-button>
-        <vscode-button
-          icon-only
-          ?disabled=${!canFwd}
-          title="${panelText("Forward (Alt+Right)")}"
-          @click=${() => void this._historyForward()}
-        >
-          <span class="codicon codicon-arrow-right"></span>
-        </vscode-button>
-        <vscode-textfield
-          class="kconfig-filter"
-          placeholder=${this._searchHelp ? "Search name, prompt, and help text…" : "Filter symbols by name or prompt…"}
-          .value=${this._filter}
-          @input=${(e: Event) => {
-        const t = e.currentTarget as { value?: string } | null;
-        this._filter = (t?.value ?? "").trim().toLowerCase();
-        this._scheduleSearch();
-      }}
-        ></vscode-textfield>
-        <label class="kconfig-toolbar-toggle" title="${panelText("Include help text body in filter (uses kconfiglib)")}">
-          <vscode-checkbox
-            .checked=${this._searchHelp}
-            @change=${(e: Event) => {
-        const t = e.currentTarget as { checked?: boolean } | null;
-        this._searchHelp = !!t?.checked;
-        this._scheduleSearch();
-      }}
-          ></vscode-checkbox>
-          ${panelText("Search help")}
-        </label>
-        <label class="kconfig-toolbar-toggle">
-          <vscode-checkbox
-            .checked=${this._showHidden}
-            @change=${(e: Event) => {
-        const t = e.currentTarget as { checked?: boolean } | null;
-        this._showHidden = !!t?.checked;
-        this._scheduleSearch();
-      }}
-          ></vscode-checkbox>
-          ${panelText("Show hidden symbols")}
-        </label>
-        <span style="flex:1"></span>
-        <div class="kconfig-view-toggle" role="group" aria-label="${panelText("View mode")}">
-          <button
-            class="kconfig-view-toggle-btn ${this._viewMode === "tree" ? "kconfig-view-toggle-btn--active" : ""}"
-            title="${panelText("Show Kconfig tree")}"
-            @click=${() => { this._viewMode = "tree"; }}
-          >
-            <span class="codicon codicon-list-tree"></span>
-            ${panelText("Tree")}
-          </button>
-          <button
-            class="kconfig-view-toggle-btn ${this._viewMode === "changes" ? "kconfig-view-toggle-btn--active" : ""}"
-            title="${panelText("Show pending changes")}"
-            @click=${() => { this._viewMode = "changes"; void this._refreshChanges(); }}
-          >
-            <span class="codicon codicon-diff"></span>
-            ${panelText("Changes")}${dirty > 0 ? html`<span class="kconfig-toggle-badge">${dirty}</span>` : nothing}
-          </button>
-        </div>
-        <vscode-button
-          icon-only
-          ?disabled=${reloading || this._building || dirty > 0}
-          @click=${this._onBuildAndReparse}
-          title=${dirty > 0 ? panelText("Save changes before building") : panelText("Build project and re-parse Kconfig")}
-        >
-          <span class="codicon ${this._building ? "codicon-loading codicon-modifier-spin" : "codicon-play"}"></span>
-        </vscode-button>
-        <vscode-button
-          icon-only
-          ?disabled=${reloading || this._building}
-          @click=${this._onReload}
-          title="${panelText("Discard in-memory edits and re-parse the build's .config")}"
-        >
-          <span class="codicon ${reloading ? "codicon-loading codicon-modifier-spin" : "codicon-refresh"}"></span>
-        </vscode-button>
-        ${this._renderSaveButton(saving || reloading, dirty)}
-        <vscode-button
-          icon-only
-          ?disabled=${saving || reloading}
-          @click=${() => this._onOpenExternal("menuconfig")}
-          title="${panelText("Run 'west build -t menuconfig' in a terminal")}"
-        >
-          <span class="codicon codicon-terminal"></span>
-        </vscode-button>
-        <vscode-button
-          icon-only
-          ?disabled=${saving || reloading}
-          @click=${() => this._onOpenExternal("guiconfig")}
-          title="${panelText("Run 'west build -t guiconfig' in a terminal")}"
-        >
-          <span class="codicon codicon-window"></span>
-        </vscode-button>
+      <vscode-button icon-only icon=${this._building ? "loading" : "play"} ?icon-spin=${this._building} ?disabled=${running || dirty > 0}
+        title=${dirty > 0 ? panelText("Save changes before building") : panelText("Build project and re-parse Kconfig")}
+        @click=${this._onBuildAndReparse}></vscode-button>
+      <vscode-button icon-only icon=${reloading ? "loading" : "refresh"} ?icon-spin=${reloading} ?disabled=${running}
+        title="${panelText("Discard in-memory edits and re-parse the build's .config")}" @click=${this._onReload}></vscode-button>
+      <vscode-button icon-only icon="terminal" ?disabled=${saving}
+        title="${panelText("Run 'west build -t menuconfig' in a terminal")}" @click=${() => this._onOpenExternal("menuconfig")}></vscode-button>
+      <vscode-button icon-only icon="window" ?disabled=${saving}
+        title="${panelText("Run 'west build -t guiconfig' in a terminal")}" @click=${() => this._onOpenExternal("guiconfig")}></vscode-button>
+      ${this._renderSaveButton(saving, dirty)}
+    `;
+  }
+
+  private _renderToolbar() {
+    const checked = (e: Event) => (e.currentTarget as HTMLInputElement).checked;
+    const placeholder = this._searchHelp ? panelText("Search name, prompt, and help text…") : panelText("Filter symbols by name or prompt…");
+    return html`
+      <div class="toolbar" ?inert=${this._reloading}>
+        <vscode-button icon-only icon="arrow-left" ?disabled=${this._historyIndex <= 0}
+          title="${panelText("Back (Alt+Left)")}" @click=${() => void this._historyBack()}></vscode-button>
+        <vscode-button icon-only icon="arrow-right" ?disabled=${this._historyIndex >= this._history.length - 1}
+          title="${panelText("Forward (Alt+Right)")}" @click=${() => void this._historyForward()}></vscode-button>
+        <vscode-textfield label=${placeholder} placeholder=${placeholder} .value=${live(this._filter)} @input=${this._onFilterInput}>
+          <vscode-icon slot="content-before" name="search"></vscode-icon>
+        </vscode-textfield>
+        <vscode-checkbox title="${panelText("Include help text body in filter (uses kconfiglib)")}" .checked=${this._searchHelp}
+          @change=${(e: Event) => { this._searchHelp = checked(e); this._scheduleSearch(); }}>${panelText("Search help")}</vscode-checkbox>
+        <vscode-checkbox .checked=${this._showHidden}
+          @change=${(e: Event) => { this._showHidden = checked(e); this._scheduleSearch(); }}>${panelText("Show hidden symbols")}</vscode-checkbox>
       </div>
     `;
   }
 
+  private _onFilterInput = (e: Event) => {
+    this._filter = (e.currentTarget as HTMLInputElement).value.trim().toLowerCase();
+    this._scheduleSearch();
+  };
+
   private _renderStatus() {
     const s = this._saveStatus;
-    if (s.kind === "saved") {
-      const rel = this._relPath(s.path);
-      const message = s.count === 1 ? panelText("Saved one symbol to {0}") : panelText("Saved {1} symbols to {0}");
-      return html`
-        <p class="kconfig-status kconfig-status-ok">
-          <span class="codicon codicon-check"></span>
-          ${panelParts(message, html`<code>${rel}</code>`, s.count)}
-          <span
-            class="kconfig-tree-link"
-            style="margin-left:8px"
-            @click=${() => this._onOpenSavedFile(s.path)}
-          >${panelText("Open file")}</span>
-          ${s.rebuildRequired ? html`
-            <span style="margin-left:12px;opacity:0.8">${panelText("— Rebuild required to apply changes.")}</span>
-            <vscode-button
-              secondary
-              style="margin-left:8px"
-              @click=${() => this._onBuild(false)}
-              title="${panelText("Run west build")}"
-            >${panelText("Build")}</vscode-button>
-          ` : nothing}
-        </p>
-      `;
+    switch (s.kind) {
+      case "saved": {
+        const message = s.count === 1 ? panelText("Saved one symbol to {0}") : panelText("Saved {1} symbols to {0}");
+        return renderNotice("success", html`<span>
+          ${panelParts(message, html`<code>${this._relPath(s.path)}</code>`, s.count)}
+          ${s.rebuildRequired ? panelText("Rebuild required to apply changes.") : nothing}</span>`, {
+          actions: html`
+            <vscode-button secondary icon="go-to-file" @click=${() => this._onOpenSavedFile(s.path)}>${panelText("Open File")}</vscode-button>
+            ${s.rebuildRequired ? html`
+              <vscode-button icon="play" title="${panelText("Run west build")}" @click=${() => this._onBuild(false)}>${panelText("Build")}</vscode-button>` : nothing}`,
+        });
+      }
+      case "error": return renderNotice("error", s.message);
+      case "info": return renderNotice("info", s.message);
+      default: return nothing;
     }
-    if (s.kind === "error") {
-      return html`
-        <p class="kconfig-status kconfig-status-error">
-          <span class="codicon codicon-error"></span>
-          ${s.message}
-        </p>
-      `;
-    }
-    if (s.kind === "info") {
-      return html`
-        <p class="kconfig-status kconfig-status-info">
-          <span class="codicon codicon-info"></span>
-          ${s.message}
-        </p>
-      `;
-    }
-    return nothing;
   }
 
   /** Best-effort: trim a workspace-rootless path off an absolute one for
@@ -1208,103 +1083,36 @@ export class KconfigPage extends ZephyrLitElement {
     const last = this._lastSaveTarget
       ? this._saveTargets?.find((t) => t.absPath === this._lastSaveTarget)
       : undefined;
-    const destination = last ? panelText("Save to {0}", this._relPath(last.absPath)) : panelText("Save fragment…");
+    const destination = last ? panelText("Save to {0}", this._relPath(last.absPath)) : panelText("Save Fragment…");
     const primaryLabel = saving ? panelText("Saving…") : dirty ? panelText("{0} ({1})", destination, dirty) : destination;
     const primaryTitle = last
       ? dirty === 1 ? panelText("Save 1 change to {0}", last.path) : panelText("Save {0} changes to {1}", dirty, last.path)
       : panelText("Choose where to save your Kconfig changes");
-    const primaryAction = async () => {
-      if (last) {
-        await this._onSaveToTarget(last);
-      } else {
-        // No prior target — open the menu so the user picks scope first.
-        await this._toggleSaveMenu();
-      }
-    };
+    // Without a target the menu opens, so the user picks the scope first.
+    const save = () => void (last ? this._onSaveToTarget(last) : this._toggleSaveMenu());
     return html`
-      <span class="kconfig-save-split">
-        <vscode-button
-          class="kconfig-save-button"
-          ?disabled=${disabled}
-          title=${primaryTitle}
-          @click=${primaryAction}
-        >
-          <span class="codicon ${saving
-        ? "codicon-loading codicon-modifier-spin"
-        : "codicon-save"}" style="margin-right:4px"></span>
-          ${primaryLabel}
-        </vscode-button>
-        <vscode-button
-          class="kconfig-save-button kconfig-save-chevron"
-          ?disabled=${disabled}
-          title="${panelText("Choose save target…")}"
-          @click=${(e: Event) => { e.stopPropagation(); void this._toggleSaveMenu(); }}
-        >
-          <span class="codicon codicon-chevron-down"></span>
-        </vscode-button>
+      <div class="save-control">
+        <vscode-button-group>
+          <vscode-button icon=${saving ? "loading" : "save"} ?icon-spin=${saving} ?disabled=${disabled} title=${primaryTitle} @click=${save}>${primaryLabel}</vscode-button>
+          <vscode-button icon="chevron-down" ?disabled=${disabled} title="${panelText("Choose save target…")}"
+            aria-haspopup="menu" aria-expanded=${this._saveMenuOpen ? "true" : "false"} @click=${() => void this._toggleSaveMenu()}></vscode-button>
+        </vscode-button-group>
         ${this._saveMenuOpen ? this._renderSaveMenu() : nothing}
-      </span>
+      </div>
     `;
   }
 
   private _renderSaveMenu(): TemplateResult {
     const targets = this._saveTargets ?? [];
     return html`
-      <ul class="kconfig-save-menu" role="menu" @mousedown=${(e: Event) => e.stopPropagation()}>
-        ${this._saveTargetsLoading
-        ? html`<li class="kconfig-save-menu-info">
-              <span class="codicon codicon-loading codicon-modifier-spin"></span>
-              ${panelText("Loading targets…")}
-            </li>`
-        : nothing}
-        ${!this._saveTargetsLoading && targets.length === 0
-        ? html`<li class="kconfig-save-menu-info">${panelText("No conf files found for this build.")}</li>`
-        : nothing}
-        ${targets.map((t) => {
-          const kindBadge = t.kind === "override"
-            ? html`<span class="badge badge-warning" title="${panelText("Override file (CONF_FILE). Changes will be merged in-place.")}">${panelText("override")}</span>`
-            : t.kind === "auto"
-              ? html`<span class="badge badge-muted" title="${panelText("Auto-detected by west (not yet attached to build/project)")}">${panelText("auto")}</span>`
-              : html`<span class="badge badge-muted">${panelText("extra")}</span>`;
-          const scopeBadge = html`<span class="badge badge-muted">${t.scope}</span>`;
-          const actionHint = t.kind === "override"
-            ? " — merge"
-            : t.exists ? "" : " — will be created";
-          return html`
-          <li
-            class="kconfig-save-menu-item ${t.absPath === this._lastSaveTarget ? "kconfig-save-menu-current" : ""}"
-            role="menuitem"
-            title="${t.absPath}${actionHint}"
-            @click=${() => void this._onSaveToTarget(t)}
-          >
-            <span class="codicon codicon-file"></span>
-            <span class="kconfig-save-menu-path">${t.path}</span>
-            ${kindBadge}
-            ${scopeBadge}
-            ${!t.exists && t.kind !== "override"
-              ? html`<span class="badge" title="${panelText("File does not exist yet — will be created")}">${panelText("new")}</span>`
-              : nothing}
-          </li>
-        `;
-        })}
-        ${targets.length > 0 ? html`<li class="kconfig-save-menu-sep" role="separator"></li>` : nothing}
-        <li
-          class="kconfig-save-menu-item"
-          role="menuitem"
-          @click=${() => void this._onSaveAsNew("build")}
-        >
-          <span class="codicon codicon-new-file"></span>
-          <span class="kconfig-save-menu-path">${panelText("Save as new fragment (attach to build)…")}</span>
-        </li>
-        <li
-          class="kconfig-save-menu-item"
-          role="menuitem"
-          @click=${() => void this._onSaveAsNew("project")}
-        >
-          <span class="codicon codicon-new-file"></span>
-          <span class="kconfig-save-menu-path">${panelText("Save as new fragment (attach to project)…")}</span>
-        </li>
-      </ul>
+      <div class="menu save-menu" role="menu" @keydown=${this._onMenuKeydown}>
+        ${this._saveTargetsLoading ? renderLoading(panelText("Loading targets…"))
+          : targets.length ? targets.map(target => this._renderSaveTarget(target, () => void this._onSaveToTarget(target)))
+            : html`<p class="hint">${panelText("No conf files found for this build.")}</p>`}
+        <hr>
+        ${this._renderMenuItem("new-file", panelText("Save as new fragment (attach to build)…"), () => void this._onSaveAsNew("build"))}
+        ${this._renderMenuItem("new-file", panelText("Save as new fragment (attach to project)…"), () => void this._onSaveAsNew("project"))}
+      </div>
     `;
   }
 
@@ -1320,21 +1128,14 @@ export class KconfigPage extends ZephyrLitElement {
     // list directly.  Each hit shows name + prompt and a "matched help" badge.
     if (filter && this._searchHelp) {
       const hits = this._searchHits;
-      if (hits === undefined) {
-        return html`<p class="kconfig-info">
-          <span class="codicon codicon-loading codicon-modifier-spin"></span>
-          ${panelText("Searching…")}
-        </p>`;
-      }
+      if (hits === undefined) { return renderLoading(panelText("Searching…")); }
       if (hits.length === 0) {
-        return html`<p class="kconfig-info">${panelText("No symbols match “{0}”.", filter)}</p>`;
+        return html`<p class="empty-hint">${panelText("No symbols match “{0}”.", filter)}</p>`;
       }
       return html`
-        <ul class="kconfig-tree kconfig-tree-flat" role="tree">
-          ${hits.map((h) => this._renderSearchHit(h))}
-        </ul>
+        ${this._renderTreeList(hits.map((h) => this._renderSearchHit(h)))}
         ${this._searchTruncated
-          ? html`<p class="kconfig-info">${panelText("Showing first {0} matches — refine your query for more.", hits.length)}</p>`
+          ? html`<p class="empty-hint">${panelText("Showing first {0} matches — refine your query for more.", hits.length)}</p>`
           : nothing}
       `;
     }
@@ -1356,20 +1157,45 @@ export class KconfigPage extends ZephyrLitElement {
       };
       walk(this._treeRoot);
       if (hits.length === 0) {
-        return html`<p class="kconfig-info">${panelText("No symbols match “{0}”.", filter)}</p>`;
+        return html`<p class="empty-hint">${panelText("No symbols match “{0}”.", filter)}</p>`;
       }
-      return html`
-        <ul class="kconfig-tree kconfig-tree-flat" role="tree">
-          ${hits.map((n) => this._renderLeafRow(n))}
-        </ul>
-      `;
+      return this._renderTreeList(hits.map((n) => this._renderLeafRow(n)));
     }
 
+    return this._renderTreeList(this._renderTopLevel());
+  }
+
+  private _renderTreeList(items: unknown) {
+    return html`<ul class="kconfig-tree" role="tree" @keydown=${this._onTreeKeydown} @focusin=${this._onTreeFocus}>${items}</ul>`;
+  }
+
+  /** One item of the tree. `children` is set for a menu that is open. */
+  private _renderTreeItem(depth: number, { id, icon, classes = "", expanded, selected = false, onClick, onContextMenu, row, children }: {
+    id?: number; icon?: string; classes?: string; expanded?: boolean; selected?: boolean;
+    onClick: () => void; onContextMenu?: (e: MouseEvent) => void; row: unknown; children?: unknown;
+  }): TemplateResult {
     return html`
-      <ul class="kconfig-tree" role="tree">
-        ${this._renderTopLevel()}
-      </ul>
+      <li class="${classes} ${selected ? "is-selected" : ""}" role="treeitem" data-node-id=${id ?? nothing}
+        aria-expanded=${expanded === undefined ? nothing : expanded ? "true" : "false"} aria-selected=${selected ? "true" : "false"}>
+        <div class="kconfig-tree-row" tabindex="-1" style="padding-inline-start:${8 + depth * 14}px" @click=${onClick} @contextmenu=${onContextMenu ?? nothing}>
+          <span class="kconfig-tree-chevron">${icon ? renderIcon(icon) : nothing}</span>
+          ${row}
+        </div>
+        ${children ? html`<ul role="group">${children}</ul>` : nothing}
+      </li>
     `;
+  }
+
+  private _renderMenuNode(id: number, label: string, depth: number, children: () => unknown, onContextMenu: (e: MouseEvent) => void) {
+    const expanded = this._expanded.has(id);
+    return this._renderTreeItem(depth, {
+      id, expanded, onContextMenu,
+      classes: "kconfig-tree-menu",
+      icon: expanded ? "chevron-down" : "chevron-right",
+      onClick: () => this._toggleExpand(id),
+      row: html`<span class="kconfig-tree-label" title=${label}>${label}</span>`,
+      children: expanded ? children() : undefined,
+    });
   }
 
   /** Render the top-level children of the tree root.
@@ -1399,53 +1225,28 @@ export class KconfigPage extends ZephyrLitElement {
       : orphans.filter((n) => n.visible);
 
     const GENERAL_ID = -1; // virtual node id, never conflicts with real py id()
-    const generalExpanded = this._expanded.has(GENERAL_ID);
+    const general: KconfigNode = {
+      id: GENERAL_ID, prompt: panelText("General"), name: "", type: "", value: "", visible: true,
+      is_menu: true, is_choice: false, is_symbol: false, children: visibleOrphans,
+    };
 
     return html`
-      ${visibleOrphans.length > 0 ? html`
-        <li class="kconfig-tree-menu" role="treeitem" aria-expanded=${generalExpanded}>
-          <div
-            class="kconfig-tree-row kconfig-tree-row-menu"
-            style="padding-left:0"
-            @click=${() => this._toggleExpand(GENERAL_ID)}
-            @contextmenu=${(e: MouseEvent) => this._openContextMenu(e, { id: GENERAL_ID, prompt: panelText("General"), name: "", type: "", value: "", visible: true, is_menu: true, is_choice: false, is_symbol: false, children: visibleOrphans })}
-          >
-            <span class="codicon ${generalExpanded ? "codicon-chevron-down" : "codicon-chevron-right"}"></span>
-            <span class="kconfig-tree-label">${panelText("General")}</span>
-          </div>
-          ${generalExpanded
-          ? html`<ul role="group">
-                ${visibleOrphans.map((c) => this._renderTreeNode(c, 1))}
-              </ul>`
-          : nothing}
-        </li>
-      ` : nothing}
+      ${visibleOrphans.length > 0 ? this._renderMenuNode(GENERAL_ID, general.prompt, 0,
+        () => visibleOrphans.map((c) => this._renderTreeNode(c, 1)), e => this._openContextMenu(e, general)) : nothing}
       ${menus.map((c) => this._renderTreeNode(c, 0))}
     `;
   }
 
   private _renderSearchHit(h: KconfigSearchHit): TemplateResult {
-    const selected = this._selectedName === h.name;
-    return html`
-      <li
-        class="kconfig-tree-leaf ${selected ? "kconfig-tree-selected" : ""} ${!h.visible ? "kconfig-tree-hidden" : ""}"
-        role="treeitem"
-      >
-        <div
-          class="kconfig-tree-row"
-          style="padding-left:14px"
-          @click=${() => this._selectSymbol(h.name)}
-        >
-          <span class="kconfig-tree-label">
-            ${h.prompt || html`<code>${h.name}</code>`}
-            ${h.matched_help ? html`<span class="badge badge-muted" title="${panelText("Matched help text")}">${panelText("help")}</span>` : nothing}
-          </span>
-          <span class="kconfig-tree-value">
-            <code class="kconfig-bool-label">${h.value || '""'}</code>
-          </span>
-        </div>
-      </li>
-    `;
+    return this._renderTreeItem(0, {
+      classes: h.visible ? "kconfig-tree-leaf" : "kconfig-tree-leaf is-hidden",
+      selected: this._selectedName === h.name,
+      onClick: () => void this._selectSymbol(h.name),
+      row: html`
+        <span class="kconfig-tree-label" title=${h.prompt || h.name}>${h.prompt || html`<code>${h.name}</code>`}</span>
+        ${h.matched_help ? renderBadge(panelText("Help"), "neutral", { title: panelText("Matched help text") }) : nothing}
+        <code>${h.value || '""'}</code>`,
+    });
   }
 
   /**
@@ -1480,155 +1281,72 @@ export class KconfigPage extends ZephyrLitElement {
       return this._renderChoiceNode(node, depth);
     }
     if (node.is_menu || (hasChildren && !node.is_symbol)) {
-      return html`
-        <li class="kconfig-tree-menu" role="treeitem" aria-expanded=${expanded}>
-          <div
-            class="kconfig-tree-row kconfig-tree-row-menu"
-            style="padding-left:${depth * 14}px"
-            @click=${() => this._toggleExpand(node.id)}
-            @contextmenu=${(e: MouseEvent) => this._openContextMenu(e, node)}
-          >
-            <span class="codicon ${expanded ? "codicon-chevron-down" : "codicon-chevron-right"}"></span>
-            <span class="kconfig-tree-label" title=${node.prompt || node.name || ""}>${node.prompt || node.name || "(menu)"}</span>
-          </div>
-          ${expanded && hasChildren
-          ? html`<ul role="group">
-                ${node.children!.map((c) => this._renderTreeNode(c, depth + 1))}
-              </ul>`
-          : nothing}
-        </li>
-      `;
+      return this._renderMenuNode(node.id, node.prompt || node.name || panelText("(menu)"), depth,
+        () => node.children?.map((c) => this._renderTreeNode(c, depth + 1)), e => this._openContextMenu(e, node));
     }
-    if (node.is_symbol) {
-      // Symbol with children (rare — implies a menuconfig-style sub-menu).
-      if (hasChildren) {
-        return html`
-          <li class="kconfig-tree-menu" role="treeitem" aria-expanded=${expanded}>
-            <div class="kconfig-tree-row" style="padding-left:${depth * 14}px">
-              <span
-                class="codicon ${expanded ? "codicon-chevron-down" : "codicon-chevron-right"}"
-                @click=${() => this._toggleExpand(node.id)}
-                style="cursor:pointer"
-              ></span>
-              ${this._renderLeafRowInner(node)}
-            </div>
-            ${expanded
-            ? html`<ul role="group">
-                  ${node.children!.map((c) => this._renderTreeNode(c, depth + 1))}
-                </ul>`
-            : nothing}
-          </li>
-        `;
-      }
-      return this._renderLeafRow(node, depth);
-    }
-    return nothing;
+    if (!node.is_symbol) { return nothing; }
+    if (!hasChildren) { return this._renderLeafRow(node, depth); }
+
+    // Symbol with children (rare — implies a menuconfig-style sub-menu). The chevron opens it.
+    return this._renderLeafRow(node, depth, {
+      expanded,
+      children: expanded ? node.children!.map((c) => this._renderTreeNode(c, depth + 1)) : undefined,
+    });
   }
 
-  private _renderLeafRow(node: KconfigNode, depth = 0): TemplateResult {
-    const selected = this._selectedName === node.name;
+  private _renderLeafRow(node: KconfigNode, depth = 0, submenu?: { expanded: boolean; children?: unknown }): TemplateResult {
     const modified = this._isModified(node.name);
-    return html`
-      <li
-        class="kconfig-tree-leaf ${selected ? "kconfig-tree-selected" : ""} ${!node.visible ? "kconfig-tree-hidden" : ""} ${modified ? "kconfig-tree-modified" : ""}"
-        role="treeitem"
-      >
-        <div
-          class="kconfig-tree-row"
-          style="padding-left:${(depth + 1) * 14}px"
-          @click=${() => this._selectSymbol(node.name)}
-          @contextmenu=${(e: MouseEvent) => this._openContextMenu(e, node)}
-        >
-          ${this._renderLeafRowInner(node, modified)}
-        </div>
-      </li>
-    `;
+    return this._renderTreeItem(depth, {
+      id: node.id,
+      classes: node.visible ? "kconfig-tree-leaf" : "kconfig-tree-leaf is-hidden",
+      selected: this._selectedName === node.name,
+      expanded: submenu?.expanded,
+      children: submenu?.children,
+      onClick: () => void this._selectSymbol(node.name),
+      onContextMenu: e => this._openContextMenu(e, node),
+      row: html`
+        ${submenu ? html`
+          <vscode-button icon-only tabindex="-1" icon=${submenu.expanded ? "chevron-down" : "chevron-right"} title=${submenu.expanded ? panelText("Collapse") : panelText("Expand")}
+            @click=${(e: Event) => { e.stopPropagation(); this._toggleExpand(node.id); }}></vscode-button>` : nothing}
+        ${modified ? this._renderModifiedDot() : nothing}
+        <span class="kconfig-tree-label" title=${node.prompt || node.name}>${node.prompt || html`<code>${node.name}</code>`}</span>
+        <span class="kconfig-tree-value" title=${node.value} @click=${(e: Event) => e.stopPropagation()}>${this._renderInlineEditor(node)}</span>
+        ${this._renderRowActions(modified ? node.name : undefined, node.name)}`,
+    });
   }
 
-  private _renderLeafRowInner(node: KconfigNode, modified = this._isModified(node.name)): TemplateResult {
-    // Use the prompt as the label; fall back to the symbol name in code style.
-    // title= provides a tooltip for truncated text (browser native).
-    const labelText = node.prompt || node.name;
-    return html`
-      ${modified
-        ? html`<span
-            class="kconfig-modified-dot"
-            title="${panelText("Modified from on-disk .config")}"
-          >●</span>`
-        : nothing}
-      <span class="kconfig-tree-label" title=${labelText}>
-        ${node.prompt || html`<code>${node.name}</code>`}
-      </span>
-      <span class="kconfig-tree-value" title=${node.value} @click=${(e: Event) => e.stopPropagation()}>
-        ${this._renderInlineEditor(node)}
-      </span>
-      <span class="kconfig-row-actions" @click=${(e: Event) => e.stopPropagation()}>
-        ${modified
-        ? html`<vscode-button
-              icon-only
-              title="${panelText("Reset to original")}"
-              @click=${() => void this._resetSymbol(node.name)}
-            >
-              <span class="codicon codicon-discard"></span>
-            </vscode-button>`
-        : nothing}
-        ${node.name
-        ? html`<vscode-button
-              icon-only
-              title="${panelText("Go to definition")}"
-              @click=${() => void this._jumpToDefinition(node.name)}
-            >
-              <span class="codicon codicon-go-to-file"></span>
-            </vscode-button>`
-        : nothing}
-      </span>
-    `;
+  private _renderModifiedDot() {
+    return html`<span class="codicon codicon-circle-filled kconfig-modified-dot" role="img" title="${panelText("Modified from on-disk .config")}"></span>`;
   }
 
-  private _renderInlineEditor(node: KconfigNode): TemplateResult | string {
-    if (!node.visible) { return html`<span class="kconfig-bool-label">${node.value}</span>`; }
+  /** The buttons at the end of a row. They show for the row under the pointer, the selected row, and changed rows. */
+  private _renderRowActions(resetName: string | undefined, definitionName: string | undefined) {
+    return html`
+      <span class="kconfig-row-actions ${resetName ? "is-modified" : ""}" @click=${(e: Event) => e.stopPropagation()}>
+        ${resetName ? html`
+          <vscode-button icon-only icon="discard" title="${panelText("Reset to original")}" @click=${() => void this._resetSymbol(resetName)}></vscode-button>` : nothing}
+        ${definitionName ? html`
+          <vscode-button icon-only icon="go-to-file" title="${panelText("Go to definition")}" @click=${() => void this._jumpToDefinition(definitionName)}></vscode-button>` : nothing}
+      </span>`;
+  }
+
+  private _renderInlineEditor(node: KconfigNode): TemplateResult {
+    if (!node.visible) { return html`<code>${node.value}</code>`; }
+    const label = node.prompt || node.name;
+    const set = (e: Event) => void this._setSymbol(node.name, (e.currentTarget as HTMLInputElement).value);
     if (node.type === "bool") {
-      const checked = node.value === "y";
       return html`
-        <vscode-checkbox
-          .checked=${checked}
-          @change=${(e: Event) => {
-          const t = e.currentTarget as { checked?: boolean } | null;
-          void this._setSymbol(node.name, t?.checked ? "y" : "n");
-        }}
-          aria-label=${`Toggle ${node.name}`}
-        ></vscode-checkbox>
-      `;
+        <vscode-checkbox aria-label=${label} .checked=${live(node.value === "y")}
+          @change=${(e: Event) => void this._setSymbol(node.name, (e.currentTarget as HTMLInputElement).checked ? "y" : "n")}></vscode-checkbox>`;
     }
     if (node.type === "tristate") {
       return html`
-        <vscode-single-select
-          .value=${node.value}
-          @change=${(e: Event) => {
-          const t = e.currentTarget as { value?: string } | null;
-          void this._setSymbol(node.name, t?.value ?? "n");
-        }}
-          aria-label=${`Set ${node.name}`}
-        >
-          <vscode-option value="y">y</vscode-option>
-          <vscode-option value="m">m</vscode-option>
-          <vscode-option value="n">n</vscode-option>
-        </vscode-single-select>
-      `;
+        <vscode-single-select label=${label} .value=${live(node.value)} @change=${set}>
+          ${["y", "m", "n"].map(value => html`<vscode-option value=${value}>${value}</vscode-option>`)}
+        </vscode-single-select>`;
     }
     // int / hex / string
-    return html`
-      <vscode-textfield
-        class="kconfig-inline-input"
-        .value=${node.value}
-        spellcheck="false"
-        @change=${(e: Event) => {
-        const t = e.currentTarget as { value?: string } | null;
-        void this._setSymbol(node.name, t?.value ?? "");
-      }}
-        aria-label=${`Edit ${node.name}`}
-      ></vscode-textfield>
-    `;
+    return html`<vscode-textfield label=${label} .value=${live(node.value)} spellcheck="false" @change=${set}></vscode-textfield>`;
   }
 
   /** Extract Kconfig symbol names from a dependency expression string.
@@ -1680,47 +1398,22 @@ export class KconfigPage extends ZephyrLitElement {
     const choiceLabel = node.prompt || node.name || panelText("(choice)");
     const locked = !node.visible;
     const modified = options.some((o) => this._isModified(o.name));
-    const isSelected = this._selectedChoiceNode?.id === node.id;
 
-    const handleClick = () => { this._selectChoice(node); };
-
-    return html`
-      <li
-        class="kconfig-tree-leaf ${locked ? "kconfig-tree-hidden" : ""} ${modified ? "kconfig-tree-modified" : ""} ${isSelected ? "kconfig-tree-selected" : ""}"
-        role="treeitem"
-      >
-        <div
-          class="kconfig-tree-row"
-          style="padding-left:${(depth + 1) * 14}px; cursor:pointer"
-          @click=${handleClick}
-          @contextmenu=${(e: MouseEvent) => this._openContextMenu(e, node)}
-        >
-          ${modified
-        ? html`<span class="kconfig-modified-dot" title="${panelText("Modified from on-disk .config")}">●</span>`
-        : nothing}
-          <span class="kconfig-tree-label" title=${choiceLabel}>
-            ${choiceLabel}
-            ${locked && node.direct_dep
-        ? html`<span class="badge badge-muted" title="${panelText("Requires: {0}. Selecting an option will enable it.", node.direct_dep)}">${panelText("requires:")} ${node.direct_dep}</span>`
-        : nothing}
-          </span>
-          <span class="kconfig-tree-value">
-            <code class="kconfig-bool-label">${selected ? (selected.prompt || selected.name) : "—"}</code>
-          </span>
-          <span class="kconfig-row-actions" @click=${(e: Event) => e.stopPropagation()}>
-            ${selected
-        ? html`<vscode-button
-                  icon-only
-                  title="${panelText("Go to definition")}"
-                  @click=${() => void this._jumpToDefinition(selected.name)}
-                >
-                  <span class="codicon codicon-go-to-file"></span>
-                </vscode-button>`
-        : nothing}
-          </span>
-        </div>
-      </li>
-    `;
+    return this._renderTreeItem(depth, {
+      id: node.id,
+      classes: locked ? "kconfig-tree-leaf is-hidden" : "kconfig-tree-leaf",
+      selected: this._selectedChoiceNode?.id === node.id,
+      onClick: () => this._selectChoice(node),
+      onContextMenu: e => this._openContextMenu(e, node),
+      row: html`
+        ${modified ? this._renderModifiedDot() : nothing}
+        <span class="kconfig-tree-label" title=${choiceLabel}>${choiceLabel}</span>
+        ${locked && node.direct_dep ? renderBadge(html`${panelText("requires:")} ${node.direct_dep}`, "neutral", {
+          title: panelText("Requires: {0}. Selecting an option will enable it.", node.direct_dep),
+        }) : nothing}
+        <code>${selected ? (selected.prompt || selected.name) : "—"}</code>
+        ${this._renderRowActions(undefined, selected?.name)}`,
+    });
   }
 
   private _toggleExpand(id: number): void {
@@ -1735,10 +1428,10 @@ export class KconfigPage extends ZephyrLitElement {
 
   private _renderChanges() {
     if (this._changes.length === 0) {
-      return html`<p class="kconfig-info">${panelText("No changes vs. on-disk .config.")}</p>`;
+      return html`<p class="empty-hint">${panelText("No changes vs. on-disk .config.")}</p>`;
     }
     return html`
-      <table class="dashboard-table kconfig-changes-table">
+      <table class="data-table">
         <thead>
           <tr>
             <th>${panelText("Symbol")}</th>
@@ -1750,27 +1443,18 @@ export class KconfigPage extends ZephyrLitElement {
         <tbody>
           ${this._changes.map((c) => html`
             <tr>
-              <td>
-                <code class="kconfig-tree-link" @click=${() => void this._selectSymbol(c.name)}>
-                  ${c.name}
-                </code>
-              </td>
+              <td>${this._renderCodeLink(c.name, () => void this._selectSymbol(c.name))}</td>
               <td><code>${c.old || '""'}</code></td>
               <td><code>${c.new || '""'}</code></td>
-              <td>
-                <vscode-button
-                  icon-only
-                  title="${panelText("Reset to original")}"
-                  @click=${() => void this._setSymbol(c.name, c.old)}
-                >
-                  <span class="codicon codicon-discard"></span>
-                </vscode-button>
-              </td>
-            </tr>
-          `)}
+              <td><vscode-button icon-only icon="discard" title="${panelText("Reset to original")}" @click=${() => void this._setSymbol(c.name, c.old)}></vscode-button></td>
+            </tr>`)}
         </tbody>
       </table>
     `;
+  }
+
+  private _renderCodeLink(text: string, onClick: () => void) {
+    return html`<button type="button" class="link-button" @click=${onClick}><code>${text}</code></button>`;
   }
 
   // ------------------------------------------------------------------
@@ -1783,25 +1467,27 @@ export class KconfigPage extends ZephyrLitElement {
     this._selectedDetail = undefined;
   }
 
+  private _renderDetailHeader(name: string, prompt: string) {
+    return html`
+      <div>
+        <h2 class="card-title"><code>${name}</code></h2>
+        ${prompt ? html`<p class="hint">${prompt}</p>` : nothing}
+      </div>`;
+  }
+
   private _renderChoiceDetail(node: KconfigNode): TemplateResult {
     const options = (node.children ?? []).filter((c) => c.is_symbol);
     const selected = options.find((o) => o.value === "y");
     const locked = !node.visible;
     const choiceName = node.name.trim();
-    const choiceHeader = choiceName ? `CONFIG_${choiceName}` : (node.prompt || panelText("(choice)"));
     return html`
-      <div class="kconfig-detail">
-        <div class="kconfig-detail-header">
-          <h2><code>${choiceHeader}</code></h2>
-          ${node.prompt ? html`<p class="kconfig-detail-prompt">${node.prompt}</p>` : nothing}
-        </div>
-        <dl class="kconfig-detail-grid">
-          <dt>${panelText("Type")}</dt><dd>${panelText("choice")}</dd>
-          ${selected ? html`<dt>${panelText("Selected")}</dt><dd><code>${selected.prompt || selected.name}</code></dd>` : nothing}
-          ${locked && node.direct_dep ? html`<dt>${panelText("Depends on")}</dt><dd>${this._renderExpr(node.direct_dep)}</dd>` : nothing}
-        </dl>
-        ${this._renderChoiceDetailEditor(node)}
-      </div>
+      ${this._renderDetailHeader(choiceName ? `CONFIG_${choiceName}` : (node.prompt || panelText("(choice)")), node.prompt)}
+      <dl class="detail-list">
+        <dt>${panelText("Type")}</dt><dd>${panelText("choice")}</dd>
+        ${selected ? html`<dt>${panelText("Selected")}</dt><dd><code>${selected.prompt || selected.name}</code></dd>` : nothing}
+        ${locked && node.direct_dep ? html`<dt>${panelText("Depends on")}</dt><dd>${this._renderExpr(node.direct_dep)}</dd>` : nothing}
+      </dl>
+      ${this._renderChoiceDetailEditor(node)}
     `;
   }
 
@@ -1810,73 +1496,39 @@ export class KconfigPage extends ZephyrLitElement {
       return this._renderChoiceDetail(this._selectedChoiceNode);
     }
     if (!this._selectedName) {
-      return html`<p class="kconfig-info">${panelText("Select a symbol to see its details.")}</p>`;
-    }
-    if (this._selectedDetailLoading && !this._selectedDetail) {
-      return html`<p class="kconfig-info">
-        <span class="codicon codicon-loading codicon-modifier-spin"></span>
-        ${panelText("Loading…")}
-      </p>`;
+      return html`<p class="empty-hint">${panelText("Select a symbol to see its details.")}</p>`;
     }
     const d = this._selectedDetail;
-    if (!d) { return nothing; }
+    if (!d) { return this._selectedDetailLoading ? renderLoading() : nothing; }
 
+    const condition = (expr: string) => expr !== "y" ? html` ${panelText("if")} ${this._renderExpr(expr)}` : nothing;
     return html`
-      <div class="kconfig-detail">
-        <div class="kconfig-detail-header">
-          <h2><code>CONFIG_${d.name}</code></h2>
-          ${d.prompt ? html`<p class="kconfig-detail-prompt">${d.prompt}</p>` : nothing}
-        </div>
-
-        <dl class="kconfig-detail-grid">
-          <dt>${panelText("Type")}</dt><dd>${d.type}</dd>
-          <dt>${panelText("Value")}</dt><dd><code>${d.value || '""'}</code>
-            ${!d.visible ? html`<span class="badge badge-muted" title="${panelText("Not currently visible/enabled by its dependencies")}">${panelText("hidden")}</span>` : nothing}
-          </dd>
-          ${d.choice ? html`<dt>${panelText("Choice group")}</dt><dd><code>${d.choice}</code></dd>` : nothing}
-          ${d.direct_dependencies && d.direct_dependencies !== "y"
-        ? html`<dt>${panelText("Depends on")}</dt><dd>${this._renderExpr(d.direct_dependencies)}</dd>`
-        : nothing}
-          ${d.ranges.length > 0
-        ? html`<dt>${panelText("Ranges")}</dt><dd>
-                ${d.ranges.map((r) => html`<div><code>${r.low} … ${r.high}</code>${r.cond !== "y" ? html` ${panelText("if")} ${this._renderExpr(r.cond)}` : nothing}</div>`)}
-              </dd>`
-        : nothing}
-          ${d.defaults.length > 0
-        ? html`<dt>${panelText("Defaults")}</dt><dd>
-                ${d.defaults.map((df) => html`<div><code>${df.value}</code>${df.cond !== "y" ? html` ${panelText("if")} ${this._renderExpr(df.cond)}` : nothing}</div>`)}
-              </dd>`
-        : nothing}
-        </dl>
-
-        ${this._renderDetailEditor(d)}
-
-        ${d.help
-        ? html`<section class="kconfig-help">
-              <h3>${panelText("Help")}</h3>
-              <pre>${d.help}</pre>
-            </section>`
-        : nothing}
-
-        ${d.defining_files.length > 0
-        ? html`<section class="kconfig-defining">
-              <h3>${panelText("Defined in")}</h3>
-              <ul>
-                ${d.defining_files.map((f) => html`
-                  <li>
-                    <span
-                      class="kconfig-tree-link"
-                      @click=${() => this._onOpenDefiningFile(f.filename, f.linenr)}
-                    >
-                      <code>${f.filename}:${f.linenr}</code>
-                    </span>
-                    ${f.prompt ? html` — ${f.prompt}` : nothing}
-                  </li>
-                `)}
-              </ul>
-            </section>`
-        : nothing}
-      </div>
+      ${this._renderDetailHeader(`CONFIG_${d.name}`, d.prompt)}
+      <dl class="detail-list">
+        <dt>${panelText("Type")}</dt><dd>${d.type}</dd>
+        <dt>${panelText("Value")}</dt>
+        <dd><code>${d.value || '""'}</code>
+          ${!d.visible ? renderBadge(panelText("Hidden"), "neutral", { title: panelText("Not currently visible/enabled by its dependencies") }) : nothing}</dd>
+        ${d.choice ? html`<dt>${panelText("Choice group")}</dt><dd><code>${d.choice}</code></dd>` : nothing}
+        ${d.direct_dependencies && d.direct_dependencies !== "y"
+          ? html`<dt>${panelText("Depends on")}</dt><dd>${this._renderExpr(d.direct_dependencies)}</dd>` : nothing}
+        ${d.ranges.length ? html`
+          <dt>${panelText("Ranges")}</dt>
+          <dd>${d.ranges.map((r) => html`<div><code>${r.low} … ${r.high}</code>${condition(r.cond)}</div>`)}</dd>` : nothing}
+        ${d.defaults.length ? html`
+          <dt>${panelText("Defaults")}</dt>
+          <dd>${d.defaults.map((df) => html`<div><code>${df.value}</code>${condition(df.cond)}</div>`)}</dd>` : nothing}
+      </dl>
+      ${this._renderDetailEditor(d)}
+      ${d.help ? html`<section><h3>${panelText("Help")}</h3><pre>${d.help}</pre></section>` : nothing}
+      ${d.defining_files.length ? html`
+        <section>
+          <h3>${panelText("Defined in")}</h3>
+          <ul class="file-list">
+            ${d.defining_files.map((f) => html`
+              <li>${this._renderCodeLink(`${f.filename}:${f.linenr}`, () => this._onOpenDefiningFile(f.filename, f.linenr))}${f.prompt ? html` — ${f.prompt}` : nothing}</li>`)}
+          </ul>
+        </section>` : nothing}
     `;
   }
 
@@ -1897,17 +1549,10 @@ export class KconfigPage extends ZephyrLitElement {
       // one-click "enable with dependencies" action rather than a dead end.
       if ((d.type === "bool" || d.type === "tristate") && d.direct_dependencies && d.direct_dependencies !== "y") {
         return html`
-          <section class="kconfig-detail-editor">
-            <h3>${panelText("Set value")}</h3>
-            <p class="kconfig-info" style="margin:0 0 6px">
-              <span class="codicon codicon-lock" style="margin-right:4px"></span>
-              ${panelText("Hidden — dependency not met:")} ${this._renderExpr(d.direct_dependencies)}
-            </p>
-            <div class="kconfig-detail-editor-row">
-              <vscode-button @click=${() => void this._enableDepsAndSet(d.direct_dependencies, d.name, "y")}>
-                ${panelText("Enable (auto-enable dependencies)")}
-              </vscode-button>
-            </div>
+          <section>
+            <h3>${panelText("Set Value")}</h3>
+            <p class="hint">${renderIcon("lock")} ${panelText("Hidden — dependency not met:")} ${this._renderExpr(d.direct_dependencies)}</p>
+            <vscode-button @click=${() => void this._enableDepsAndSet(d.direct_dependencies, d.name, "y")}>${panelText("Enable with Dependencies")}</vscode-button>
           </section>
         `;
       }
@@ -1924,23 +1569,12 @@ export class KconfigPage extends ZephyrLitElement {
       is_choice: false,
       is_symbol: true,
     };
-
-    // Range hint for int/hex
-    let rangeHint: TemplateResult | typeof nothing = nothing;
-    if ((d.type === "int" || d.type === "hex") && d.ranges.length > 0) {
-      const r = d.ranges[0];
-      rangeHint = html`<small class="kconfig-info">
-        ${panelText("Allowed range:")} <code>${r.low}</code> … <code>${r.high}</code>
-      </small>`;
-    }
-
+    const range = d.type === "int" || d.type === "hex" ? d.ranges[0] : undefined;
     return html`
-      <section class="kconfig-detail-editor">
-        <h3>${panelText("Set value")}</h3>
-        <div class="kconfig-detail-editor-row">
-          ${this._renderInlineEditor(node)}
-        </div>
-        ${rangeHint}
+      <section>
+        <h3>${panelText("Set Value")}</h3>
+        ${this._renderInlineEditor(node)}
+        ${range ? html`<p class="hint">${panelText("Allowed range:")} <code>${range.low}</code> … <code>${range.high}</code></p>` : nothing}
       </section>
     `;
   }
@@ -1966,34 +1600,20 @@ export class KconfigPage extends ZephyrLitElement {
     const options = (choiceNode.children ?? []).filter((c) => c.is_symbol);
     const selected = options.find((o) => o.value === "y");
     const locked = !choiceNode.visible;
+    const select = (e: Event) => {
+      const name = (e.currentTarget as HTMLSelectElement).value;
+      if (!name) { return; }
+      void (locked ? this._enableDepsAndSet(choiceNode.direct_dep, name, "y") : this._setSymbol(name, "y"));
+    };
     return html`
-      <section class="kconfig-detail-editor">
+      <section>
         <h3>${panelText("Select")}</h3>
-        ${locked && choiceNode.direct_dep
-        ? html`<p class="kconfig-info" style="margin:0 0 6px">
-            <span class="codicon codicon-lock" style="margin-right:4px"></span>
-            ${panelParts(panelText("Requires {0} — selecting an option will enable it."), html`<strong>${choiceNode.direct_dep}</strong>`)}
-          </p>`
-        : nothing}
-        <div class="kconfig-detail-editor-row">
-          <vscode-single-select
-            .value=${selected?.name ?? ""}
-            @change=${(e: Event) => {
-        const t = e.currentTarget as { value?: string } | null;
-        const optName = t?.value;
-        if (!optName) { return; }
-        void (locked
-          ? this._enableDepsAndSet(choiceNode.direct_dep, optName, "y")
-          : this._setSymbol(optName, "y"));
-      }}
-            aria-label=${choiceNode.prompt || panelText("choice")}
-          >
-            ${!selected ? html`<vscode-option value="">—</vscode-option>` : nothing}
-            ${options.map((opt) => html`
-              <vscode-option value=${opt.name}>${opt.prompt || opt.name}</vscode-option>
-            `)}
-          </vscode-single-select>
-        </div>
+        ${locked && choiceNode.direct_dep ? html`
+          <p class="hint">${renderIcon("lock")} ${panelParts(panelText("Requires {0} — selecting an option will enable it."), html`<strong>${choiceNode.direct_dep}</strong>`)}</p>` : nothing}
+        <vscode-single-select label=${choiceNode.prompt || panelText("choice")} .value=${selected?.name ?? ""} @change=${select}>
+          ${!selected ? html`<vscode-option value="">—</vscode-option>` : nothing}
+          ${options.map((opt) => html`<vscode-option value=${opt.name}>${opt.prompt || opt.name}</vscode-option>`)}
+        </vscode-single-select>
       </section>
     `;
   }
@@ -2013,14 +1633,14 @@ export class KconfigPage extends ZephyrLitElement {
       const name = m[0];
       const node = this._findNodeByName(name);
       if (node) {
-        parts.push(html`<span class="kconfig-tree-link" @click=${() => this._onJumpToSymbol(name)}><code>${name}</code></span>`);
+        parts.push(this._renderCodeLink(name, () => this._onJumpToSymbol(name)));
       } else {
         parts.push(html`<code>${name}</code>`);
       }
       lastIdx = m.index + name.length;
     }
     if (lastIdx < expr.length) { parts.push(expr.slice(lastIdx)); }
-    return html`<span class="kconfig-expr">${parts}</span>`;
+    return html`<span>${parts}</span>`;
   }
 
   // ------------------------------------------------------------------
@@ -2090,102 +1710,59 @@ export class KconfigPage extends ZephyrLitElement {
       );
     }
     const dirtyCount = entries.filter((e) => this._fallbackIsModified(e)).length;
+    const saving = this._saveStatus.kind === "saving";
+    const placeholder = panelText("Filter by name or value…");
     return html`
-      <h1>
-        ${panelText("Kconfig")}
-        <span style="font-weight:400;font-size:0.75em;opacity:0.7">
-          (${dirtyCount > 0 ? panelText("{0} symbols, {1} edited", entries.length, dirtyCount) : panelText("{0} symbols", entries.length)})
-        </span>
-      </h1>
-      ${this._treeError
-        ? html`<p class="kconfig-status kconfig-status-error">
-            <span class="codicon codicon-warning"></span>
-            ${panelText("Live editor unavailable: {0}. Showing fallback table view.", this._treeError)}
-          </p>`
-        : nothing}
-      ${this._renderSourceFiles()}
-      <div class="kconfig-toolbar">
-        <vscode-textfield
-          class="kconfig-filter"
-          placeholder="${panelText("Filter by name or value…")}"
-          .value=${this._filter}
-          @input=${(e: Event) => {
-        const t = e.currentTarget as { value?: string } | null;
-        this._filter = (t?.value ?? "").trim().toLowerCase();
-      }}
-        ></vscode-textfield>
-        <label class="kconfig-toolbar-toggle">
-          <vscode-checkbox
-            .checked=${this._fallbackShowOnlyModified}
-            @change=${(e: Event) => {
-        const t = e.currentTarget as { checked?: boolean } | null;
-        this._fallbackShowOnlyModified = !!t?.checked;
-      }}
-          ></vscode-checkbox>
-          ${panelText("Show only edited")}
-        </label>
-        <span style="flex:1"></span>
-        <vscode-button
-          ?disabled=${dirtyCount === 0 || this._saveStatus.kind === "saving"}
-          @click=${this._fallbackOnSave}
-        >
-          <span class="codicon codicon-save" style="margin-right:4px"></span>
-          ${panelText("Save fragment… ({0})", dirtyCount)}
-        </vscode-button>
-        <vscode-button
-          secondary
-          @click=${() => this._onOpenExternal("menuconfig")}
-        >
-          <span class="codicon codicon-terminal" style="margin-right:4px"></span>
-          ${panelText("menuconfig")}
-        </vscode-button>
-      </div>
-      ${this._renderStatus()}
-      <table class="dashboard-table kconfig-table">
-        <thead>
-          <tr>
-            <th>${panelText("Symbol")}</th>
-            <th>${panelText("Type")}</th>
-            <th>${panelText("Value")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${list.map((e) => {
-        const modified = this._fallbackIsModified(e);
-        const value = this._fallbackCurrent(e);
-        return html`
-              <tr class=${modified ? "kconfig-row-modified" : ""}>
-                <td><code>${e.name}</code></td>
-                <td><span class="badge">${e.type ?? ""}</span></td>
-                <td class="kconfig-value-cell">
-                  ${e.type === "bool" || e.type === "tristate"
-            ? html`
-                        <vscode-checkbox
-                          .checked=${value === "y" || value === "m"}
-                          @change=${(ev: Event) => {
-                const t = ev.currentTarget as { checked?: boolean } | null;
-                this._fallbackSetEdit(e, t?.checked ? "y" : "n");
-              }}
-                        ></vscode-checkbox>
-                        <span class="kconfig-bool-label">${value}</span>
-                      `
-            : html`
-                        <vscode-textfield
-                          class="kconfig-value-input"
-                          .value=${value}
-                          spellcheck="false"
-                          @input=${(ev: Event) => {
-                const t = ev.currentTarget as { value?: string } | null;
-                this._fallbackSetEdit(e, t?.value ?? "");
-              }}
-                        ></vscode-textfield>
-                      `}
-                </td>
-              </tr>
-            `;
+      ${renderPageHeader({
+        title: "Kconfig",
+        status: renderBadge(dirtyCount > 0 ? panelText("{0} symbols, {1} edited", entries.length, dirtyCount) : panelText("{0} symbols", entries.length),
+          dirtyCount > 0 ? "warning" : "neutral"),
+        actions: html`
+          <vscode-button secondary icon="terminal" @click=${() => this._onOpenExternal("menuconfig")}>menuconfig</vscode-button>
+          <vscode-button icon=${saving ? "loading" : "save"} ?icon-spin=${saving} ?disabled=${dirtyCount === 0 || saving}
+            @click=${this._fallbackOnSave}>${panelText("{0} ({1})", panelText("Save Fragment…"), dirtyCount)}</vscode-button>`,
       })}
-        </tbody>
-      </table>
+      ${this._treeError ? renderNotice("warning", panelText("Live editor unavailable: {0}. Showing fallback table view.", this._treeError)) : nothing}
+      ${this._renderStatus()}
+      ${this._renderSourceFiles()}
+      <div class="toolbar">
+        <vscode-textfield label=${placeholder} placeholder=${placeholder} .value=${live(this._filter)}
+          @input=${(e: Event) => { this._filter = (e.currentTarget as HTMLInputElement).value.trim().toLowerCase(); }}>
+          <vscode-icon slot="content-before" name="search"></vscode-icon>
+        </vscode-textfield>
+        <vscode-checkbox .checked=${this._fallbackShowOnlyModified}
+          @change=${(e: Event) => { this._fallbackShowOnlyModified = (e.currentTarget as HTMLInputElement).checked; }}>${panelText("Show only edited")}</vscode-checkbox>
+      </div>
+      ${list.length === 0 ? renderEmptyState("search", panelText("No Matching Symbols")) : html`
+        <div class="table-scroll">
+          <table class="data-table kconfig-table">
+            <thead>
+              <tr>
+                <th>${panelText("Symbol")}</th>
+                <th>${panelText("Type")}</th>
+                <th>${panelText("Value")}</th>
+              </tr>
+            </thead>
+            <tbody>${list.map((e) => this._renderFallbackRow(e))}</tbody>
+          </table>
+        </div>`}
     `;
+  }
+
+  private _renderFallbackRow(entry: DashboardKconfigEntry) {
+    const value = this._fallbackCurrent(entry);
+    return html`
+      <tr>
+        <td>${this._fallbackIsModified(entry) ? this._renderModifiedDot() : nothing} <code>${entry.name}</code></td>
+        <td>${entry.type ? renderBadge(entry.type) : nothing}</td>
+        <td>
+          ${entry.type === "bool" || entry.type === "tristate" ? html`
+            <vscode-checkbox .checked=${live(value === "y" || value === "m")}
+              @change=${(e: Event) => this._fallbackSetEdit(entry, (e.currentTarget as HTMLInputElement).checked ? "y" : "n")}><code>${value}</code></vscode-checkbox>`
+            : html`
+            <vscode-textfield label=${entry.name} .value=${live(value)} spellcheck="false"
+              @input=${(e: Event) => this._fallbackSetEdit(entry, (e.currentTarget as HTMLInputElement).value)}></vscode-textfield>`}
+        </td>
+      </tr>`;
   }
 }

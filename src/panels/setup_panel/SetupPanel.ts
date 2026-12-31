@@ -21,9 +21,10 @@ import * as path from "upath";
 import { WorkspaceConfig, GlobalConfig, formatZephyrVersion, isActiveWorkspaceInitialized } from "../../setup_utilities/types";
 import { setGlobalState, clearSetupState } from "../../setup_utilities/state-management";
 import { handleReconfigureInstallation } from "../../setup_utilities/workspace-setup";
-import { notifyError, outputError } from "../../utilities/output";
+import { confirmRemoveFromRegistry, notifyError, outputError } from "../../utilities/output";
 import { compareWorkspacePathsByLocality, isWorkspaceLocal, canonicalizePath } from "../../utilities/utils";
 import { generateNonce } from "../webview_shared/nonce";
+import { ProjectBuildPanel } from "../project_build_view/ProjectBuildPanel";
 import { WorkspacePanel } from "../workspace_panel/WorkspacePanel";
 import type { SetupPanelData, ActiveWorkspaceData, WorkspaceListItem, ProjectListItem } from "./setup-panel-data";
 
@@ -144,13 +145,9 @@ export class SetupPanel {
     manageWorkspace: "zephyr-ide.manage-workspaces",
     selectExistingWestWorkspace: "zephyr-ide.select-existing-west-workspace",
     openSettingsPanel: "zephyr-ide.open-settings-panel",
-    openProjectBuildPanel: "zephyr-ide.open-project-build-panel",
+    createProject: "zephyr-ide.create-project",
+    addProject: "zephyr-ide.add-project",
     openRunnerProfilePanel: "zephyr-ide.open-runner-profile-panel",
-    // "New Workspace" on the overview should land on the Workspace Setup
-    // page with its option grid, not dive straight into a west.yml picker.
-    // That gives the user a chance to choose current-folder vs external,
-    // git-clone vs standard, etc.
-    createNewWestWorkspace: "zephyr-ide.open-workspace-panel",
   };
 
   private handleWebviewMessage(message: Record<string, any>) {
@@ -178,8 +175,15 @@ export class SetupPanel {
       case "updateWorkspace":
         this.updateWorkspace(message.path);
         return;
-      case "setActiveProject":
-        this.executeVSCommand("zephyr-ide.set-active-project", "Set Active Project");
+      case "createNewWestWorkspace":
+        // Without an active workspace, the Workspace Setup page shows all the
+        // options. With one it shows that workspace, so ask for the folder.
+        this.executeVSCommand(this.currentWsConfig?.activeSetupState
+          ? "zephyr-ide.create-new-west-workspace"
+          : "zephyr-ide.open-workspace-panel", "New Workspace");
+        return;
+      case "openProject":
+        this.openProject(message.project);
         return;
       case "removeProject":
         this.removeProject(message.name);
@@ -210,13 +214,7 @@ export class SetupPanel {
       return;
     }
 
-    const confirm = await vscode.window.showWarningMessage(
-      vscode.l10n.t("Are you sure you want to remove \"{0}\" from the installation registry?\n\nPath: {1}\n\nNote: This will only remove it from the registry, not delete the files.", installName, installPath),
-      vscode.l10n.t("Remove from Registry"),
-      vscode.l10n.t("Cancel")
-    );
-
-    if (confirm !== vscode.l10n.t("Remove from Registry")) {
+    if (!await confirmRemoveFromRegistry(installPath)) {
       return;
     }
 
@@ -291,6 +289,19 @@ export class SetupPanel {
     );
   }
 
+  private openProject(projectName: string) {
+    if (!this.currentWsConfig || !this.currentGlobalConfig) {
+      return;
+    }
+    ProjectBuildPanel.createOrShow(
+      this._extensionPath,
+      this._context,
+      this.currentWsConfig,
+      this.currentGlobalConfig,
+      projectName,
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Data generation
   // ---------------------------------------------------------------------------
@@ -338,13 +349,13 @@ export class SetupPanel {
         const setupState = dict[p];
         const isActive = p === activeSetupPath;
 
-        const versionStr = setupState.zephyrVersion ? formatZephyrVersion(setupState.zephyrVersion) : "installation";
-        let description = "West installation";
-        if (wsConfig.rootPath && isWorkspaceLocal(wsConfig.rootPath, p)) {
-          description = `Current Zephyr ${versionStr}`;
-        } else if (setupState.zephyrVersion) {
-          description = `Zephyr ${versionStr}`;
-        }
+        // The same text as in the West Workspaces view.
+        const version = setupState.zephyrVersion
+          ? `Zephyr ${formatZephyrVersion(setupState.zephyrVersion)}`
+          : vscode.l10n.t("West workspace");
+        const description = wsConfig.rootPath && isWorkspaceLocal(wsConfig.rootPath, p)
+          ? vscode.l10n.t("{0} (current folder)", version)
+          : version;
 
         workspaces.push({
           path: p,

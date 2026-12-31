@@ -43,6 +43,7 @@ import {
   removeConfigFile,
   modifyBuildArguments,
   addTest,
+  removeTest,
   getProjectFolder,
   getBuildFolder,
   setLocalBind,
@@ -190,6 +191,28 @@ export class ProjectBuildPanel {
     return undefined;
   }
 
+  private updateTitle() {
+    this._panel.title = this._selectedProject
+      ? vscode.l10n.t("Project: {0}", this._selectedProject)
+      : vscode.l10n.t("Zephyr IDE: Project Details");
+  }
+
+  /** The selected project, build, or test may be gone, and the first one may be new. */
+  private ensureSelection() {
+    const { projects, activeProject } = this._wsConfig;
+    if (!this._selectedProject || !projects?.[this._selectedProject]) {
+      this._selectedProject = activeProject && projects?.[activeProject] ? activeProject : undefined;
+      this._selectedBuildOrTest = undefined;
+      this.updateTitle();
+    }
+    const project = this._selectedProject ? projects[this._selectedProject] : undefined;
+    const [kind, ...name] = (this._selectedBuildOrTest ?? "").split(":");
+    const items = kind === "build" ? project?.buildConfigs : kind === "test" ? project?.twisterConfigs : undefined;
+    if (!items || !(name.join(":") in items)) {
+      this._selectedBuildOrTest = this.getDefaultSelection();
+    }
+  }
+
   public updateContent(wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, projectName?: string) {
     this._wsConfig = wsConfig;
     this._globalConfig = globalConfig;
@@ -229,10 +252,18 @@ export class ProjectBuildPanel {
         case "switchProject":
           this._selectedProject = message.project;
           this._selectedBuildOrTest = this.getDefaultSelection();
-          this._panel.title = message.project
-            ? vscode.l10n.t("Project: {0}", String(message.project))
-            : vscode.l10n.t("Zephyr IDE: Project Details");
+          this.updateTitle();
           this.updateHtml();
+          return;
+
+        case "openSetupPanel":
+          await vscode.commands.executeCommand("zephyr-ide.open-setup-panel");
+          return;
+        case "createProject":
+          await vscode.commands.executeCommand("zephyr-ide.create-project");
+          return;
+        case "addProject":
+          await vscode.commands.executeCommand("zephyr-ide.add-project");
           return;
 
         case "switchBuildOrTest":
@@ -335,6 +366,11 @@ export class ProjectBuildPanel {
           return;
         }
 
+        case "removeTest":
+          await removeTest(ctx, ws, message.project, message.test);
+          await this.refreshAfterChange();
+          return;
+
         // Runner profile actions
         case "selectActiveProfile": {
           const selProject = typeof message.project === "string" ? message.project : undefined;
@@ -395,7 +431,7 @@ export class ProjectBuildPanel {
         case "updateVariant":
         case "removeVariant":
         case "setActiveRunner":
-          notifyError("Runner Config", vscode.l10n.t("Runner cards have been replaced by Runner Profiles. Use 'Change…' on the Runner Profile section, or the command palette: 'Zephyr IDE: Select Active Runner Profile'."));
+          notifyError("Runner Config", vscode.l10n.t("Runner cards have been replaced by Runner Profiles. Use 'Select Profile…' on the Runner Profile section, or the command palette: 'Zephyr IDE: Set Runner Profile (Local)'."));
           return;
 
         // Build actions. Target project/build come from the build card that was
@@ -419,6 +455,9 @@ export class ProjectBuildPanel {
           return;
         case "runDashboard":
           await this.runBuildAction("runDashboard", "zephyr-ide.run-dashboard", message);
+          return;
+        case "runTest":
+          await this.runBuildAction("runTest", "zephyr-ide.run-test", message);
           return;
 
         // Variables
@@ -679,6 +718,8 @@ export class ProjectBuildPanel {
       if (!alreadyActive) {
         await setActive(this._context, this._wsConfig, targetProject, targetBuild);
       }
+    } else if (targetProject && typeof message?.test === "string") {
+      await setActive(this._context, this._wsConfig, targetProject, undefined, undefined, message.test);
     }
     void this._panel.webview.postMessage({ command: "buildActionStatus", action, state: "started" });
     try {
@@ -709,6 +750,7 @@ export class ProjectBuildPanel {
 
   /** Generate the full data payload for the webview. */
   private async generatePanelData(): Promise<ProjectBuildPanelData> {
+    this.ensureSelection();
     const projectNames = Object.keys(this._wsConfig.projects ?? {});
     const selected = this._selectedProject;
 
@@ -745,10 +787,9 @@ export class ProjectBuildPanel {
 
       for (const bName of buildNames) {
         const val = `build:${bName}`;
-        const activeLabel = bName === activeBuild ? " (active)" : "";
         buildTestOptions.push({
           value: val,
-          label: vscode.l10n.t("Build: {0}{1}", bName, activeLabel),
+          label: bName === activeBuild ? vscode.l10n.t("Build: {0} (active)", bName) : vscode.l10n.t("Build: {0}", bName),
           selected: val === currentSelection,
         });
       }
@@ -804,7 +845,7 @@ export class ProjectBuildPanel {
                   }
                 }
               }
-              return `${name} (local)`;
+              return name;
             };
             const displayLabel = localSlot !== null && localSlot !== undefined
               ? formatLocalSlotLabel(localSlot)
@@ -842,7 +883,7 @@ export class ProjectBuildPanel {
               flash: makeSlot("flash", profile?.flash, overrides?.flash),
               debug: makeSlot("debug", profile?.debug, overrides?.debug),
               attach: makeSlot("attach", profile?.attach, overrides?.attach),
-              // Only show a distinct Build & Debug row when the slot is explicitly
+              // Only show a distinct Build and Debug row when the slot is explicitly
               // set to something other than "auto" — an unset/auto buildDebug slot
               // silently falls back to the Debug slot's bind (see getEffectiveBuildDebugBind).
               ...(separateBuildDebugProfile && profile?.buildDebug && profile.buildDebug.kind !== "auto"

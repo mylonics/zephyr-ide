@@ -16,16 +16,12 @@ limitations under the License.
 */
 
 /**
- * Known Zephyr runners + a thin single-bind picker used by the profile editor.
+ * Known Zephyr runners, for the runner pickers and the profile editor.
  * The old `RunnerConfig` per-build model has been replaced by `RunnerProfile`
  * (see `runner_profiles.ts`).
  */
 
-import { QuickPickItem } from 'vscode';
 import * as vscode from 'vscode';
-import { MultiStepInput, noOpValidate } from "../utilities/multistepQuickPick";
-import { outputError } from "../utilities/output";
-import { FlashBind, DebugBind, splitArgs } from "./runner_profiles";
 
 /** All known west runners (used for flash runner pickers). */
 export const WEST_RUNNERS = [
@@ -181,85 +177,3 @@ export const WEST_DEBUG_RUNNERS = [
   "arc-nsim",
   "native",
 ];
-
-export interface BindSelectorOptions {
-  /** Slot being edited. Flash cannot use `launch.json` references. */
-  slot: "flash" | "debug" | "attach";
-  /** Runners listed in this build's runners.yaml (shown first). */
-  availableRunners?: string[];
-  /** Existing bind to seed extra-args on step 2. */
-  current?: FlashBind | DebugBind;
-}
-
-/**
- * Two-step wizard: pick a runner (or "auto"), then optionally enter extra args.
- * `launch.json` entries are NOT offered here — for Debug/Attach binds the
- * profile editor uses `selectLaunchConfiguration` directly.
- */
-export async function bindSelector(options: BindSelectorOptions): Promise<FlashBind | DebugBind | undefined> {
-  const title = vscode.l10n.t("Pick runner for {0}", options.slot);
-  const availableSet = new Set(options.availableRunners ?? []);
-
-  const items: QuickPickItem[] = [
-    { label: "auto", description: vscode.l10n.t("Use runners.yaml defaults") },
-    { label: "", kind: vscode.QuickPickItemKind.Separator } as QuickPickItem,
-  ];
-  if (options.availableRunners && options.availableRunners.length > 0) {
-    items.push({ label: vscode.l10n.t("Available for this board"), kind: vscode.QuickPickItemKind.Separator });
-    items.push(...options.availableRunners.map(r => ({ label: r, description: vscode.l10n.t("available") })));
-    items.push({ label: vscode.l10n.t("Other runners"), kind: vscode.QuickPickItemKind.Separator });
-  }
-  items.push(...getAllWestRunners().filter(r => !availableSet.has(r)).map(r => ({ label: r })));
-
-  let pickedBind: FlashBind | DebugBind | undefined;
-
-  async function step1(input: MultiStepInput) {
-    const pick = await input.showQuickPick({
-      title,
-      step: 1,
-      totalSteps: 2,
-      placeholder: vscode.l10n.t("Pick runner (or 'auto')"),
-      items,
-      ignoreFocusOut: true,
-    }).catch((error) => {
-      outputError("Bind Selector", String(error));
-      return undefined;
-    });
-    if (!pick) { return; }
-    if (pick.label === "auto") {
-      pickedBind = { kind: "auto" };
-      return;
-    }
-    pickedBind = options.slot === "flash"
-      ? { kind: "west-flash", runner: pick.label }
-      : { kind: "cortex-debug", runner: pick.label };
-    return (input: MultiStepInput) => step2(input);
-  }
-
-  async function step2(input: MultiStepInput) {
-    const cur = options.current;
-    const seeded = cur && (cur.kind === "west-flash" || cur.kind === "west-debug")
-      ? (cur.extraArgs ?? []).join(" ")
-      : "";
-    const args = await input.showInputBox({
-      title,
-      step: 2,
-      totalSteps: 2,
-      value: seeded,
-      prompt: vscode.l10n.t("Extra args (optional, e.g. --config board.cfg)"),
-      ignoreFocusOut: true,
-      validate: noOpValidate,
-    }).catch((error) => {
-      outputError("Bind Selector", String(error));
-      return undefined;
-    });
-    if (args === undefined) { return; }
-    const trimmed = args.trim();
-    if (trimmed && pickedBind && pickedBind.kind === "west-flash") {
-      pickedBind = { kind: "west-flash", runner: pickedBind.runner, extraArgs: splitArgs(trimmed) };
-    }
-  }
-
-  await MultiStepInput.run((input) => step1(input));
-  return pickedBind;
-}

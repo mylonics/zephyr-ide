@@ -160,9 +160,6 @@ export class HostToolInstallView {
       case "hostToolsInstallPackage":
         await this._service.installSinglePackage(message.packageName);
         break;
-      case "hostToolsInstallAllMissing":
-        await this._service.installAllMissing();
-        break;
       case "hostToolsInstallAllMissingPackages":
         await this._service.installAllMissingPackages(message.packageNames);
         break;

@@ -8,6 +8,8 @@ import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderBadge, renderEmptyState, renderIcon, renderPageHeader } from "../../webview_shared/page-elements";
+import { baseName, renderSourceFiles, renderViewTabs } from "./dashboard-elements";
 import type { DashboardDts } from "../dashboard-data";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -141,6 +143,7 @@ export class DtsPage extends ZephyrLitElement {
   @state() private _activeTab: 'browser' | 'source' = 'browser';
   @state() private _expanded = new Set<string>(['/']);
   @state() private _tree: DtsNodeInfo | null = null;
+  @state() private _sourceFilesOpen = false;
 
   override updated(changed: Map<PropertyKey, unknown>) {
     super.updated(changed);
@@ -167,115 +170,50 @@ export class DtsPage extends ZephyrLitElement {
 
   /** Recursively build a flat array of <tr> TemplateResults for the tbody. */
   private _rows(node: DtsNodeInfo, depth: number): TemplateResult[] {
-    const expanded = this._expanded.has(node.path);
+    const { path, filename, lineno, compatible, status } = node;
+    const expanded = this._expanded.has(path);
     const hasKids = node.children.length > 0;
-    const pl = 4 + depth * 20;
-    const base = node.filename?.replace(/\\/g, '/').split('/').pop() ?? null;
+    const name = html`<code>${node.name}</code>${node.labels.map(label => renderBadge(label))}`;
 
     const row = html`
-      <tr class="dts-node-row${node.status === 'disabled' ? ' dts-row-disabled' : ''}">
-        <td style="padding-left:${pl}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:${hasKids ? 'pointer' : 'default'}"
-            @click=${hasKids ? () => this._toggle(node.path) : null}>
-          ${hasKids
-            ? html`<span class="tt-chevron codicon ${expanded ? 'codicon-chevron-down' : 'codicon-chevron-right'}" aria-hidden="true"></span>`
-            : html`<span class="tt-chevron tt-chevron-empty" aria-hidden="true"></span>`}
-          <span class="dts-node-name">${node.name}</span
-          >${node.labels.map(l => html`<code class="dts-label">${l}</code>`)}
+      <tr class=${status === "disabled" ? "is-disabled" : ""}>
+        <td style="padding-inline-start:${10 + depth * 16}px">
+          ${hasKids ? html`
+            <button type="button" class="tree-toggle" aria-expanded=${expanded ? "true" : "false"} @click=${() => this._toggle(path)}>
+              ${renderIcon(expanded ? "chevron-down" : "chevron-right")}${name}
+            </button>` : html`<span class="tree-toggle is-leaf">${name}</span>`}
         </td>
-        <td class="dts-compat">
-          ${node.compatible ? html`<code>${node.compatible}</code>` : nothing}
-        </td>
-        <td class="dts-status-cell">
-          ${node.status
-            ? html`<span class="dts-badge dts-badge-${node.status === 'okay' ? 'ok' : 'dis'}">${node.status}</span>`
-            : nothing}
-        </td>
-        <td class="dts-src">
-          ${base
-            ? html`<button
-                class="link-button"
-                title="${node.filename ?? ''}:${node.lineno ?? ''}"
-                @click=${() => this._openSource(node.filename, node.lineno)}
-              >${base}:${node.lineno}</button>`
-            : nothing}
-        </td>
+        <td>${compatible ? html`<code>${compatible}</code>` : nothing}</td>
+        <td>${status ? renderBadge(status, status === "okay" ? "success" : "neutral") : nothing}</td>
+        <td>${filename ? html`<button type="button" class="link-button" title="${filename}:${lineno ?? ""}"
+          @click=${() => this._openSource(filename, lineno)}>${baseName(filename)}:${lineno}</button>` : nothing}</td>
       </tr>`;
-
-    const result: TemplateResult[] = [row];
-    if (expanded && hasKids) {
-      for (const child of node.children) {
-        result.push(...this._rows(child, depth + 1));
-      }
-    }
-    return result;
+    return [row, ...(expanded ? node.children.flatMap(child => this._rows(child, depth + 1)) : [])];
   }
 
   render() {
     if (!this.data) { return nothing; }
-
+    const { sourcePath, sourceFiles } = this.data;
     return html`
-      <h1>${panelText("Device Tree")}</h1>
-      <p class="dts-path"><code>${this.data.sourcePath}</code></p>
-
-      ${this._renderDtsSourceFiles()}
-
-      <div class="dts-tabs">
-        <button class="dts-tab${this._activeTab === 'browser' ? ' dts-tab-active' : ''}"
-          @click=${() => { this._activeTab = 'browser'; }}>${panelText("Browser")}</button>
-        <button class="dts-tab${this._activeTab === 'source' ? ' dts-tab-active' : ''}"
-          @click=${() => { this._activeTab = 'source'; }}>${panelText("Source")}</button>
-      </div>
-
-      ${this._activeTab === 'browser' ? this._renderBrowser() : this._renderSource()}
-    `;
-  }
-
-  private _renderDtsSourceFiles(): TemplateResult | typeof nothing {
-    const raw = this.data?.sourceFiles;
-    if (!raw || raw.length === 0) { return nothing; }
-    // Deduplicate while preserving order.
-    const seen = new Set<string>();
-    const files = raw.filter((f) => {
-      const k = f.replace(/\\/g, "/").toLowerCase();
-      if (seen.has(k)) { return false; }
-      seen.add(k);
-      return true;
-    });
-    return html`
-      <details class="source-files-panel">
-        <summary class="source-files-heading">
-          <span class="codicon codicon-file-text" aria-hidden="true"></span>
-          ${panelText("Device tree sources")}
-          <span class="source-files-count">(${files.length})</span>
-        </summary>
-        <ul class="source-files-list">
-          ${files.map((f) => {
-            const display = f.replace(/\\/g, '/').split('/').slice(-2).join('/');
-            return html`
-              <li class="source-files-item" title="${f}">
-                <span class="codicon codicon-file" aria-hidden="true"></span>
-                <button class="link-button" @click=${() => this._openSource(f, null)}>${display}</button>
-              </li>
-            `;
-          })}
-        </ul>
-      </details>
+      ${renderPageHeader({
+        title: panelText("Devicetree"),
+        subtitle: sourcePath ? html`<button type="button" class="link-button" @click=${() => this._openSource(sourcePath, null)}>${sourcePath}</button>` : undefined,
+      })}
+      ${renderSourceFiles(panelText("Devicetree Sources"), sourceFiles, this._sourceFilesOpen,
+        () => { this._sourceFilesOpen = !this._sourceFilesOpen; }, path => this._openSource(path, null))}
+      ${renderViewTabs([
+        { id: "browser", label: panelText("Browser") },
+        { id: "source", label: panelText("Source") },
+      ], this._activeTab, tab => { this._activeTab = tab; })}
+      ${this._activeTab === "browser" ? this._renderBrowser() : this._renderSource()}
     `;
   }
 
   private _renderBrowser() {
-    if (!this._tree) {
-      return html`<p class="text-muted">${panelText("No device tree data available.")}</p>`;
-    }
+    if (!this._tree) { return renderEmptyState("circuit-board", panelText("No Devicetree Data")); }
     return html`
-      <div class="dts-tree-wrap">
-        <table class="dashboard-table dts-tree-table">
-          <colgroup>
-            <col>
-            <col style="width:240px">
-            <col style="width:76px">
-            <col style="width:180px">
-          </colgroup>
+      <div class="table-scroll">
+        <table class="data-table dts-tree">
           <thead>
             <tr>
               <th>${panelText("Node")}</th>
@@ -284,17 +222,13 @@ export class DtsPage extends ZephyrLitElement {
               <th>${panelText("Source")}</th>
             </tr>
           </thead>
-          <tbody>
-            ${this._rows(this._tree, 0)}
-          </tbody>
+          <tbody>${this._rows(this._tree, 0)}</tbody>
         </table>
-      </div>
-    `;
+      </div>`;
   }
 
   private _renderSource() {
-    return this.data.source
-      ? html`<pre class="text-viewer">${this.data.source}</pre>`
-      : html`<p class="text-muted">${panelText("No device tree source available.")}</p>`;
+    return this.data.source ? html`<pre class="text-viewer">${this.data.source}</pre>`
+      : renderEmptyState("circuit-board", panelText("No Devicetree Source"));
   }
 }

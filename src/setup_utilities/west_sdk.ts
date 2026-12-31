@@ -773,9 +773,8 @@ async function selectSDKVersionAndToolchains(zephyrDir?: string): Promise<{ sdkV
             const selected = await input.showQuickPick({
                 title,
                 step: 1,
-                totalSteps: 2,
-                placeholder: vscode.l10n.t("Select SDK version to install"),
-                ignoreFocusOut: true,
+                totalSteps: 3,
+                placeholder: vscode.l10n.t("Select an SDK version"),
                 items: sdkVersions,
             });
 
@@ -804,14 +803,13 @@ async function selectSDKVersionAndToolchains(zephyrDir?: string): Promise<{ sdkV
 
     async function pickInstallChoice(input: MultiStepInput) {
         const installAllOption = { label: vscode.l10n.t("Install All Toolchains"), description: vscode.l10n.t("Install all available toolchains") };
-        const selectSpecificOption = { label: vscode.l10n.t("Select Specific Toolchains"), description: vscode.l10n.t("Choose which toolchains to install") };
+        const selectSpecificOption = { label: vscode.l10n.t("Select Specific Toolchains…"), description: vscode.l10n.t("Choose which toolchains to install") };
 
         const selected = await input.showQuickPick({
             title,
             step: 2,
             totalSteps: 3,
-            placeholder: vscode.l10n.t("Choose toolchain installation option"),
-            ignoreFocusOut: true,
+            placeholder: vscode.l10n.t("Select which toolchains to install"),
             items: [installAllOption, selectSpecificOption],
         });
 
@@ -827,13 +825,11 @@ async function selectSDKVersionAndToolchains(zephyrDir?: string): Promise<{ sdkV
             title,
             step: 3,
             totalSteps: 3,
-            placeholder: vscode.l10n.t("Select toolchains to install (toggle then press Enter)"),
-            ignoreFocusOut: true,
+            placeholder: vscode.l10n.t("Select the toolchains to install"),
             items: toolchainTargets.filter(item => item.kind !== vscode.QuickPickItemKind.Separator),
         });
 
-        if (!selected || !Array.isArray(selected) || selected.length === 0) { return; }
-        state.toolchains = (selected as readonly vscode.QuickPickItem[]).map(item => item.label);
+        state.toolchains = selected.map(item => item.label);
     }
 
     await MultiStepInput.run(input => pickSDKVersion(input));
@@ -844,19 +840,18 @@ async function selectSDKVersionAndToolchains(zephyrDir?: string): Promise<{ sdkV
     return { sdkVersion: state.sdkVersion, toolchains: state.toolchains };
 }
 
-async function selectToolchainsWithoutVersionStep(titlePrefix: string): Promise<string[] | null> {
+async function selectToolchainsWithoutVersionStep(title: string): Promise<string[] | null> {
     const installAllOption = { label: vscode.l10n.t("Install All Toolchains"), description: vscode.l10n.t("Install all available toolchains for this version") };
-    const selectSpecificOption = { label: vscode.l10n.t("Select Specific Toolchains"), description: vscode.l10n.t("Choose which toolchains to install") };
+    const selectSpecificOption = { label: vscode.l10n.t("Select Specific Toolchains…"), description: vscode.l10n.t("Choose which toolchains to install") };
 
     let toolchains: string[] | null = null;
 
     await MultiStepInput.run(async (input: MultiStepInput) => {
         const choice = await input.showQuickPick({
-            title: titlePrefix,
+            title,
             step: 1,
             totalSteps: 2,
-            placeholder: vscode.l10n.t("Choose toolchain installation option"),
-            ignoreFocusOut: true,
+            placeholder: vscode.l10n.t("Select which toolchains to install"),
             items: [installAllOption, selectSpecificOption],
         });
 
@@ -867,16 +862,13 @@ async function selectToolchainsWithoutVersionStep(titlePrefix: string): Promise<
 
         return async (inner: MultiStepInput) => {
             const selected = await inner.showQuickPickMany({
-                title: titlePrefix,
+                title,
                 step: 2,
                 totalSteps: 2,
-                placeholder: vscode.l10n.t("Select toolchains to install (toggle then press Enter)"),
-                ignoreFocusOut: true,
+                placeholder: vscode.l10n.t("Select the toolchains to install"),
                 items: toolchainTargets.filter(item => item.kind !== vscode.QuickPickItemKind.Separator),
             });
-            if (selected && Array.isArray(selected) && selected.length > 0) {
-                toolchains = (selected as readonly vscode.QuickPickItem[]).map(item => item.label);
-            }
+            toolchains = selected.map(item => item.label);
         };
     });
 
@@ -1064,7 +1056,7 @@ export async function installSDKToolchainsInteractive(
 ) {
     outputInfo("SDK Install", `Adding toolchains to SDK ${prefilledVersion}...`);
 
-    const toolchains = await selectToolchainsWithoutVersionStep(`Add Toolchains — SDK ${prefilledVersion}`);
+    const toolchains = await selectToolchainsWithoutVersionStep(vscode.l10n.t("Add Toolchains to SDK {0}", prefilledVersion));
     if (!toolchains || toolchains.length === 0) {
         outputInfo("SDK Install", "Toolchain selection cancelled");
         return;

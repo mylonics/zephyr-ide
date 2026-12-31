@@ -19,8 +19,6 @@ limitations under the License.
 // Registers @vscode-elements custom elements and Lit components.
 
 import '@vscode-elements/elements/dist/vscode-button/index.js';
-import '@vscode-elements/elements/dist/vscode-icon/index.js';
-import '@vscode-elements/elements/dist/vscode-progress-ring/index.js';
 
 // Import Lit components — side-effect registrations via @customElement
 import './components/sdk-app';

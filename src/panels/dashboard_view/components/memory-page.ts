@@ -7,7 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { live } from "lit/directives/live.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderEmptyState, renderLoading, renderPageHeader } from "../../webview_shared/page-elements";
+import { renderViewTabs, type ViewTab } from "./dashboard-elements";
 import type { DashboardMemory, DashboardMemoryReport, DashboardMemoryNode } from "../dashboard-data";
 
 import "./memory/sunburst-chart";
@@ -15,6 +18,12 @@ import "./memory/memory-tree-table";
 import { filterKeys } from "./memory/memory-utils";
 
 type Tab = "all" | "ram" | "rom";
+
+const TABS: (ViewTab<Tab> & { description: string })[] = [
+  { id: "all", label: panelText("Total"), description: panelText("All memory regions combined") },
+  { id: "ram", label: "RAM", description: panelText("SRAM — BSS (zero-init globals), data (initialized globals), and stack/heap") },
+  { id: "rom", label: "ROM", description: panelText("Flash — text (code), rodata (const data), and other non-volatile sections") },
+];
 
 @customElement("memory-page")
 export class MemoryPage extends ZephyrLitElement {
@@ -58,10 +67,6 @@ export class MemoryPage extends ZephyrLitElement {
     this._query = (t.value ?? "").trim();
   }
 
-  private _onClearSearch() {
-    this._query = "";
-  }
-
   private _onRefreshClick() {
     this.dispatchEvent(new CustomEvent("refresh-memory", { bubbles: true, composed: true }));
   }
@@ -96,100 +101,27 @@ export class MemoryPage extends ZephyrLitElement {
     }
   };
 
-  private _renderToolbar(disabled: boolean) {
-    const tabs: { id: Tab; label: string; title: string }[] = [
-      { id: "all", label: panelText("Total"), title: panelText("Total: combined RAM + ROM usage (all memory regions)") },
-      { id: "ram", label: "RAM", title: panelText("RAM: read-write memory in SRAM — BSS (zero-init globals), data (initialized globals), and stack/heap") },
-      { id: "rom", label: "ROM", title: panelText("ROM: read-only memory in Flash — text (code), rodata (const data), and other non-volatile sections") },
-    ];
-    const tabDescriptions: Record<Tab, string> = {
-      all: "All memory regions combined",
-      ram: "SRAM — BSS, data, stack/heap",
-      rom: "Flash — text, rodata, const sections",
-    };
+  private _renderTabs() {
+    const diagram = this._hideSunburst ? panelText("Show sunburst diagram") : panelText("Hide sunburst diagram");
     return html`
-      <div class="memory-toolbar">
-        <div class="memory-tabs" role="tablist">
-          ${tabs.map(
-      (t) => html`
-              <button
-                class="memory-tab ${this._tab === t.id ? "is-active" : ""}"
-                role="tab"
-                aria-selected=${this._tab === t.id}
-                title=${t.title}
-                ?disabled=${disabled}
-                @click=${() => this._selectTab(t.id)}
-              >${t.label}</button>
-            `,
-    )}
-        </div>
-        <span class="memory-tab-desc">${tabDescriptions[this._tab]}</span>
-        <div class="memory-search">
-          <span class="codicon codicon-search memory-search-icon" aria-hidden="true"></span>
-          <input
-            type="text"
-            class="memory-search-input"
-            placeholder="${panelText("Search symbols…")}"
-            .value=${this._query}
-            ?disabled=${disabled}
-            @input=${this._onSearchInput}
-          />
-          ${this._query
-        ? html`<button
-                class="memory-search-clear codicon codicon-close"
-                aria-label="${panelText("Clear search")}"
-                @click=${this._onClearSearch}
-              ></button>`
-        : nothing}
-        </div>
-        <button
-          class="memory-icon-btn"
-          title=${this._hideSunburst ? panelText("Show sunburst diagram") : panelText("Hide sunburst diagram")}
-          @click=${() => (this._hideSunburst = !this._hideSunburst)}
-        >
-          <span class="codicon ${this._hideSunburst ? "codicon-pie-chart" : "codicon-layout-sidebar-left-off"}"></span>
-        </button>
-        <button
-          class="memory-icon-btn"
-          title="${panelText("Re-run RAM/ROM report")}"
-          ?disabled=${this.refreshing}
-          @click=${this._onRefreshClick}
-        >
-          <span class="codicon ${this.refreshing ? "codicon-loading codicon-modifier-spin" : "codicon-refresh"}"></span>
-        </button>
-      </div>
-    `;
+      ${renderViewTabs(TABS, this._tab, tab => this._selectTab(tab), html`
+        <vscode-textfield label="${panelText("Search symbols…")}" placeholder="${panelText("Search symbols…")}" .value=${live(this._query)} @input=${this._onSearchInput}>
+          <vscode-icon slot="content-before" name="search"></vscode-icon>
+        </vscode-textfield>
+        <vscode-button icon-only icon=${this._hideSunburst ? "pie-chart" : "layout-sidebar-left-off"} title=${diagram}
+          @click=${() => { this._hideSunburst = !this._hideSunburst; }}></vscode-button>`)}
+      <p class="hint">${TABS.find(tab => tab.id === this._tab)!.description}</p>`;
   }
 
   private _renderEmpty() {
-    if (this.refreshing) {
-      return html`
-        <div class="memory-empty">
-          <span class="codicon codicon-loading codicon-modifier-spin" style="font-size:28px;opacity:0.7"></span>
-          <p>${panelText("Generating memory report…")}</p>
-        </div>
-      `;
-    }
-    if (this.errorMessage) {
-      return html`
-        <div class="memory-empty">
-          <span class="codicon codicon-warning" style="font-size:28px;color:var(--vscode-notificationsWarningIcon-foreground)"></span>
-          <p>${this.errorMessage}</p>
-          <button class="memory-cta" @click=${this._onRefreshClick}>
-            <span class="codicon codicon-refresh"></span> ${panelText("Retry")}
-          </button>
-        </div>
-      `;
-    }
-    return html`
-      <div class="memory-empty">
-        <span class="codicon codicon-graph" style="font-size:28px;opacity:0.4"></span>
-        <p>${panelText("No memory report available for this view.")}</p>
-        <button class="memory-cta" @click=${this._onRefreshClick}>
-          <span class="codicon codicon-refresh"></span> ${panelText("Generate report")}
-        </button>
-      </div>
-    `;
+    if (this.refreshing) { return renderLoading(panelText("Generating memory report…")); }
+    return this.errorMessage
+      ? renderEmptyState("warning", this.errorMessage, {
+        actions: html`<vscode-button icon="refresh" @click=${this._onRefreshClick}>${panelText("Retry")}</vscode-button>`,
+      })
+      : renderEmptyState("graph", panelText("No Memory Report"), {
+        actions: html`<vscode-button icon="refresh" @click=${this._onRefreshClick}>${panelText("Generate Report")}</vscode-button>`,
+      });
   }
 
   private _renderReport(report: DashboardMemoryReport) {
@@ -202,7 +134,7 @@ export class MemoryPage extends ZephyrLitElement {
         ${this._hideSunburst
         ? nothing
         : html`
-              <div class="sunburst-card">
+              <div class="card">
                 <memory-sunburst
                   .root=${root}
                   .selectedKey=${this._selectedKey}
@@ -213,7 +145,7 @@ export class MemoryPage extends ZephyrLitElement {
                 ></memory-sunburst>
               </div>
             `}
-        <div class="tree-card">
+        <div class="card card-flush memory-tree-card">
           <memory-tree-table
             .tree=${tree}
             .total=${report.size}
@@ -230,11 +162,14 @@ export class MemoryPage extends ZephyrLitElement {
 
   render() {
     const report = this.data ? this.data[this._tab] : null;
-    const disabled = !this.data;
     return html`
-      <h1>${panelText("Memory Report")}</h1>
-      ${this._renderToolbar(disabled)}
-      ${report ? this._renderReport(report) : this._renderEmpty()}
+      ${renderPageHeader({
+        title: panelText("Memory Report"),
+        actions: html`
+          <vscode-button secondary icon=${this.refreshing ? "loading" : "refresh"} ?icon-spin=${this.refreshing} ?disabled=${this.refreshing}
+            title="${panelText("Re-run RAM/ROM report")}" @click=${this._onRefreshClick}>${panelText("Refresh")}</vscode-button>`,
+      })}
+      ${report ? html`${this._renderTabs()}${this._renderReport(report)}` : this._renderEmpty()}
     `;
   }
 }

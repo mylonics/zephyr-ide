@@ -3,31 +3,29 @@ title: Command Reference
 description: Complete list of user-facing IDE for Zephyr VS Code commands — setup, workspace lifecycle, host tools, SDK management, project/build workflows, debugging, testing, and launch helpers.
 ---
 
-Most IDE for Zephyr actions are available from the command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`). Many of the same actions also appear as buttons in the Setup Panel, Project Details panel, tree views, and status bar.
+Most IDE for Zephyr actions are available from the command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`). Many of the same actions also appear as buttons in the Overview panel, Project Details panel, tree views, and status bar.
 
-## Setup Panel, Views, and Navigation
+## Panels, Views, and Navigation
 
-- `Zephyr IDE: Overview` - Open the top-level setup overview panel
-- `Zephyr IDE: Workspace Setup` - Open the workspace setup picker
-- `Zephyr IDE: Open Workspace Config` - Jump from the overview to the workspace configuration panel
-- `Zephyr IDE: Open SDK Management` - Jump from the overview to the SDK management panel
-- `Zephyr IDE: Workspace Config` - Open the workspace configuration panel directly
-- `Zephyr IDE: Host Tools` - Open the host tools panel directly
-- `Zephyr IDE: SDK Management` - Open the SDK management panel directly
-- `Zephyr IDE: Project Details` - Open the active build's project details panel
-- `Zephyr IDE: Zephyr IDE Manager` - Open the manager panel for shared `zephyr-ide.json` requirements such as toolchains, blobs, pip packages, sample projects, and post-setup commands
+- `Zephyr IDE: Open Overview` - Open the Overview panel
+- `Zephyr IDE: Set Up Workspace` - Open the workspace setup picker
+- `Zephyr IDE: Open Workspace Setup` - Open the Workspace Setup panel
+- `Zephyr IDE: Open Host Tools` - Open the Host Tools panel
+- `Zephyr IDE: Open Zephyr SDK` - Open the Zephyr SDK panel
+- `Zephyr IDE: Open Project Details` - Open the Project Details panel of the active build
+- `Zephyr IDE: Open Zephyr IDE Manager` - Open the manager panel for shared `zephyr-ide.json` requirements such as toolchains, blobs, pip packages, sample projects, and post-setup commands
 - `Zephyr IDE: Open Settings` - Open the extension settings panel
 - `Zephyr IDE: Show View Container` - Focus the IDE for Zephyr activity bar container
 - `Zephyr IDE: Reload Panels` - Reload IDE for Zephyr webview panels
 
 ## Workspace Setup and Registration
 
-- `Zephyr IDE: Setup Workspace from Git` - Clone and set up a workspace from a repository that already contains IDE for Zephyr configuration
-- `Zephyr IDE: Setup West Workspace from Git` - Clone and set up an existing west-based workspace from Git
-- `Zephyr IDE: Setup Workspace from Current Directory` - Use the current VS Code folder as the workspace root
-- `Zephyr IDE: Setup Standard Workspace` - Create a fresh workspace with west and Zephyr initialized for you
-- `Zephyr IDE: Setup Workspace from External Directory` - Register and configure a workspace that lives outside the currently open folder
-- `Zephyr IDE: Setup West Environment` - Create the workspace Python environment and install west
+- `Zephyr IDE: Set Up Zephyr IDE Workspace from Git` - Clone and set up a workspace from a repository that already contains IDE for Zephyr configuration
+- `Zephyr IDE: Set Up West Workspace from Git` - Clone and set up an existing west-based workspace from Git
+- `Zephyr IDE: Set Up Workspace from Current Directory` - Use the current VS Code folder as the workspace root
+- `Zephyr IDE: Set Up Standard Workspace` - Create a fresh workspace with west and Zephyr initialized for you
+- `Zephyr IDE: Set Up Workspace from External Directory` - Register and configure a workspace that lives outside the currently open folder
+- `Zephyr IDE: Set Up West Environment` - Create the workspace Python environment and install west
 - `Zephyr IDE: West Init` - Initialize a workspace from a `west.yml`
 - `Zephyr IDE: West Update` - Fetch Zephyr and module sources for the active workspace
 - `Zephyr IDE: West Update Selected Modules` - Pick the modules to download or update, instead of updating all of them
@@ -42,7 +40,7 @@ Most IDE for Zephyr actions are available from the command palette (`Ctrl+Shift+
 ## Workspace Lifecycle and Recovery
 
 - `Zephyr IDE: Deactivate Workspace` - Stop using the current registered workspace without deleting its registration
-- `Zephyr IDE: Unregister Workspace` - Remove a workspace from the extension's registry
+- `Zephyr IDE: Remove Workspace from Registry` - Remove a workspace from the extension's registry
 - `Zephyr IDE: Re-run West Setup` - Re-run the west setup/update flow for the active workspace
 - `Zephyr IDE: Reset Workspace` - Clear workspace configuration so setup can be started again
 - `Zephyr IDE: Reset Active Installation` - Clear the currently selected Zephyr installation
@@ -54,33 +52,33 @@ Most IDE for Zephyr actions are available from the command palette (`Ctrl+Shift+
 
 - `Zephyr IDE: Install Host Tools` - Install missing build dependencies using the supported package manager for your platform
 - `Zephyr IDE: Check Build Dependencies` - Re-scan PATH and verify host tools required for building
-- `Zephyr IDE: Install SDK` - Install or manage Zephyr SDK versions and architectures
-- `Zephyr IDE: Modify zephyr-ide.json Toolchains` - Edit the workspace's required SDK toolchain list
+- `Zephyr IDE: Install Zephyr SDK` - Install or manage Zephyr SDK versions and architectures
+- `Zephyr IDE: Modify Required Toolchains (zephyr-ide.json)` - Edit the workspace's required SDK toolchain list
 - `Zephyr IDE: Install Toolchains from zephyr-ide.json` - Install the toolchains declared in `.vscode/zephyr-ide.json`
-- `Zephyr IDE: Modify zephyr-ide.json Blobs` - Edit the workspace's required west blob modules
+- `Zephyr IDE: Modify Required Blobs (zephyr-ide.json)` - Edit the workspace's required west blob modules
 - `Zephyr IDE: Install Blobs from zephyr-ide.json` - Fetch blobs declared in `.vscode/zephyr-ide.json`
-- `Zephyr IDE: Modify zephyr-ide.json Pip Packages` - Edit extra Python packages to install into the workspace virtual environment
+- `Zephyr IDE: Modify Pip Packages (zephyr-ide.json)` - Edit extra Python packages to install into the workspace virtual environment
 - `Zephyr IDE: Install Pip Packages from zephyr-ide.json` - Install only the extra pip packages declared in `.vscode/zephyr-ide.json`
-- `Zephyr IDE: Modify zephyr-ide.json Pip Requirements` - Edit additional `requirements.txt` paths for the workspace virtual environment
+- `Zephyr IDE: Modify Pip Requirements Files (zephyr-ide.json)` - Edit additional `requirements.txt` paths for the workspace virtual environment
 - `Zephyr IDE: Install Pip Requirements from zephyr-ide.json` - Install only the additional requirements files declared in `.vscode/zephyr-ide.json`
 - `Zephyr IDE: Install Pip Packages and Requirements from zephyr-ide.json` - Install the workspace's extra pip packages and requirements together
 - `Zephyr IDE: Modify Sample Projects (zephyr-ide.json)` - Edit the optional sample project library stored in `.vscode/zephyr-ide.json`
-- `Zephyr IDE: Add Sample Projects From File` - Load selected sample project entries from `.vscode/zephyr-ide.json` into the current workspace
+- `Zephyr IDE: Add Sample Projects from File` - Load selected sample project entries from `.vscode/zephyr-ide.json` into the current workspace
 - `Zephyr IDE: Modify Commands (zephyr-ide.json)` - Edit platform-specific post-setup commands stored in `.vscode/zephyr-ide.json`
-- `Zephyr IDE: Run Commands from zephyr-ide.json` - Prompt for and run selected post-setup commands from `.vscode/zephyr-ide.json`
+- `Zephyr IDE: Run Commands (zephyr-ide.json)` - Prompt for and run selected post-setup commands from `.vscode/zephyr-ide.json`
 - `Zephyr IDE: Reinitialize DTS Language Server` - Reinitialize the Devicetree language server integration
 - `Zephyr IDE: Restart Kconfig Language Server` - Restart the Kconfig language server with the active build's context
 - `Zephyr IDE: Reload Kconfig Tree` - Re-read the Kconfig tree of the active build (for example after editing Kconfig files outside the editor); before the first build this also regenerates the all-boards inputs
 
 ## Project Management
 
-- `Zephyr IDE: Add Project` - Add an existing application to the workspace
-- `Zephyr IDE: Create Project From Template` - Copy a Zephyr sample or template into the workspace as a new project
+- `Zephyr IDE: Add Existing Project` - Add an existing application to the workspace
+- `Zephyr IDE: Create Project from Sample` - Copy a Zephyr sample or template into the workspace as a new project
 - `Zephyr IDE: Remove Project` - Remove a project from IDE for Zephyr
 - `Zephyr IDE: Set Active Project` - Switch the active project
 - `Zephyr IDE: Clear Projects` - Remove all project registrations from the current workspace
-- `Zephyr IDE: Load Projects From File` - Load project configuration from `.vscode/zephyr-ide.json`
-- `Zephyr IDE: Save Projects To File` - Save the current project/build/test state to `.vscode/zephyr-ide.json`
+- `Zephyr IDE: Load Projects from File` - Load project configuration from `.vscode/zephyr-ide.json`
+- `Zephyr IDE: Save Projects to File` - Save the current project/build/test state to `.vscode/zephyr-ide.json`
 - `Zephyr IDE: Add Project Kconfig Files` - Add project-level Kconfig fragments
 - `Zephyr IDE: Remove Project Kconfig Files` - Remove project-level Kconfig fragments
 - `Zephyr IDE: Add Project Overlay Files` - Add project-level devicetree overlays
@@ -90,7 +88,7 @@ Most IDE for Zephyr actions are available from the command palette (`Ctrl+Shift+
 
 - `Zephyr IDE: Manage Build Variables` - Add, edit, or remove active-build `customVars` values for use in runner args, tasks, and launch configs
 - `Zephyr IDE: Manage Project Variables` - Add, edit, or remove active-project `customVars` values
-- `Zephyr IDE: Add Build Configuration` - Add another build for the active project
+- `Zephyr IDE: Add Build` - Add another build for the active project
 - `Zephyr IDE: Remove Build` - Remove a build configuration
 - `Zephyr IDE: Set Active Build` - Switch the active build
 - `Zephyr IDE: Add Build Kconfig Files` - Add build-specific Kconfig fragments
@@ -101,9 +99,9 @@ Most IDE for Zephyr actions are available from the command palette (`Ctrl+Shift+
 
 ## Runner Profiles and Debug Configuration
 
-- `Zephyr IDE: Select Active Runner Profile (Local)` (`zephyr-ide.set-active-profile`) - Set a local runner-profile override for the active build without changing committed JSON
-- `Zephyr IDE: Set Local Slot Runner Bind` (`zephyr-ide.set-local-bind`) - Override just one slot (Flash, Debug, or Attach) locally
-- `Zephyr IDE: Open Runner Profile Panel` - Create, edit, rename, and delete runner profiles at workspace or user scope
+- `Zephyr IDE: Set Runner Profile (Local)` (`zephyr-ide.set-active-profile`) - Set a local runner-profile override for the active build without changing committed JSON
+- `Zephyr IDE: Set Local Bind` (`zephyr-ide.set-local-bind`) - Override just one slot (Flash, Debug, or Attach) locally
+- `Zephyr IDE: Open Runner Profiles` - Create, edit, rename, and delete runner profiles at workspace or user scope
 - `Zephyr IDE: Change Debug Launch Configuration` (`zephyr-ide.change-launch-for-build`) - Bind a named `launch.json` configuration to the active build's debug slot
 - `Zephyr IDE: Open runners.yaml for Active Build` (`zephyr-ide.open-runners-yaml`) - Open the generated `runners.yaml` for the active build
 
@@ -120,7 +118,7 @@ Runner profiles are documented in more detail in [Configuration Settings](config
 - `Zephyr IDE: Debug Attach` - Attach to a running debug-capable target
 - `Zephyr IDE: Show Debug Configuration` (`zephyr-ide.show-debug-config`) - Show what Debug or Debug Attach starts for the active build, without starting it
 - `Zephyr IDE: Build and Debug` - Build first, then debug
-- `Zephyr IDE: Set Active Sysbuild Image` (`zephyr-ide.set-sysbuild-image`) - Choose which sysbuild image/domain Flash, Debug, and Debug Attach target
+- `Zephyr IDE: Set Sysbuild Image` (`zephyr-ide.set-sysbuild-image`) - Choose which sysbuild image/domain Flash, Debug, and Debug Attach target
 
 ## Analysis, Reports, and Configuration Tools
 
@@ -134,8 +132,8 @@ Runner profiles are documented in more detail in [Configuration Settings](config
 
 ## Testing with Twister
 
-- `Zephyr IDE: Add Twister Test to Project` - Add a Twister test configuration to the active project
-- `Zephyr IDE: Remove Twister Test from Project` - Remove a Twister test configuration
+- `Zephyr IDE: Add Test` - Add a Twister test configuration to the active project
+- `Zephyr IDE: Remove Test` - Remove a Twister test configuration
 - `Zephyr IDE: Set Active Test` - Switch the active Twister configuration
 - `Zephyr IDE: Run Test` - Run the active Twister configuration
 - `Zephyr IDE: Reconfigure Active Test` - Edit the active Twister configuration

@@ -273,6 +273,8 @@ export class DashboardPanel {
   private async handleMessage(message: Record<string, unknown>) {
     if (message?.command === "ready") {
       await this._postData();
+    } else if (message?.command === "openSetupPanel") {
+      await vscode.commands.executeCommand("zephyr-ide.open-setup-panel");
     } else if (message?.command === "refreshMemory") {
       await this.refreshMemory();
     } else if (message?.command === "openMemorySymbol") {
@@ -489,7 +491,7 @@ export class DashboardPanel {
       await this._panel.webview.postMessage({
         command: "kconfigSaveResult",
         ok: false,
-        error: "Kconfig save is not available for this dashboard.",
+        error: vscode.l10n.t("Kconfig save is not available for this dashboard."),
       });
       return;
     }
@@ -512,7 +514,7 @@ export class DashboardPanel {
       await this._panel.webview.postMessage({
         command: "kconfigSaveResult",
         ok: false,
-        error: "No edited symbols to save.",
+        error: vscode.l10n.t("No edited symbols to save."),
       });
       return;
     }
@@ -653,7 +655,7 @@ export class DashboardPanel {
       } else {
         await this._panel.webview.postMessage({
           command: "memoryRefreshFailed",
-          error: "Memory refresh could not start. Check Zephyr IDE setup.",
+          error: vscode.l10n.t("Memory refresh could not start. Check Zephyr IDE setup."),
         });
       }
     } catch (err) {
@@ -661,7 +663,7 @@ export class DashboardPanel {
         try {
           await this._panel.webview.postMessage({
             command: "memoryRefreshFailed",
-            error: err instanceof Error ? err.message : "Memory refresh failed unexpectedly.",
+            error: err instanceof Error ? err.message : vscode.l10n.t("Memory refresh failed."),
           });
         } catch { /* panel was disposed while reporting the failure */ }
       }

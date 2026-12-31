@@ -15,7 +15,7 @@ When IDE for Zephyr starts and no workspace is actively configured:
 2. **Environment Warning**: If neither `ZEPHYR_BASE` nor `ZEPHYR_SDK_INSTALL_DIR` is set, a warning appears with three options:
    - **Continue**: Proceed using system environment variables (commands may still work if tools are in PATH)
    - **Don't Show Again**: Suppress this warning for the current workspace
-   - **Setup Workspace**: Open the Setup Panel to configure a workspace
+   - **Set Up Workspace**: Open the Overview panel to configure a workspace
 
 When `ZEPHYR_BASE` is set, the extension:
 

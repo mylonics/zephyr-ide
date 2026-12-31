@@ -106,7 +106,7 @@ export class WorkspacePanel {
     const baseName = setupPath ? path.basename(setupPath) : undefined;
     const title = baseName
       ? vscode.l10n.t("Workspace: {0}", baseName)
-      : vscode.l10n.t("Zephyr IDE: Workspace Config");
+      : vscode.l10n.t("Workspace Setup");
 
     const panel = vscode.window.createWebviewPanel(
       "zephyrIDEWorkspace",
@@ -370,7 +370,8 @@ export class WorkspacePanel {
 
   private async _promptExternalDirectory() {
     const folderUris = await vscode.window.showOpenDialog({
-      openLabel: vscode.l10n.t("Select External Workspace Directory"),
+      title: vscode.l10n.t("Select External Workspace Directory"),
+      openLabel: vscode.l10n.t("Select Folder"),
       canSelectFiles: false,
       canSelectFolders: true,
       canSelectMany: false,
@@ -675,13 +676,6 @@ export class WorkspacePanel {
     }
 
     const state = (folderOpen && workspaceInitialized) ? "ready" : "setup-required";
-    // Header badge presentation follows readiness.
-    const badgeMap: Record<WorkspaceReadiness, { icon: string; label: string; cls: string }> = {
-      'not-initialized': { icon: '⚙', label: vscode.l10n.t("Not Initialized"), cls: 'status-warning' },
-      'needs-setup': { icon: '↻', label: vscode.l10n.t("Needs West Setup"), cls: 'status-info' },
-      'ready': { icon: '✓', label: vscode.l10n.t("Ready"), cls: 'status-success' },
-    };
-    const { icon: statusIcon, label: statusLabel, cls: statusClass } = badgeMap[readiness];
 
     const isNonActive = isViewingNonActive;
 
@@ -788,15 +782,15 @@ export class WorkspacePanel {
 
     let workspaceInfo: WorkspaceInfoData | undefined;
     if (folderOpen && workspaceInitialized && target) {
-      const westYmlPath = this.getWestYmlPath() || "Not found";
-      const venvPathStr = target.setupPath ? getVenvPath(target.setupPath) : "Not found";
+      const westYmlPath = this.getWestYmlPath() || vscode.l10n.t("Not found");
+      const venvPathStr = target.setupPath ? getVenvPath(target.setupPath) : vscode.l10n.t("Not found");
       const zephyrVersion = target.setupState?.zephyrVersion
         ? formatZephyrVersion(target.setupState.zephyrVersion)
-        : "Not available";
+        : vscode.l10n.t("Not available");
 
       workspaceInfo = {
-        currentFolderPath: wsConfig.rootPath || "Not configured",
-        westWorkspacePath: target.setupPath || "Not configured",
+        currentFolderPath: wsConfig.rootPath || vscode.l10n.t("Not Configured"),
+        westWorkspacePath: target.setupPath || vscode.l10n.t("Not Configured"),
         westYmlPath,
         venvPath: venvPathStr,
         zephyrVersion,
@@ -812,9 +806,6 @@ export class WorkspacePanel {
       preexistingWorkspaceDetected,
       readiness,
       state,
-      statusIcon,
-      statusLabel,
-      statusClass,
       activationBanner,
       workspaceInfo,
       isNonActive,

@@ -19,6 +19,17 @@ import { panelText, panelParts } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import {
+  renderBadge,
+  renderCollapsible,
+  renderEmptyState,
+  renderIcon,
+  renderLoading,
+  renderNotice,
+  renderPageHeader,
+  renderSetupProgress,
+  type SetupProgress,
+} from "../../webview_shared/page-elements";
 import { hasInstalledToolchains } from "../../../utilities/sdk-install-state";
 
 // ---------------------------------------------------------------------------
@@ -36,20 +47,6 @@ interface SDKListData {
   success: boolean;
   versions?: SDKVersion[];
   error?: string;
-}
-
-interface SetupProgressStep {
-  id: string;
-  label: string;
-  status: string;
-  detail?: string;
-}
-
-interface SetupProgressData {
-  type: "start" | "step-update" | "complete" | "failed";
-  operationLabel: string;
-  steps: SetupProgressStep[];
-  message?: string;
 }
 
 interface SDKPanelInitData {
@@ -95,9 +92,9 @@ function groupToolchains(toolchains: string[]): Array<{ label: string; items: st
     if (!matched) {
       // Catch-all bucket for toolchains that don't match any known architecture prefix.
       // These may be new toolchains added in a future SDK release not yet listed in ARCH_GROUPS.
-      const bucket = buckets.get("Other") ?? [];
+      const bucket = buckets.get(panelText("Other")) ?? [];
       bucket.push(tc);
-      buckets.set("Other", bucket);
+      buckets.set(panelText("Other"), bucket);
     }
   }
   return Array.from(buckets.entries()).map(([label, items]) => ({ label, items }));
@@ -129,7 +126,7 @@ export class SDKApp extends ZephyrLitElement {
   @state() private _initData: SDKPanelInitData | undefined;
   @state() private _sdkList: SDKListData | undefined;
   @state() private _sdkLoading = false;
-  @state() private _progressData: SetupProgressData | undefined;
+  @state() private _progressData: SetupProgress | undefined;
   @state() private _buttonsDisabled = false;
   /** SDK versions (by string) whose "Not Installed" toolchains panel is expanded. */
   @state() private _expandedUnavailable = new Set<string>();
@@ -191,7 +188,7 @@ export class SDKApp extends ZephyrLitElement {
     }
   };
 
-  private _handleProgress(data: SetupProgressData) {
+  private _handleProgress(data: SetupProgress) {
     this._progressData = data;
     if (data.type === "complete" || data.type === "failed") {
       this._buttonsDisabled = false;
@@ -212,19 +209,6 @@ export class SDKApp extends ZephyrLitElement {
   private _installZephyrIdeToolchains() {
     this._buttonsDisabled = true;
     this.vscodeApi.postMessage({ command: "installZephyrIdeToolchains" });
-  }
-
-  private _openZephyrIdeManager() {
-    this.vscodeApi.postMessage({ command: "openZephyrIDEManager" });
-  }
-
-  private _addToolchainsForVersion(version: string) {
-    this._buttonsDisabled = true;
-    this.vscodeApi.postMessage({ command: "addToolchainsForVersion", version });
-  }
-
-  private _dismissProgress() {
-    this._progressData = undefined;
   }
 
   private _toggleUnavailable(version: string) {
@@ -275,165 +259,67 @@ export class SDKApp extends ZephyrLitElement {
 
   render() {
     if (!this._initData) {
-      return html`<div class="container"><p>${panelText("Loading…")}</p></div>`;
+      return html`<div class="container">${this._renderHeader()}${renderLoading()}</div>`;
     }
 
-    const d = this._initData;
     const sdkIsInstalled = this._sdkList?.success
       ? (this._sdkList.versions ?? []).some(hasInstalledToolchains)
-      : d.sdkInstalled;
-    const statusIcon = sdkIsInstalled ? "✓" : "⚙";
-    const statusLabel = sdkIsInstalled ? panelText("Installed") : panelText("Not Installed");
-    const statusClass = sdkIsInstalled ? "status-success" : "status-warning";
+      : this._initData.sdkInstalled;
 
     return html`
       <div class="container">
-        <div class="breadcrumb">
-          <a class="breadcrumb-link" @click=${() => this.postCommand("openSetupPanel")}>${panelText("← Setup & Configuration")}</a>
-          <span class="breadcrumb-separator">/</span>
-          <span class="breadcrumb-current">${panelText("Zephyr SDK")}</span>
-        </div>
-        <div class="page-header">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <h1 class="page-title">${panelText("Zephyr SDK")}</h1>
-            <span class="header-status-badge ${statusClass}">${statusIcon} ${statusLabel}</span>
-          </div>
-          <div class="header-actions">
-            <vscode-button ?disabled=${this._buttonsDisabled} @click=${() => this._installSDK()}>
-              <vscode-icon slot="start-icon" name="cloud-download"></vscode-icon>
-              ${panelText("Install / Update")}
-            </vscode-button>
-            <vscode-button secondary ?disabled=${this._buttonsDisabled} @click=${() => this._installZephyrIdeToolchains()} title="${panelText("Install toolchains declared in .vscode/zephyr-ide.json")}">
-              <vscode-icon slot="start-icon" name="symbol-array"></vscode-icon>
-              ${panelText("Install from zephyr-ide.json")}
-            </vscode-button>
-            <vscode-button secondary @click=${() => this._openZephyrIdeManager()} title="${panelText("Open Zephyr IDE Manager for blobs, pip packages, and sample projects")}">
-              <vscode-icon slot="start-icon" name="package"></vscode-icon>
-              ${panelText("Open Zephyr IDE Manager")}
-            </vscode-button>
-            <vscode-button secondary ?disabled=${this._buttonsDisabled} @click=${() => this._listSDKs()}>
-              <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
-              ${panelText("Refresh")}
-            </vscode-button>
-          </div>
-        </div>
-
-        <div class="info-box" style="margin-bottom: 10px;">
-          ${panelText("SDK search location priority: zephyr-ide.toolchainDirectory (settings.json), then ZEPHYR_SDK_INSTALL_DIR (environment), then ~/.zephyr_ide/toolchains. If your SDKs are not visible here, set zephyr-ide.toolchainDirectory in settings.json.")}
-        </div>
-
-        <p class="sdk-description">
-          ${panelParts(panelText("The Zephyr SDK provides GNU toolchains for cross-compiling to supported target architectures. Click any toolchain chip to toggle it for installation or removal, then click {0} on the SDK version card to install or remove the selected toolchains. For west blobs, pip packages, host tools, and sample project management, use {1}."),
-            html`<strong>${panelText("Apply Changes")}</strong>`, html`<strong>${panelText("Open Zephyr IDE Manager")}</strong>`)}
-        </p>
-
-        ${this._renderProgress()}
+        ${this._renderHeader(sdkIsInstalled ? renderBadge(panelText("Installed"), "success") : renderBadge(panelText("Not Installed"), "warning"))}
+        ${this._progressData ? renderSetupProgress(this._progressData, {
+          onDismiss: () => { this._progressData = undefined; },
+          onRetry: () => this._installSDK(),
+        }) : nothing}
         ${this._renderSDKList()}
+        <p class="hint">
+          ${panelText("SDK search location priority: zephyr-ide.toolchainDirectory (settings.json), then ZEPHYR_SDK_INSTALL_DIR (environment), then ~/.zephyr_ide/toolchains. If your SDKs are not visible here, set zephyr-ide.toolchainDirectory in settings.json.")}
+        </p>
       </div>
     `;
   }
 
-  private _renderProgress() {
-    const data = this._progressData;
-    if (!data) { return nothing; }
-
-    const isComplete = data.type === "complete";
-    const isFailed = data.type === "failed";
-    const inProgress = !isComplete && !isFailed;
-
-    // Find the most relevant step: current in-progress → last completed → first pending
-    const activeStep = data.steps.find(s => s.status === "in-progress")
-      ?? data.steps.slice().reverse().find(s => s.status === "completed")
-      ?? data.steps.find(s => s.status !== "pending");
-    const stepText = activeStep
-      ? `${activeStep.label}${activeStep.detail ? ` — ${activeStep.detail}` : ""}`
-      : "";
-
-    return html`
-      <div class="progress-compact-card ${isComplete ? "is-complete" : isFailed ? "is-failed" : ""}">
-        ${inProgress ? html`<vscode-progress-ring style="--progress-ring-size:14px;flex-shrink:0"></vscode-progress-ring>` : nothing}
-        ${isComplete ? html`<span class="codicon codicon-pass-filled progress-icon-complete"></span>` : nothing}
-        ${isFailed ? html`<span class="codicon codicon-error progress-icon-failed"></span>` : nothing}
-        <span class="progress-compact-op">${data.operationLabel}</span>
-        ${stepText ? html`<span class="progress-compact-sep">—</span><span class="progress-compact-step">${stepText}</span>` : nothing}
-        ${data.message && (isComplete || isFailed) ? html`<span class="progress-compact-sep">·</span><span class="progress-compact-msg">${data.message}</span>` : nothing}
-        <div style="flex:1"></div>
-        ${isFailed ? html`<vscode-button secondary @click=${() => this._installSDK()}><vscode-icon slot="start-icon" name="refresh"></vscode-icon>${panelText("Retry")}</vscode-button>` : nothing}
-        ${(isComplete || isFailed) ? html`<button class="progress-dismiss-btn" @click=${() => this._dismissProgress()} title="${panelText("Dismiss")}"><span class="codicon codicon-close"></span></button>` : nothing}
-      </div>
-    `;
+  private _renderHeader(status?: unknown) {
+    return renderPageHeader({
+      title: panelText("Zephyr SDK"),
+      onOverview: () => this.postCommand("openSetupPanel"),
+      status,
+      subtitle: panelParts(panelText("The Zephyr SDK provides GNU toolchains for cross-compiling to supported target architectures. Click any toolchain chip to toggle it for installation or removal, then click {0} on the SDK version card to install or remove the selected toolchains. For west blobs, pip packages, host tools, and sample project management, use {1}."),
+        html`<strong>${panelText("Apply")}</strong>`, html`<strong>${panelText("Zephyr IDE Manager")}</strong>`),
+      actions: html`
+        <vscode-button icon="cloud-download" ?disabled=${this._buttonsDisabled} @click=${() => this._installSDK()}>${panelText("Install / Update")}</vscode-button>
+        <vscode-button secondary icon="json" ?disabled=${this._buttonsDisabled} @click=${() => this._installZephyrIdeToolchains()}
+          title="${panelText("Install toolchains declared in .vscode/zephyr-ide.json")}">${panelText("Install from zephyr-ide.json")}</vscode-button>
+        <vscode-button secondary icon="refresh" ?disabled=${this._buttonsDisabled} @click=${() => this._listSDKs()}>${panelText("Refresh")}</vscode-button>
+        <vscode-button secondary @click=${() => this.postCommand("openZephyrIDEManager")}
+          title="${panelText("Open Zephyr IDE Manager for blobs, pip packages, and sample projects")}">${panelText("Zephyr IDE Manager")}</vscode-button>`,
+    });
   }
 
   private _renderSDKList() {
-    if (this._sdkLoading) {
-      return html`<div class="sdk-list-container"><div class="sdk-loading"><vscode-progress-ring></vscode-progress-ring><span>${panelText("Loading SDK information...")}</span></div></div>`;
-    }
+    if (this._sdkLoading) { return renderLoading(panelText("Loading SDK information...")); }
 
     const data = this._sdkList;
-    if (!data) {
-      return html`<div class="sdk-list-container"></div>`;
-    }
+    if (!data) { return nothing; }
 
     if (!data.success) {
-      return html`
-        <div class="sdk-list-container">
-          <div class="sdk-error-box">
-            <strong>${panelText("Error:")}</strong> ${data.error || "Failed to list SDKs"}
-            <div style="margin-top: 10px;">
-              <vscode-button secondary @click=${() => this._listSDKs()}>
-                <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
-                ${panelText("Retry")}
-              </vscode-button>
-            </div>
-          </div>
-        </div>
-      `;
+      return renderNotice("error", data.error || panelText("Failed to list SDKs"), {
+        actions: html`<vscode-button secondary icon="refresh" @click=${() => this._listSDKs()}>${panelText("Retry")}</vscode-button>`,
+      });
     }
 
-    if (!data.versions || data.versions.length === 0) {
-      return html`
-        <div class="sdk-list-container">
-          <div class="sdk-empty-box">${panelText("No SDK versions found. Try installing an SDK first.")}</div>
-        </div>
-      `;
+    const versions = [...data.versions ?? []].sort((a, b) => compareSemverDesc(a.version ?? "", b.version ?? ""));
+    if (versions.length === 0) {
+      return html`<div class="card-stack sdk-list">
+        ${renderEmptyState("package", panelText("No SDK Installed"), {
+          text: panelText("Install the Zephyr SDK to get the toolchains that build your projects."),
+          actions: html`<vscode-button icon="cloud-download" ?disabled=${this._buttonsDisabled} @click=${() => this._installSDK()}>${panelText("Install SDK")}</vscode-button>`,
+        })}
+      </div>`;
     }
-
-    const sorted = [...data.versions].sort((a, b) =>
-      compareSemverDesc(a.version ?? "", b.version ?? "")
-    );
-
-    return html`
-      <div class="sdk-list-container">
-        ${this._renderSDKSummary(data.versions)}
-        ${sorted.map(v => this._renderSDKVersion(v))}
-      </div>
-    `;
-  }
-
-  /** Top-level summary bar when at least one SDK is present. */
-  private _renderSDKSummary(versions: SDKVersion[]) {
-    const totalInstalled = versions.reduce((acc, v) => acc + (v.installedToolchains?.length ?? 0), 0);
-    // Use a Set to deduplicate in case availableToolchains already includes installed ones
-    const totalUnique = versions.reduce((acc, v) => {
-      const unique = new Set([...(v.installedToolchains ?? []), ...(v.availableToolchains ?? [])]);
-      return acc + unique.size;
-    }, 0);
-
-    return html`
-      <div class="sdk-summary">
-        <span class="sdk-summary-item">
-          <span class="codicon codicon-package"></span>
-          ${versions.length === 1
-            ? panelParts(panelText("{0} SDK version installed"), html`<strong>1</strong>`)
-            : panelParts(panelText("{0} SDK versions installed"), html`<strong>${versions.length}</strong>`)}
-        </span>
-        <span class="sdk-summary-sep">·</span>
-        <span class="sdk-summary-item">
-          <span class="codicon codicon-tools"></span>
-          ${panelParts(panelText("{0} of {1} toolchains installed"), html`<strong>${totalInstalled}</strong>`, html`<strong>${totalUnique}</strong>`)}
-        </span>
-      </div>
-    `;
+    return html`<div class="card-stack sdk-list">${versions.map(v => this._renderSDKVersion(v))}</div>`;
   }
 
   private _renderSDKVersion(version: SDKVersion) {
@@ -441,108 +327,45 @@ export class SDKApp extends ZephyrLitElement {
     const installed = version.installedToolchains ?? [];
     const available = version.availableToolchains ?? [];
     const notInstalled = available.filter(tc => !installed.includes(tc));
-    const total = installed.length + notInstalled.length;
-    const isExpanded = this._expandedUnavailable.has(ver);
-    const versionMap = this._initData?.sdkVersionMap ?? {};
-    const zephyrLabel = versionMap[ver];
+    const zephyrLabel = this._initData?.sdkVersionMap?.[ver];
 
-    const pendingAdds = this._pendingAdds.get(ver) ?? new Set<string>();
-    const pendingRemoves = this._pendingRemoves.get(ver) ?? new Set<string>();
-    const hasPending = pendingAdds.size > 0 || pendingRemoves.size > 0;
+    const adds = this._pendingAdds.get(ver)?.size ?? 0;
+    const removes = this._pendingRemoves.get(ver)?.size ?? 0;
 
     return html`
-      <div class="sdk-version-card">
-        <!-- Card header -->
-        <div class="sdk-version-header">
-          <div class="sdk-version-title-row">
-            <span class="sdk-version-title">${panelText("Zephyr SDK")} ${ver}</span>
-            ${zephyrLabel
-        ? html`<span class="sdk-zephyr-compat">${zephyrLabel}</span>`
-        : nothing}
-          </div>
-          <div class="sdk-card-actions">
-            ${hasPending ? html`
-              ${pendingAdds.size > 0 ? html`<span class="tc-pending-add-badge">+${pendingAdds.size}</span>` : nothing}
-              ${pendingRemoves.size > 0 ? html`<span class="tc-pending-remove-badge">−${pendingRemoves.size}</span>` : nothing}
-              <vscode-button
-                ?disabled=${this._buttonsDisabled}
-                @click=${() => this._applyChanges(ver)}
-              >
-                <vscode-icon slot="start-icon" name="check"></vscode-icon>
-                ${panelText("Apply")}
-              </vscode-button>
-              <vscode-button
-                secondary
-                ?disabled=${this._buttonsDisabled}
-                @click=${() => this._discardChanges(ver)}
-              >
-                ${panelText("Cancel")}
-              </vscode-button>
-            ` : nothing}
-            <span class="sdk-toolchain-count ${installed.length > 0 ? "has-toolchains" : ""}">
-              ${panelText("{0} / {1} toolchains", installed.length, total)}
-            </span>
-            ${version.path
-        ? html`
-            <vscode-button
-              icon-only
-              ?disabled=${this._buttonsDisabled}
-              @click=${() => this._removeSDKVersion(ver)}
-              title="${panelText("Remove entire SDK {0} from disk", ver)}"
-            >
-              <vscode-icon name="trash"></vscode-icon>
-            </vscode-button>`
-        : nothing}
-          </div>
-        </div>
-
-        <!-- Install path -->
-        <div class="sdk-path">
-          <span class="codicon codicon-folder"></span>
-          ${version.path ?? "—"}
-        </div>
-
-        <!-- Installed toolchains (always visible, grouped by arch) -->
-        ${installed.length > 0
-        ? html`
-          <div class="toolchain-section">
-            <div class="toolchain-section-title">
-              <span class="codicon codicon-check-all"></span>
-              ${panelText("Installed Toolchains (")}${installed.length})
+      <div class="card card-flush">
+        <div>
+          <div class="card-header">
+            <h2 class="card-title">${panelText("Zephyr SDK")} ${ver} ${zephyrLabel ? renderBadge(zephyrLabel) : nothing}</h2>
+            <div class="button-row">
+              ${adds || removes ? html`
+                ${adds ? renderBadge(`+${adds}`, "info") : nothing}
+                ${removes ? renderBadge(`−${removes}`, "error") : nothing}
+                <vscode-button icon="check" ?disabled=${this._buttonsDisabled} @click=${() => this._applyChanges(ver)}>${panelText("Apply")}</vscode-button>
+                <vscode-button secondary icon="discard" ?disabled=${this._buttonsDisabled} @click=${() => this._discardChanges(ver)}>${panelText("Revert")}</vscode-button>
+              ` : nothing}
+              <span class="hint">${panelText("{0} / {1} toolchains", installed.length, installed.length + notInstalled.length)}</span>
+              ${version.path ? html`
+                <vscode-button icon-only icon="trash" ?disabled=${this._buttonsDisabled} @click=${() => this._removeSDKVersion(ver)}
+                  title="${panelText("Remove entire SDK {0} from disk", ver)}"></vscode-button>` : nothing}
             </div>
-            ${this._renderSelectableToolchains(installed, ver, true)}
-          </div>`
-        : html`
-          <div class="toolchain-section">
-            <p class="sdk-no-toolchains">${panelParts(panelText("No toolchains installed yet. Select toolchains below and click {0}."), html`<strong>${panelText("Apply Changes")}</strong>`)}</p>
-          </div>`}
+          </div>
+          <code>${version.path ?? "—"}</code>
+        </div>
 
-        <!-- Available-but-not-installed toolchains (collapsible when some are installed) -->
-        ${notInstalled.length > 0
-        ? html`
-          <div class="toolchain-section">
-            ${installed.length > 0
-            ? html`
-              <button
-                class="toolchain-toggle-btn"
-                @click=${() => this._toggleUnavailable(ver)}
-                aria-expanded=${isExpanded}
-              >
-                <span class="codicon ${isExpanded ? "codicon-chevron-down" : "codicon-chevron-right"}"></span>
-                <span class="toolchain-section-title inline">${panelText("Not Installed (")}${notInstalled.length})</span>
-              </button>
-              ${isExpanded
-                ? html`<div class="toolchain-collapsible-body">${this._renderSelectableToolchains(notInstalled, ver, false)}</div>`
-                : nothing}`
-            : html`
-              <div class="toolchain-section-title">
-                <span class="codicon codicon-cloud-download"></span>
-                ${panelText("Available Toolchains (")}${notInstalled.length})
-              </div>
-              ${this._renderSelectableToolchains(notInstalled, ver, false)}`}
-          </div>`
-        : nothing}
+        <div>
+          ${installed.length > 0 ? html`
+            <h3>${panelText("Installed Toolchains ({0})", installed.length)}</h3>
+            ${this._renderToolchains(installed, ver, true)}` : html`
+            <p class="empty-hint">${panelParts(panelText("No toolchains installed yet. Select toolchains below and click {0}."), html`<strong>${panelText("Apply")}</strong>`)}</p>`}
+        </div>
 
+        ${notInstalled.length > 0 ? renderCollapsible({
+          title: panelText("Available Toolchains ({0})", notInstalled.length),
+          expanded: this._expandedUnavailable.has(ver),
+          onToggle: () => this._toggleUnavailable(ver),
+          body: () => this._renderToolchains(notInstalled, ver, false),
+        }) : nothing}
       </div>
     `;
   }
@@ -565,41 +388,28 @@ export class SDKApp extends ZephyrLitElement {
     this._pendingRemoves = removes;
   }
 
-  /** Render toolchains as selectable chips showing their install / pending state. */
-  private _renderSelectableToolchains(toolchains: string[], version: string, isInstalled: boolean) {
-    const pendingAdds = this._pendingAdds.get(version) ?? new Set<string>();
-    const pendingRemoves = this._pendingRemoves.get(version) ?? new Set<string>();
-    const groups = groupToolchains(toolchains);
+  /** Toolchains as chips to select for installation or removal. */
+  private _renderToolchains(toolchains: string[], version: string, isInstalled: boolean) {
+    const pending = (isInstalled ? this._pendingRemoves : this._pendingAdds).get(version);
     return html`
-      <div class="toolchain-arch-list">
-        ${groups.map(g => html`
-          <div class="toolchain-arch-group ${g.items.length > 4 ? 'span-full' : ''}">
-            <div class="toolchain-arch-label">${g.label}</div>
-            <div class="toolchain-list">
-              ${g.items.map(tc => {
-      const pendingRemove = isInstalled && pendingRemoves.has(tc);
-      const pendingAdd = !isInstalled && pendingAdds.has(tc);
-      let chipClass = isInstalled ? "installed" : "available";
-      if (pendingRemove) { chipClass = "pending-remove"; }
-      if (pendingAdd) { chipClass = "pending-add"; }
-      const icon = pendingRemove ? "×" : pendingAdd ? "✓" : isInstalled ? "✓" : "+";
-      return html`
-                <button
-                  class="toolchain-chip ${chipClass}"
-                  @click=${() => this._toggleToolchain(version, tc, isInstalled)}
-                  title=${isInstalled
-          ? (pendingRemove ? panelText("Click to keep this toolchain") : panelText("Click to mark for removal"))
-          : (pendingAdd ? panelText("Click to deselect") : panelText("Click to select for installation"))}
-                  ?disabled=${this._buttonsDisabled}
-                >
-                  <span class="tc-chip-icon">${icon}</span>
-                  ${tc}
-                </button>`;
-    })}
+      <div class="toolchain-groups">
+        ${groupToolchains(toolchains).map(({ label, items }) => html`
+          <div class="toolchain-group ${items.length > 4 ? "is-wide" : ""}">
+            <div class="hint">${label}</div>
+            <div class="chip-list">
+              ${items.map(toolchain => {
+                const isPending = pending?.has(toolchain) ?? false;
+                const [tone, icon, title] = isInstalled
+                  ? (isPending ? ["tone-error", "trash", panelText("Click to keep this toolchain")] : ["tone-success", "check", panelText("Click to mark for removal")])
+                  : (isPending ? ["tone-info", "cloud-download", panelText("Click to deselect")] : ["", "add", panelText("Click to select for installation")]);
+                return html`
+                  <button type="button" class="chip ${tone}" aria-pressed=${isPending ? "true" : "false"} title=${title}
+                    ?disabled=${this._buttonsDisabled} @click=${() => this._toggleToolchain(version, toolchain, isInstalled)}>
+                    ${renderIcon(icon)}<span class=${isInstalled && isPending ? "is-removed" : ""}>${toolchain}</span>
+                  </button>`;
+              })}
             </div>
-          </div>
-        `)}
-      </div>
-    `;
+          </div>`)}
+      </div>`;
   }
 }

@@ -19,14 +19,14 @@ import { QuickPickItem, ExtensionContext } from 'vscode';
 import * as vscode from "vscode";
 import * as path from "upath";
 import * as fs from "fs-extra";
-import { MultiStepInput, InputStep, noOpValidate, mapToQuickPickItems } from "../utilities/multistepQuickPick";
+import { MultiStepInput, InputStep, mapToQuickPickItems, requireValue } from "../utilities/multistepQuickPick";
 import { BuildBindOverrides } from './runner_profiles';
 import { ConfigFiles } from './config_selector';
 import { SetupState } from '../setup_utilities/types';
 import { executeShellCommandInPythonEnv, output } from "../utilities/utils";
 import { notifyError, outputCommandFailure, outputWarning, outputError } from "../utilities/output";
 import { isVersionNumberGreaterEqual, getModuleBoardRoots, ModuleBoardRoot } from '../setup_utilities/modules';
-import { splitBuildArgs } from "./build_args";
+import { joinBuildArgsForDisplay, splitBuildArgs } from "./build_args";
 
 
 // Config for the extension
@@ -220,10 +220,9 @@ export function pickBoardSteps(
   setupState: SetupState,
   rootPath: string,
   state: PickBoardState,
-  options: { startStep: number; totalSteps: number; next?: InputStep; moduleBoardRoots?: ModuleBoardRoot[] }
+  options: { title: string; startStep: number; totalSteps: number; next?: InputStep; moduleBoardRoots?: ModuleBoardRoot[] }
 ): InputStep {
-  const title = vscode.l10n.t("Board Picker");
-  const { startStep, totalSteps, next, moduleBoardRoots } = options;
+  const { title, startStep, totalSteps, next, moduleBoardRoots } = options;
 
   // Build the list of candidate board directories once; it doesn't depend on
   // any user input.
@@ -246,17 +245,16 @@ export function pickBoardSteps(
   if (setupState.zephyrDir) {
     boardDirItems.push({ label: vscode.l10n.t("Zephyr Directory Only") });
   }
-  boardDirItems.push({ label: vscode.l10n.t("Select Other Folder") });
+  const otherFolder = vscode.l10n.t("Select Other Folder…");
+  boardDirItems.push({ label: otherFolder });
 
   async function pickBoardDir(input: MultiStepInput): Promise<InputStep | void> {
     const pick = await input.showQuickPick({
       title,
       step: startStep,
       totalSteps,
-      placeholder: vscode.l10n.t("Pick Additional Board Directory"),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select a board directory"),
       items: boardDirItems,
-      activeItem: undefined,
     });
 
     const modAbsPath = moduleBoardRootMap.get(pick.label);
@@ -269,8 +267,10 @@ export function pickBoardSteps(
       const boardsFolder = path.join(modAbsPath, "boards");
       relBoardDir = path.relative(rootPath, boardsFolder);
       boardRootFolder = vscode.Uri.file(boardsFolder);
-    } else if (pick.label === vscode.l10n.t("Select Other Folder")) {
+    } else if (pick.label === otherFolder) {
       const boarddir = await vscode.window.showOpenDialog({
+        title: vscode.l10n.t("Select Board Directory"),
+        openLabel: vscode.l10n.t("Select Folder"),
         canSelectFiles: false,
         canSelectFolders: true,
         canSelectMany: false,
@@ -279,8 +279,7 @@ export function pickBoardSteps(
         relBoardDir = path.relative(rootPath, boarddir[0].fsPath);
         boardRootFolder = boarddir[0];
       } else {
-        void vscode.window.showInformationMessage(vscode.l10n.t("Failed to select board directory"));
-        return;
+        return pickBoardDir(input);
       }
     } else if (pick.label === vscode.l10n.t("Zephyr Directory Only")) {
       relBoardDir = undefined;
@@ -317,10 +316,8 @@ export function pickBoardSteps(
       title,
       step: startStep + 1,
       totalSteps,
-      placeholder: vscode.l10n.t("Pick Board"),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select a board"),
       items: boardQpItems,
-      activeItem: undefined,
     });
 
     state.pickedBoard = pick as BoardItem;
@@ -347,7 +344,7 @@ export function pickBoardSteps(
       let description = "";
       if (revision === picked.revision_default) {
         revisionIndex = revisionQPItems.length;
-        description = "default";
+        description = vscode.l10n.t("default");
       }
       revisionQPItems.push({ label: revision, description });
     }
@@ -356,8 +353,7 @@ export function pickBoardSteps(
       title,
       step: startStep + 2,
       totalSteps,
-      placeholder: vscode.l10n.t("Pick Revision"),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select a board revision"),
       items: revisionQPItems,
       activeItem: revisionQPItems[revisionIndex],
     });
@@ -395,25 +391,8 @@ function finalizeBoardConfig(
   };
 }
 
-/**
- * Pick a board interactively. Runs as a 3-step wizard
- * (board dir → board → revision) so the Back button navigates between
- * sub-steps. Returns `undefined` if the user cancels.
- */
-export async function pickBoard(setupState: SetupState, rootPath: string): Promise<BoardConfig | undefined> {
-  const state: PickBoardState = {};
-  const moduleBoardRoots = await getModuleBoardRoots(setupState);
-  try {
-    await MultiStepInput.run(pickBoardSteps(setupState, rootPath, state, { startStep: 1, totalSteps: 3, moduleBoardRoots }));
-  } catch (error) {
-    handleSelectorError(error);
-    return undefined;
-  }
-  return state.boardConfig;
-}
-
 export async function buildSelector(context: ExtensionContext, setupState: SetupState, rootPath: string) {
-  const title = vscode.l10n.t("Add Build Configuration");
+  const title = vscode.l10n.t("Add Build");
   const TOTAL_STEPS = 7;
 
   const state: Partial<BuildConfig> = {};
@@ -435,20 +414,16 @@ export async function buildSelector(context: ExtensionContext, setupState: Setup
       title,
       step: 4,
       totalSteps: TOTAL_STEPS,
-      ignoreFocusOut: true,
       value: path.join("build", state.board + (state.revision ? "_" + state.revision : "")),
-      prompt: vscode.l10n.t("Enter build configuration name"),
-      validate: noOpValidate,
+      prompt: vscode.l10n.t("Enter a name for the build configuration"),
+      validate: requireValue,
     });
-    if (!name) {
-      return;
-    }
     state.name = name;
     return (input: MultiStepInput) => setBuildOptimization(input);
   }
 
   async function setBuildOptimization(input: MultiStepInput): Promise<InputStep | void> {
-    const useKconfig = vscode.l10n.t("Not set (configured in KConfig)");
+    const useKconfig = vscode.l10n.t("Not set (configured in Kconfig)");
     const buildOptimizations = ["debug", "speed", "size", "none", useKconfig];
     const buildOptimizationsQpItems: QuickPickItem[] = mapToQuickPickItems(buildOptimizations);
 
@@ -456,10 +431,9 @@ export async function buildSelector(context: ExtensionContext, setupState: Setup
       title,
       step: 5,
       totalSteps: TOTAL_STEPS,
-      placeholder: vscode.l10n.t("Select Build Optimization"),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select a build optimization"),
       items: buildOptimizationsQpItems,
-      activeItem: typeof state.compilerOptimization !== 'string' ? state.compilerOptimization : undefined,
+      activeItem: buildOptimizationsQpItems.find(item => item.label === state.compilerOptimization),
     });
     // Store "Not set" as undefined (omit the field)
     state.compilerOptimization = pick.label === useKconfig ? undefined : pick.label;
@@ -471,15 +445,10 @@ export async function buildSelector(context: ExtensionContext, setupState: Setup
       title,
       step: 6,
       totalSteps: TOTAL_STEPS,
-      ignoreFocusOut: true,
-      value: "",
-      prompt: vscode.l10n.t("Additional Build Arguments"),
+      value: joinBuildArgsForDisplay(state.westBuildArgs),
+      prompt: vscode.l10n.t("Enter west build arguments (optional)"),
       placeholder: '--sysbuild',
-      validate: noOpValidate,
     });
-    if (westBuildArgs === undefined) {
-      return;
-    }
     state.westBuildArgs = splitBuildArgs(westBuildArgs);
     return (input: MultiStepInput) => inputCMakeArgs(input);
   }
@@ -507,14 +476,10 @@ export async function buildSelector(context: ExtensionContext, setupState: Setup
       title,
       step: 7,
       totalSteps: TOTAL_STEPS,
-      ignoreFocusOut: true,
       value: cmakeArg,
-      prompt: vscode.l10n.t("Modify CMake Arguments"),
-      validate: noOpValidate,
+      prompt: vscode.l10n.t("Enter CMake arguments (optional)"),
+      placeholder: "-DCMAKE_VERBOSE_MAKEFILE=ON",
     });
-    if (cmakeBuildArgs === undefined) {
-      return;
-    }
     state.westBuildCMakeArgs = splitBuildArgs(cmakeBuildArgs);
 
     state.confFiles = {
@@ -530,6 +495,7 @@ export async function buildSelector(context: ExtensionContext, setupState: Setup
   // single MultiStepInput.run drives all 7 steps. Back navigation works
   // across the entire chain because every prompt is its own InputStep.
   const startStep = pickBoardSteps(setupState, rootPath, boardState, {
+    title,
     startStep: 1,
     totalSteps: TOTAL_STEPS,
     next: inputBuildName,

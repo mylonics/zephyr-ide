@@ -17,137 +17,71 @@ limitations under the License.
 
 import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { customElement, property, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import type { WebviewVariableCommandInfo } from "../project-build-data";
 
+import "./variables-help";
+
+/** The variables of a project, or of a build when `buildName` is set. */
 @customElement("variables-table")
 export class VariablesTable extends ZephyrLitElement {
-  @property() level: "project" | "build" = "project";
   @property() projectName = "";
   @property() buildName = "";
   @property({ type: Object }) vars: Record<string, string> = {};
+  @property({ type: Array }) commands: WebviewVariableCommandInfo[] = [];
 
   @state() private _addKey = "";
   @state() private _addValue = "";
-  private _saveTimer: ReturnType<typeof setTimeout> | null = null;
+  @state() private _helpVisible = false;
 
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    if (this._saveTimer) { clearTimeout(this._saveTimer); this._saveTimer = null; }
-  }
-
-  private _upsert(originalKey: string, key: string, value: string) {
-    if (!key.trim()) { return; }
-    const msg: Record<string, string> = {
-      level: this.level,
+  private _post(command: "upsertVariable" | "removeVariable", data: Record<string, string>) {
+    this.postCommand(command, {
+      level: this.buildName ? "build" : "project",
       project: this.projectName,
-      key,
-      value,
-      originalKey,
-    };
-    if (this.level === "build" && this.buildName) {
-      msg["build"] = this.buildName;
-    }
-    this.postCommand("upsertVariable", msg);
+      ...(this.buildName ? { build: this.buildName } : {}),
+      ...data,
+    });
   }
 
-  private _remove(key: string) {
-    const msg: Record<string, string> = {
-      level: this.level,
-      project: this.projectName,
-      key,
-    };
-    if (this.level === "build" && this.buildName) {
-      msg["build"] = this.buildName;
-    }
-    this.postCommand("removeVariable", msg);
+  private _change(originalKey: string, key: string, value: string) {
+    if (key.trim()) { this._post("upsertVariable", { key, value, originalKey }); }
+    this.requestUpdate(); // Shows the old name again if it was cleared.
   }
 
-  private _debouncedSave(originalKey: string, keyInput: HTMLInputElement, valueInput: HTMLInputElement) {
-    if (this._saveTimer) { clearTimeout(this._saveTimer); }
-    this._saveTimer = setTimeout(() => {
-      keyInput.classList.remove("input-dirty");
-      valueInput.classList.remove("input-dirty");
-      this._upsert(originalKey, keyInput.value, valueInput.value);
-    }, 600);
-  }
-
-  private _onBlur(e: FocusEvent, originalKey: string) {
-    const input = e.target as HTMLInputElement;
-    if (!input.classList.contains("input-dirty")) { return; }
-    const row = input.closest(".variable-row") as HTMLElement;
-    if (!row) { return; }
-    const keyInput = row.querySelector<HTMLInputElement>(".variable-key-input")!;
-    const valueInput = row.querySelector<HTMLInputElement>(".variable-value-input")!;
-    this._debouncedSave(originalKey, keyInput, valueInput);
-  }
-
-  private _onInput(e: InputEvent) {
-    const input = e.target as HTMLInputElement;
-    input.classList.add("input-dirty");
-  }
-
-  private _onKeydown(e: KeyboardEvent, originalKey: string) {
-    if (e.key !== "Enter") { return; }
-    const input = e.target as HTMLInputElement;
-    if (this._saveTimer) { clearTimeout(this._saveTimer); this._saveTimer = null; }
-    input.classList.remove("input-dirty");
-    const row = input.closest(".variable-row") as HTMLElement;
-    if (!row) { return; }
-    const keyInput = row.querySelector<HTMLInputElement>(".variable-key-input")!;
-    const valueInput = row.querySelector<HTMLInputElement>(".variable-value-input")!;
-    this._upsert(originalKey, keyInput.value, valueInput.value);
-  }
-
-  private _addRow() {
+  private _add() {
     if (!this._addKey.trim()) { return; }
-    this._upsert("", this._addKey, this._addValue);
+    this._post("upsertVariable", { key: this._addKey, value: this._addValue, originalKey: "" });
     this._addKey = "";
     this._addValue = "";
   }
 
-  private _onAddKeydown(e: KeyboardEvent) {
-    if (e.key === "Enter") {
-      this._addRow();
-    }
-  }
+  private _onAddKeydown = (e: KeyboardEvent) => {
+    if (e.key === "Enter") { this._add(); }
+  };
 
   render() {
-    const entries = Object.entries(this.vars);
-
+    const value = (e: Event) => (e.target as HTMLInputElement).value;
     return html`
-      <div class="variables-table">
-        ${entries.map(
-      ([k, v]) => html`
-            <div class="variable-row">
-              <input class="variable-key-input" type="text" .value=${k}
-                @input=${this._onInput}
-                @focusout=${(e: FocusEvent) => this._onBlur(e, k)}
-                @keydown=${(e: KeyboardEvent) => this._onKeydown(e, k)} />
-              <input class="variable-value-input" type="text" .value=${v}
-                @input=${this._onInput}
-                @focusout=${(e: FocusEvent) => this._onBlur(e, k)}
-                @keydown=${(e: KeyboardEvent) => this._onKeydown(e, k)} />
-              <vscode-button icon-only icon="trash" title="${panelText("Remove")}"
-                @click=${() => this._remove(k)}>
-              </vscode-button>
-            </div>
-          `,
-    )}
-        <div class="variable-row variable-row-add">
-          <input class="variable-key-input" type="text" placeholder="${panelText("New variable name")}"
-            .value=${this._addKey}
-            @input=${(e: InputEvent) => { this._addKey = (e.target as HTMLInputElement).value; }}
-            @keydown=${this._onAddKeydown} />
-          <input class="variable-value-input" type="text" placeholder="${panelText("Value")}"
-            .value=${this._addValue}
-            @input=${(e: InputEvent) => { this._addValue = (e.target as HTMLInputElement).value; }}
-            @keydown=${this._onAddKeydown} />
-          <vscode-button icon-only icon="add" title="${panelText("Add variable")}"
-            @click=${() => this._addRow()}>
-          </vscode-button>
+      <div class="input-rows">
+        ${Object.entries(this.vars).map(([k, v]) => html`
+          <div class="input-row">
+            <vscode-textfield class="variable-name" label=${panelText("Variable")} .value=${live(k)} @change=${(e: Event) => this._change(k, value(e), v)}></vscode-textfield>
+            <vscode-textfield label=${panelText("Value")} .value=${live(v)} @change=${(e: Event) => this._change(k, k, value(e))}></vscode-textfield>
+            <vscode-button icon-only icon="trash" title="${panelText("Remove")}" @click=${() => this._post("removeVariable", { key: k })}></vscode-button>
+          </div>`)}
+        <div class="input-row" @keydown=${this._onAddKeydown}>
+          <vscode-textfield class="variable-name" label=${panelText("New variable name")} placeholder="${panelText("New variable name")}"
+            .value=${live(this._addKey)} @input=${(e: Event) => { this._addKey = value(e); }}></vscode-textfield>
+          <vscode-textfield label=${panelText("Value")} placeholder="${panelText("Value")}"
+            .value=${live(this._addValue)} @input=${(e: Event) => { this._addValue = value(e); }}></vscode-textfield>
+          <vscode-button icon-only icon="add" title="${panelText("Add variable")}" @click=${() => this._add()}></vscode-button>
         </div>
       </div>
+      <button type="button" class="link-button hint" aria-expanded=${this._helpVisible ? "true" : "false"}
+        @click=${() => { this._helpVisible = !this._helpVisible; }}>${panelText("Variable help")}</button>
+      ${this._helpVisible ? html`<variables-help .commands=${this.commands}></variables-help>` : nothing}
     `;
   }
 }

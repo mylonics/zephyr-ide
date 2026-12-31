@@ -398,13 +398,14 @@ export async function scanAndSetZephyrDirAndVersion(setupState: SetupState, cont
   return "missing";
 }
 
-export async function getModuleSampleFolders(setupState: SetupState) {
+/** The folders to search for samples, or undefined after telling the user that `west list` failed. */
+export async function getModuleSampleFolders(setupState: SetupState): Promise<[string, string][] | undefined> {
   const outcome = await executeWestList(setupState);
   const samplefolders: [string, string][] = [];
 
   if (!outcome.ok) {
     notifyWestListFailure(outcome.needsWestUpdate);
-    return samplefolders;
+    return undefined;
   }
 
   const modules: string[][] = [];
@@ -539,8 +540,10 @@ function getSampleRecursive(
   }
 }
 
+/** All samples of the workspace, or undefined after telling the user that `west list` failed. */
 export async function getSamples(setupState: SetupState) {
-  return collectSamples(await getModuleSampleFolders(setupState));
+  const folders = await getModuleSampleFolders(setupState);
+  return folders && collectSamples(folders);
 }
 
 /**

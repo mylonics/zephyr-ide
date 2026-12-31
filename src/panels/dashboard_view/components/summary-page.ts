@@ -8,22 +8,18 @@ import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderLoading, renderPageHeader } from "../../webview_shared/page-elements";
 import type { DashboardSummary } from "../dashboard-data";
-const REGION_COLORS: Record<keyof DashboardSummary["memorySummary"], string> = {
-  text: "#0288d1",
-  rodata: "#7e57c2",
-  rwdata: "#ef6c00",
-  bss: "#43a047",
-  other: "#757575",
-};
 
-const REGION_LABELS: Record<keyof DashboardSummary["memorySummary"], string> = {
-  text: "Text (code)",
-  rodata: "Read-only data",
-  rwdata: "Read/write data",
-  bss: "BSS (zero init)",
-  other: "Other",
-};
+type Region = keyof DashboardSummary["memorySummary"];
+
+const REGIONS: [region: Region, label: string, color: string][] = [
+  ["text", panelText("Text (Code)"), "var(--vscode-charts-blue)"],
+  ["rodata", panelText("Read-Only Data"), "var(--vscode-charts-purple)"],
+  ["rwdata", panelText("Read/Write Data"), "var(--vscode-charts-orange)"],
+  ["bss", panelText("BSS (Zero Init)"), "var(--vscode-charts-green)"],
+  ["other", panelText("Other"), "var(--vscode-descriptionForeground)"],
+];
 
 @customElement("summary-page")
 export class SummaryPage extends ZephyrLitElement {
@@ -32,99 +28,74 @@ export class SummaryPage extends ZephyrLitElement {
   @property({ type: Boolean }) refreshing = false;
 
   private _formatBytes(bytes: number): string {
-    if (bytes === 0) { return '0 B'; }
-    if (bytes < 1024) { return `${bytes} Bytes`; }
+    if (bytes < 1024) { return `${bytes} B`; }
     if (bytes < 1024 * 1024) { return `${(bytes / 1024).toFixed(1)} KB`; }
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
-  private _renderRow(label: string, value: string | number | null | undefined) {
-    if (value === null || value === undefined || value === "") {
-      return nothing;
-    }
-    return html`<dt>${label}</dt><dd>${value}</dd>`;
+  private _renderSection(title: string, rows: [label: string, value: string | undefined | null][], before: unknown = nothing) {
+    return html`
+      <section class="section">
+        <div class="section-header"><h2>${title}</h2></div>
+        <div class="card">
+          ${before}
+          <dl class="detail-list">
+            ${rows.map(([label, value]) => value ? html`<dt>${label}</dt><dd>${value}</dd>` : nothing)}
+          </dl>
+        </div>
+      </section>`;
   }
 
-  private _renderMemoryBar() {
-    const summary = this.data.memorySummary;
-    const total = Object.values(summary).reduce((a, b) => a + b, 0);
+  /** The sizes of the ELF sections. */
+  private _renderMemory() {
+    const { memorySummary: sizes, binSize, romTotal } = this.data;
+    const total = REGIONS.reduce((sum, [region]) => sum + sizes[region], 0);
     if (total === 0) {
-      if (this.refreshing) {
-        return html`
-          <div style="display:flex;align-items:center;gap:8px;padding:10px 0">
-            <span class="codicon codicon-loading codicon-modifier-spin" style="opacity:0.7"></span>
-            <span class="text-muted">${panelText("Generating symbol table…")}</span>
-          </div>
-        `;
-      }
-      return html`<p class="text-muted" style="padding:10px 0">${panelText("No symbol size data available. Click Refresh on the Memory page to generate it.")}</p>`;
+      return this._renderSection(panelText("Memory Summary"), [[panelText("Bin Size"), binSize]], this.refreshing
+        ? renderLoading(panelText("Generating symbol table…"))
+        : html`<p class="empty-hint">${panelText("No symbol size data available. Click Refresh on the Memory page to generate it.")}</p>`);
     }
-    const regions = (Object.entries(summary) as [keyof typeof summary, number][]).filter(
-      ([, sz]) => sz > 0,
-    );
+    const percent = (size: number, of: number) => ((size * 100) / of).toFixed(1);
+    const romUsed = sizes.text + sizes.rodata;
     return html`
-      <div class="memory-bar" role="img" aria-label="${panelText("Memory breakdown")}">
-        ${regions.map(([region, size]) => {
-          const pct = (size * 100) / total;
-          return html`<span
-            style="width:${pct}%;background-color:${REGION_COLORS[region]}"
-            title="${panelText("{0}: {1} bytes ({2}%)", REGION_LABELS[region], size.toLocaleString(), pct.toFixed(1))}"
-          >${pct >= 10 ? `${pct.toFixed(0)}%` : ""}</span>`;
-        })}
-      </div>
-      <div class="memory-legend">
-        ${(Object.entries(summary) as [keyof typeof summary, number][]).map(
-          ([region, size]) => html`
-            <span>
-              <span class="swatch" style="background-color:${REGION_COLORS[region]}"></span>
-              ${REGION_LABELS[region]}: ${size.toLocaleString()} B
-            </span>
-          `,
-        )}
-      </div>
-    `;
+      <section class="section">
+        <div class="section-header"><h2>${panelText("Memory Summary")}</h2></div>
+        <div class="card">
+          <div class="memory-bar" role="img" aria-label="${panelText("Memory breakdown")}">
+            ${REGIONS.filter(([region]) => sizes[region] > 0).map(([region, label, color]) => html`
+              <span style="width:${(sizes[region] * 100) / total}%;background-color:${color}"
+                title="${panelText("{0}: {1} bytes ({2}%)", label, sizes[region].toLocaleString(), percent(sizes[region], total))}"></span>`)}
+          </div>
+          <dl class="detail-list">
+            ${REGIONS.map(([region, label, color]) => html`
+              <dt><span class="swatch" style="background-color:${color}"></span>${label}</dt>
+              <dd title="${sizes[region].toLocaleString()} B">${this._formatBytes(sizes[region])} <span class="hint">${percent(sizes[region], total)}%</span></dd>`)}
+            ${binSize ? html`<dt>${panelText("Bin Size")}</dt><dd>${binSize}</dd>` : nothing}
+            ${romTotal > 0 ? html`
+              <dt>${panelText("ROM Used")}</dt>
+              <dd>${panelText("{0}% of {1}", percent(romUsed, romTotal), this._formatBytes(romTotal))}</dd>` : nothing}
+          </dl>
+        </div>
+      </section>`;
   }
 
   render() {
-    if (!this.data) {
-      return nothing;
-    }
-    const ms = this.data.memorySummary;
-    const hasMemory = ms.text > 0 || ms.rodata > 0 || ms.rwdata > 0 || ms.bss > 0;
-    const romUsed = ms.text + ms.rodata;
-    const romPct = this.data.romTotal > 0 ? ((romUsed / this.data.romTotal) * 100).toFixed(1) : null;
+    if (!this.data) { return nothing; }
+    const { zephyrVersion, board, application, elfDate, toolchain, outputDir, command } = this.data;
     return html`
-      <h1>${panelText("Build Summary")}</h1>
-
-      <h2>${panelText("Build Attributes")}</h2>
-      <dl class="summary-grid">
-        ${this._renderRow(panelText("Zephyr Version"), this.data.zephyrVersion)}
-        ${this._renderRow(panelText("Board"), this.data.board)}
-        ${this._renderRow(panelText("Application"), this.data.application)}
-        ${this._renderRow(panelText("Date"), this.data.elfDate)}
-        ${this._renderRow(panelText("Toolchain"), this.data.toolchain)}
-      </dl>
-
-      <h2>${panelText("Build Command")}</h2>
-      <dl class="summary-grid">
-        ${this._renderRow(panelText("Output Directory"), this.data.outputDir)}
-        ${this._renderRow(panelText("Command"), this.data.command)}
-      </dl>
-
-      <h2>${panelText("Memory Summary")}</h2>
-      <dl class="summary-grid">
-        ${this._renderRow(panelText("Bin Size"), this.data.binSize)}
-        ${hasMemory ? html`
-          ${this._renderRow(panelText("Text (Code)"), this._formatBytes(ms.text))}
-          ${this._renderRow(panelText("Read-Only Data"), this._formatBytes(ms.rodata))}
-          ${this._renderRow("Read/Write Data", this._formatBytes(ms.rwdata))}
-          ${this._renderRow(panelText("BSS (Zero Init)"), this._formatBytes(ms.bss))}
-          ${romPct !== null ? this._renderRow(panelText("ROM Used"), panelText("{0}% of {1}", romPct, this._formatBytes(this.data.romTotal))) : nothing}
-        ` : nothing}
-      </dl>
-
-      <h2>${panelText("Memory Breakdown (from ELF sections)")}</h2>
-      ${this._renderMemoryBar()}
+      ${renderPageHeader({ title: panelText("Build Summary") })}
+      ${this._renderSection(panelText("Build Attributes"), [
+        [panelText("Zephyr Version"), zephyrVersion],
+        [panelText("Board"), board],
+        [panelText("Application"), application],
+        [panelText("Date"), elfDate],
+        [panelText("Toolchain"), toolchain],
+      ])}
+      ${this._renderSection(panelText("Build Command"), [
+        [panelText("Output Directory"), outputDir],
+        [panelText("Command"), command],
+      ])}
+      ${this._renderMemory()}
     `;
   }
 }

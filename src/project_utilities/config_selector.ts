@@ -17,8 +17,7 @@ limitations under the License.
 
 import { QuickPickItem } from 'vscode';
 import * as vscode from "vscode";
-import { MultiStepInput, mapToQuickPickItems } from "../utilities/multistepQuickPick";
-import { outputError } from "../utilities/output";
+import { showQuickPick, showQuickPickMany } from "../utilities/multistepQuickPick";
 import * as path from 'upath';
 
 import { WorkspaceConfig } from "../setup_utilities/types";
@@ -59,6 +58,14 @@ export function extraPaths(entries: ConfigFileEntry[]): string[] {
   return entries.filter(e => e.extra).map(e => e.path);
 }
 
+/** The two ways a build can use a Kconfig or overlay file, named as in the Project Details panel. */
+function fileKinds(): (QuickPickItem & { isExtra: boolean })[] {
+  return [
+    { label: vscode.l10n.t("Override"), description: vscode.l10n.t("Replaces the default files"), isExtra: false },
+    { label: vscode.l10n.t("Extra"), description: vscode.l10n.t("Adds to the default files"), isExtra: true },
+  ];
+}
+
 export async function configSelector(wsConfig: WorkspaceConfig, isKConfigSelector: boolean): Promise<ConfigFiles | undefined> {
   let fileExt: Record<string, string[]> = {
     'dtc': ['overlay']
@@ -70,7 +77,11 @@ export async function configSelector(wsConfig: WorkspaceConfig, isKConfigSelecto
     };
   }
 
+  const fileType = isKConfigSelector ? "Kconfig" : vscode.l10n.t("Devicetree overlay");
+  const title = vscode.l10n.t("Add {0} Files", fileType);
   const confFiles = await vscode.window.showOpenDialog({
+    title,
+    openLabel: vscode.l10n.t("Select Files"),
     canSelectFiles: true,
     canSelectFolders: false,
     canSelectMany: true,
@@ -81,17 +92,10 @@ export async function configSelector(wsConfig: WorkspaceConfig, isKConfigSelecto
     return undefined;
   }
 
-  const fileType = isKConfigSelector ? "Kconfig" : vscode.l10n.t("Devicetree overlay");
-  type ConfigTypePick = QuickPickItem & { isExtra: boolean };
-  const confFileOption: ConfigTypePick[] = [
-    { label: vscode.l10n.t("Overridden {0} File", fileType), isExtra: false },
-    { label: vscode.l10n.t("Extra {0} File", fileType), isExtra: true },
-  ];
-
-  const pick = await vscode.window.showQuickPick(confFileOption, {
-    title: vscode.l10n.t("Select {0} Type", fileType),
-    ignoreFocusOut: true,
-    placeHolder: vscode.l10n.t("Choose how selected files should be applied"),
+  const pick = await showQuickPick({
+    title,
+    placeholder: vscode.l10n.t("Select how to apply the files"),
+    items: fileKinds(),
   });
 
   if (!pick) {
@@ -105,72 +109,31 @@ export async function configSelector(wsConfig: WorkspaceConfig, isKConfigSelecto
 }
 
 
-
-export async function configRemover(confFiles: ConfigFiles, isKConfigSelector: boolean, isProjectSelctor: boolean, isPrimary: boolean | undefined = undefined) {
+/** Lets the user pick files to remove from `confFiles`. Returns whether any were removed. */
+export async function configRemover(confFiles: ConfigFiles, isKConfigSelector: boolean, isProjectSelector: boolean): Promise<boolean> {
   const fileType = isKConfigSelector ? "Kconfig" : vscode.l10n.t("Devicetree overlay");
-  const title = isProjectSelctor ? vscode.l10n.t("Remove {0} files from project", fileType)
-    : vscode.l10n.t("Remove {0} files from build", fileType);
   const key: keyof ConfigFiles = isKConfigSelector ? "config" : "overlay";
-
-  async function selectTypeToRemove(input: MultiStepInput, state: ConfigFiles) {
-    const confFileOption: QuickPickItem[] = [];
-    confFileOption.push({ label: vscode.l10n.t("Remove extra {0} file", fileType) });
-    confFileOption.push({ label: vscode.l10n.t("Overridden {0} file", fileType) });
-
-    const pickPromise = input.showQuickPick({
-      title,
-      step: 1,
-      totalSteps: 2,
-      placeholder: vscode.l10n.t("Select type of file to remove"),
-      items: confFileOption,
-      ignoreFocusOut: true,
-      activeItem: undefined,
-    }).catch((error) => {
-      outputError("Config Selector", String(error));
-      return undefined;
-    });
-    const pick = await pickPromise;
-    if (!pick) {
-      return;
-    };
-    const pickIsExtra = pick.label === confFileOption[0].label;
-    return (input: MultiStepInput) => chooseFiles(input, state, pickIsExtra);
+  const files = confFiles[key];
+  if (files.length === 0) {
+    void vscode.window.showInformationMessage(vscode.l10n.t("There are no {0} files to remove.", fileType));
+    return false;
   }
 
-  async function chooseFiles(input: MultiStepInput, state: ConfigFiles, isExtra: boolean) {
-    const filtered = state[key].filter(e => !!e.extra === isExtra);
-    const items = mapToQuickPickItems(filtered.map(e => e.path));
-
-    // Use input.showQuickPickMany so the Back button is shown when this step
-    // is reached after selectTypeToRemove. The selection is confirmed via the
-    // QuickPick accept (Enter) gesture. Do not .catch here — InputFlowAction
-    // rejections must bubble up to MultiStepInput.run for Back/Cancel to work.
-    const temp = await input.showQuickPickMany({
-      title,
-      step: isPrimary === undefined ? 2 : 1,
-      totalSteps: isPrimary === undefined ? 2 : 1,
-      placeholder: vscode.l10n.t("Select files to remove (toggle then press Enter)"),
-      ignoreFocusOut: true,
-      items,
-    });
-    if (!temp || !Array.isArray(temp) || temp.length === 0) {
-      return;
-    }
-    const selectedFiles = new Set((temp as readonly QuickPickItem[]).map((x) => x.label));
-
-    confFiles[key] = confFiles[key].filter(el => !(!!el.extra === isExtra && selectedFiles.has(el.path)));
-    return;
+  const picked = await showQuickPickMany({
+    title: isProjectSelector ? vscode.l10n.t("Remove {0} Files from Project", fileType)
+      : vscode.l10n.t("Remove {0} Files from Build", fileType),
+    placeholder: vscode.l10n.t("Select the files to remove"),
+    items: fileKinds().flatMap(({ label, isExtra }): (QuickPickItem & { file?: ConfigFileEntry })[] => {
+      const group = files.filter(file => !!file.extra === isExtra);
+      return group.length === 0 ? [] : [
+        { label, kind: vscode.QuickPickItemKind.Separator },
+        ...group.map(file => ({ label: file.path, file })),
+      ];
+    }),
+  });
+  if (!picked?.length) {
+    return false;
   }
-
-  async function collectInputs() {
-    if (isPrimary === undefined) {
-      await MultiStepInput.run(input => selectTypeToRemove(input, confFiles));
-    } else {
-      await MultiStepInput.run(input => chooseFiles(input, confFiles, !isPrimary));
-    }
-    return confFiles;
-  }
-
-  const state = await collectInputs();
-  return state;
+  confFiles[key] = files.filter(file => !picked.some(item => item.file === file));
+  return true;
 }

@@ -33,14 +33,3 @@ export function getVsCodeApi(): WebviewApi {
   }
   return _api;
 }
-
-/** Escape HTML-special characters to prevent XSS in webview. */
-export function escapeHtml(str: string | null | undefined): string {
-  if (!str) { return ''; }
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}

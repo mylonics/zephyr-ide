@@ -17,8 +17,10 @@ limitations under the License.
 
 import { panelParts, panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { customElement, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderBadge, renderIcon, renderLoading, renderPageHeader } from "../../webview_shared/page-elements";
 
 interface SettingState {
   key: string;
@@ -47,8 +49,8 @@ export class SettingsApp extends ZephyrLitElement {
   @state() private _settings: SettingState[] = [];
   /** The Windows environment check only applies when the extension host runs on Windows */
   @state() private _isWindows = false;
-  /** Track which scope the user has selected per-key */
-  private _targetScopes: Record<string, string> = {};
+  /** The scope that the user has selected, by key. */
+  @state() private _targetScopes: Record<string, string> = {};
 
   connectedCallback() {
     super.connectedCallback();
@@ -75,67 +77,37 @@ export class SettingsApp extends ZephyrLitElement {
   };
 
   private _handleFolderSelected(key: string, folderPath: string) {
-    this._onStringChanged(key, folderPath);
-    // Force a re-render to update the input value
-    this._settings = [...this._settings];
-  }
-
-  private _getTargetScope(key: string, defaultScope: string): string {
-    return this._targetScopes[key] ?? defaultScope;
-  }
-
-  private _onToggleChanged(key: string, e: Event) {
-    const checked = (e.target as any).checked;
-    const scope = this._getTargetScope(key, "workspace");
-    this.vscodeApi.postMessage({ command: "updateSetting", key, value: checked, scope });
-  }
-
-  private _onEnumChanged(key: string, e: Event) {
-    const value = (e.target as any).value;
-    const scope = this._getTargetScope(key, "workspace");
-    this.vscodeApi.postMessage({ command: "updateSetting", key, value, scope });
-  }
-
-  private _onStringChanged(key: string, value: string) {
-    const scope = this._getTargetScope(key, "workspace");
-    const finalValue = value.trim() === "" ? null : value.trim();
-    this.vscodeApi.postMessage({ command: "updateSetting", key, value: finalValue, scope });
-  }
-
-  private _onStringInput(key: string, e: Event) {
-    const value = (e.target as any).value;
-    this._onStringChanged(key, value);
-  }
-
-  private _onScopeChanged(key: string, e: Event) {
-    const scope = (e.target as any).value;
-    this._targetScopes = { ...this._targetScopes, [key]: scope };
-    this.requestUpdate();
-
     const setting = this._settings.find(s => s.key === key);
-    if (setting && setting.scope !== "default") {
-      let value: boolean | string | null;
-      if (setting.type === "boolean") {
-        value = setting.currentValue;
-      } else {
-        const strVal = setting.currentValue !== null && setting.currentValue !== undefined ? String(setting.currentValue).trim() : "";
-        value = strVal === "" ? null : strVal;
-      }
-      this.vscodeApi.postMessage({ command: "updateSetting", key, value, scope });
-    }
+    if (setting) { this._update(setting, folderPath); }
   }
 
-  private _onReset(key: string) {
-    this.vscodeApi.postMessage({ command: "resetSetting", key });
+  /** The scope that is shown for a setting, and that its changes are saved to. */
+  private _targetScope(setting: SettingState): string {
+    return this._targetScopes[setting.key] ?? (setting.scope === "default" ? "workspace" : setting.scope);
   }
 
-  private _onBrowse(key: string) {
-    this.vscodeApi.postMessage({ command: "browseFolder", key });
+  private _update(setting: SettingState, value: boolean | string | null) {
+    if (typeof value === "string") { value = value.trim() || null; }
+    this.vscodeApi.postMessage({ command: "updateSetting", key: setting.key, value, scope: this._targetScope(setting) });
+  }
+
+  private _onScopeChanged(setting: SettingState, scope: string) {
+    this._targetScopes = { ...this._targetScopes, [setting.key]: scope };
+    if (setting.scope !== "default") { this._update(setting, setting.currentValue); }
   }
 
   render() {
+    const header = renderPageHeader({
+      title: panelText("Settings"),
+      onOverview: () => this.postCommand("openSetupPanel"),
+      subtitle: panelText("Configure Zephyr IDE extension settings. Changes are saved automatically. Use the scope selector to choose whether a setting applies to this workspace only or to all workspaces (User)."),
+      actions: html`
+        ${this._isWindows ? html`
+          <vscode-button secondary icon="pulse" @click=${() => this.postCommand("checkWindowsEnvironment")}>${panelText("Check Windows Environment")}</vscode-button>` : nothing}
+        <vscode-button secondary icon="gear" @click=${() => this.postCommand("openVsCodeSettings")}>${panelText("Open in VS Code Settings")}</vscode-button>`,
+    });
     if (this._settings.length === 0) {
-      return html`<div class="container"><p>${panelText("Loading…")}</p></div>`;
+      return html`<div class="container">${header}${renderLoading()}</div>`;
     }
 
     const sections: { title: string; settings: SettingState[] }[] = [
@@ -190,218 +162,84 @@ export class SettingsApp extends ZephyrLitElement {
       },
     ].filter(section => section.settings.length > 0);
 
-    const renderSetting = (setting: SettingState) =>
-      setting.type === "boolean" ? this._renderBoolSetting(setting) :
-        setting.type === "string" ? (setting.pathType === "folder" ? this._renderStringSetting(setting) : this._renderTextSetting(setting)) :
-          this._renderEnumSetting(setting);
-
     return html`
       <div class="container">
-        <div class="breadcrumb">
-          <a class="breadcrumb-link" @click=${() => this.postCommand("openSetupPanel")}>${panelText("← Setup & Configuration")}</a>
-          <span class="breadcrumb-separator">/</span>
-          <span class="breadcrumb-current">${panelText("Settings")}</span>
-        </div>
-        <div class="page-header">
-          <div>
-            <h1 class="page-title">${panelText("Zephyr IDE Settings")}</h1>
-            <p class="page-subtitle">${panelText("Manage extension defaults and workspace overrides.")}</p>
+        ${header}
+        ${sections.map(section => html`
+          <section class="section">
+            <div class="section-header"><h2>${section.title}</h2></div>
+            <div class="card card-flush">${section.settings.map(setting => this._renderSetting(setting))}</div>
+          </section>`)}
+        <section class="section">
+          <div class="section-header">
+            <h2>${panelText("Build Output Logging")}</h2>
+            <vscode-button secondary icon="project" @click=${() => this.postCommand("openBuildSettings")}>${panelText("Configure Build Logging")}</vscode-button>
           </div>
-          <div class="page-actions">
-            ${this._isWindows ? html`
-              <vscode-button secondary @click=${() => this.postCommand("checkWindowsEnvironment")}>
-                ${panelText("Check Windows Environment")}
-              </vscode-button>
-            ` : nothing}
-            <vscode-button secondary @click=${() => this.postCommand("openVsCodeSettings")}>
-              ${panelText("Open in VS Code Settings")}
-            </vscode-button>
-          </div>
-        </div>
-
-        <div class="info-box">
-          <p>${panelText("Configure Zephyr IDE extension settings. Changes are saved automatically. Use the scope selector to choose whether a setting applies to this workspace only or to all workspaces (User).")}</p>
-        </div>
-
-        <h2>${panelText("Build Output Logging")}</h2>
-        <div class="info-box">
-          <p>${panelParts(panelText("{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them."),
+          <p class="hint">${panelParts(panelText("{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Details panel and expand Build Output Logging to edit them."),
             html`<code>saveBuildLog</code>`, html`<code>buildLogDir</code>`, html`<code>zephyr-ide.json</code>`)}</p>
-          <vscode-button secondary @click=${() => this.postCommand("openBuildSettings")}>
-            ${panelText("Configure Build Logging")}
-          </vscode-button>
-        </div>
-
-        ${sections.map((section, sectionIndex) => html`
-          ${sectionIndex > 0 ? html`<vscode-divider></vscode-divider>` : nothing}
-          <h2>${section.title}</h2>
-          <div class="settings-group">
-            ${section.settings.map((setting, settingIndex) => html`
-              ${settingIndex > 0 ? html`<vscode-divider></vscode-divider>` : nothing}
-              ${renderSetting(setting)}
-            `)}
-          </div>
-        `)}
+        </section>
       </div>
     `;
   }
 
-  private _renderOverrideWarning(setting: SettingState) {
-    const targetScope = this._getTargetScope(setting.key, setting.scope !== "default" ? setting.scope : "workspace");
-    const showWarning = targetScope === "user" && setting.hasWorkspaceValue;
-    const showInfo = setting.hasUserValue && setting.hasWorkspaceValue;
-
+  private _renderSetting(setting: SettingState) {
+    const scopes = {
+      default: renderBadge(panelText("Default")),
+      user: renderBadge(panelText("User"), "info"),
+      workspace: renderBadge(panelText("Workspace"), "info"),
+    };
     return html`
-      ${showWarning
-        ? html`<div class="setting-override-warning">
-            <span class="codicon codicon-warning"></span>
-            <span class="override-warning-text">${panelText("A workspace setting (")}${formatValue(setting.workspaceValue)}${panelText(") overrides this user value. Changes to the user setting will not take effect in this workspace.")}</span>
-          </div>`
-        : nothing}
-      ${showInfo
-        ? html`<div class="setting-override-info">
-            <span class="override-info-label">${panelText("User:")}</span> <span class="override-info-value">${formatValue(setting.userValue)}</span>
-            <span class="override-info-sep">|</span>
-            <span class="override-info-label">${panelText("Workspace:")}</span> <span class="override-info-value">${formatValue(setting.workspaceValue)}</span>
-            <span class="override-info-note">${panelText("(workspace wins)")}</span>
-          </div>`
-        : nothing}
-    `;
-  }
-
-  private _renderStringSetting(setting: SettingState) {
-    const targetScope = this._getTargetScope(setting.key, setting.scope !== "default" ? setting.scope : "workspace");
-    const isOverridden = targetScope === "user" && setting.hasWorkspaceValue;
-    const currentVal = setting.currentValue !== null && setting.currentValue !== undefined ? String(setting.currentValue) : "";
-
-    return html`
-      <div class="setting-row ${isOverridden ? "setting-row-overridden" : ""}" data-key="${setting.key}" data-type="string">
-        <div class="setting-header">
-          <vscode-label class="setting-label">${setting.label}</vscode-label>
-          <div class="setting-scope-badge scope-${setting.scope}">${setting.scope}</div>
+      <div class="setting-row" data-key=${setting.key}>
+        <div class="setting-info">
+          <h3 class="card-title">${setting.label} ${scopes[setting.scope]}</h3>
+          <p class="hint">${setting.description}</p>
+          ${this._renderOverride(setting)}
         </div>
-        <div class="setting-description">${setting.description}</div>
-        ${this._renderOverrideWarning(setting)}
-        <div class="setting-controls">
-          <div class="input-group">
-            <vscode-textfield
-              .value=${currentVal}
-              placeholder="${panelText("Not set (using default)")}"
-              @change=${(e: Event) => this._onStringInput(setting.key, e)}
-            ></vscode-textfield>
-            <vscode-button class="setting-browse-button" secondary title="${panelText("Browse for folder")}"
-              @click=${() => this._onBrowse(setting.key)}>${panelText("Browse")}</vscode-button>
-          </div>
-          <vscode-single-select class="setting-scope-select"
-            .value=${targetScope}
-            @change=${(e: Event) => this._onScopeChanged(setting.key, e)}>
+        <div class="button-row ${setting.type === "string" ? "is-wide" : ""}">
+          ${this._renderControl(setting)}
+          <vscode-single-select class="setting-scope" label=${panelText("Scope")} .value=${live(this._targetScope(setting))}
+            @change=${(e: Event) => this._onScopeChanged(setting, (e.target as HTMLSelectElement).value)}>
             <vscode-option value="workspace">${panelText("Workspace")}</vscode-option>
             <vscode-option value="user">${panelText("User")}</vscode-option>
           </vscode-single-select>
-          <vscode-button class="setting-reset-button" secondary title="${panelText("Reset to default")}"
-            style=${setting.scope === "default" ? "display:none" : ""}
-            @click=${() => this._onReset(setting.key)}>${panelText("Reset")}</vscode-button>
+          <vscode-button icon-only icon="discard" title="${panelText("Reset to default")}" ?disabled=${setting.scope === "default"}
+            @click=${() => this.postCommand("resetSetting", { key: setting.key })}></vscode-button>
         </div>
-      </div>
-    `;
+      </div>`;
   }
 
-  /** Render a plain text input setting (no folder-browse button). Used for non-path string fields. */
-  private _renderTextSetting(setting: SettingState) {
-    const targetScope = this._getTargetScope(setting.key, setting.scope !== "default" ? setting.scope : "workspace");
-    const isOverridden = targetScope === "user" && setting.hasWorkspaceValue;
-    const currentVal = setting.currentValue !== null && setting.currentValue !== undefined ? String(setting.currentValue) : "";
-
+  private _renderControl(setting: SettingState) {
+    const { type, label, currentValue, defaultValue, options, pathType, key } = setting;
+    if (type === "boolean") {
+      return html`
+        <vscode-checkbox label=${panelText("Enabled")} aria-label=${label} .checked=${live(!!currentValue)}
+          @change=${(e: Event) => this._update(setting, (e.target as HTMLInputElement).checked)}></vscode-checkbox>`;
+    }
+    if (type === "enum") {
+      return html`
+        <vscode-single-select label=${label} .value=${live(String(currentValue ?? defaultValue ?? ""))}
+          @change=${(e: Event) => this._update(setting, (e.target as HTMLSelectElement).value)}>
+          ${options?.map(option => html`<vscode-option value=${option.value}>${option.label}</vscode-option>`)}
+        </vscode-single-select>`;
+    }
     return html`
-      <div class="setting-row ${isOverridden ? "setting-row-overridden" : ""}" data-key="${setting.key}" data-type="string">
-        <div class="setting-header">
-          <vscode-label class="setting-label">${setting.label}</vscode-label>
-          <div class="setting-scope-badge scope-${setting.scope}">${setting.scope}</div>
-        </div>
-        <div class="setting-description">${setting.description}</div>
-        ${this._renderOverrideWarning(setting)}
-        <div class="setting-controls">
-          <vscode-textfield
-            .value=${currentVal}
-            placeholder="${panelText("Not set")}"
-            @change=${(e: Event) => this._onStringInput(setting.key, e)}
-          ></vscode-textfield>
-          <vscode-single-select class="setting-scope-select"
-            .value=${targetScope}
-            @change=${(e: Event) => this._onScopeChanged(setting.key, e)}>
-            <vscode-option value="workspace">${panelText("Workspace")}</vscode-option>
-            <vscode-option value="user">${panelText("User")}</vscode-option>
-          </vscode-single-select>
-          <vscode-button class="setting-reset-button" secondary title="${panelText("Reset to default")}"
-            style=${setting.scope === "default" ? "display:none" : ""}
-            @click=${() => this._onReset(setting.key)}>${panelText("Reset")}</vscode-button>
-        </div>
-      </div>
-    `;
+      <vscode-textfield label=${label} .value=${live(String(currentValue ?? ""))}
+        placeholder=${pathType ? panelText("Not set (using default)") : panelText("Not set")}
+        @change=${(e: Event) => this._update(setting, (e.target as HTMLInputElement).value)}></vscode-textfield>
+      ${pathType ? html`
+        <vscode-button secondary icon="folder-opened" title="${panelText("Browse for folder")}"
+          @click=${() => this.postCommand("browseFolder", { key })}>${panelText("Browse…")}</vscode-button>` : nothing}`;
   }
 
-  private _renderBoolSetting(setting: SettingState) {
-    const targetScope = this._getTargetScope(setting.key, setting.scope !== "default" ? setting.scope : "workspace");
-    const isOverridden = targetScope === "user" && setting.hasWorkspaceValue;
-
-    return html`
-      <div class="setting-row ${isOverridden ? "setting-row-overridden" : ""}" data-key="${setting.key}" data-type="boolean">
-        <div class="setting-header">
-          <vscode-label class="setting-label">${setting.label}</vscode-label>
-          <div class="setting-scope-badge scope-${setting.scope}">${setting.scope}</div>
-        </div>
-        <div class="setting-description">${setting.description}</div>
-        ${this._renderOverrideWarning(setting)}
-        <div class="setting-controls">
-          <vscode-checkbox
-            ?checked=${!!setting.currentValue}
-            @change=${(e: Event) => this._onToggleChanged(setting.key, e)}
-          ></vscode-checkbox>
-          <vscode-single-select class="setting-scope-select"
-            .value=${targetScope}
-            @change=${(e: Event) => this._onScopeChanged(setting.key, e)}>
-            <vscode-option value="workspace">${panelText("Workspace")}</vscode-option>
-            <vscode-option value="user">${panelText("User")}</vscode-option>
-          </vscode-single-select>
-          <vscode-button class="setting-reset-button" secondary title="${panelText("Reset to default")}"
-            style=${setting.scope === "default" ? "display:none" : ""}
-            @click=${() => this._onReset(setting.key)}>${panelText("Reset")}</vscode-button>
-        </div>
-      </div>
-    `;
-  }
-
-  private _renderEnumSetting(setting: SettingState) {
-    const targetScope = this._getTargetScope(setting.key, setting.scope !== "default" ? setting.scope : "workspace");
-    const isOverridden = targetScope === "user" && setting.hasWorkspaceValue;
-    const currentVal = setting.currentValue !== null && setting.currentValue !== undefined ? String(setting.currentValue) : String(setting.defaultValue ?? "");
-    const options = setting.options ?? [];
-
-    return html`
-      <div class="setting-row ${isOverridden ? "setting-row-overridden" : ""}" data-key="${setting.key}" data-type="enum">
-        <div class="setting-header">
-          <vscode-label class="setting-label">${setting.label}</vscode-label>
-          <div class="setting-scope-badge scope-${setting.scope}">${setting.scope}</div>
-        </div>
-        <div class="setting-description">${setting.description}</div>
-        ${this._renderOverrideWarning(setting)}
-        <div class="setting-controls">
-          <vscode-single-select class="setting-enum-select"
-            .value=${currentVal}
-            @change=${(e: Event) => this._onEnumChanged(setting.key, e)}>
-            ${options.map(opt => html`<vscode-option value=${opt.value}>${opt.label}</vscode-option>`)}
-          </vscode-single-select>
-          <vscode-single-select class="setting-scope-select"
-            .value=${targetScope}
-            @change=${(e: Event) => this._onScopeChanged(setting.key, e)}>
-            <vscode-option value="workspace">${panelText("Workspace")}</vscode-option>
-            <vscode-option value="user">${panelText("User")}</vscode-option>
-          </vscode-single-select>
-          <vscode-button class="setting-reset-button" secondary title="${panelText("Reset to default")}"
-            style=${setting.scope === "default" ? "display:none" : ""}
-            @click=${() => this._onReset(setting.key)}>${panelText("Reset")}</vscode-button>
-        </div>
-      </div>
-    `;
+  /** Says which value wins when both scopes have one. */
+  private _renderOverride(setting: SettingState) {
+    if (!setting.hasWorkspaceValue) { return nothing; }
+    if (this._targetScope(setting) === "user") {
+      return html`
+        <p class="hint-warning">${renderIcon("warning")}
+          ${panelText("A workspace setting ({0}) overrides this user value. Changes to the user setting will not take effect in this workspace.", formatValue(setting.workspaceValue))}</p>`;
+    }
+    return setting.hasUserValue ? html`
+      <p class="hint">${panelText("User: {0} | Workspace: {1} (workspace wins)", formatValue(setting.userValue), formatValue(setting.workspaceValue))}</p>` : nothing;
   }
 }

@@ -19,6 +19,7 @@ import * as path from "upath";
 import { promisify } from "util";
 import * as vscode from "vscode";
 import { validateGitUrl } from "../utilities/utils";
+import { showInputBox } from "../utilities/multistepQuickPick";
 import { GitHubRepository, isLabeledModule, isZephyrModule, listZephyrRepositories, searchRepositories } from "./github-repositories";
 import { UNATTENDED_GIT_ENV } from "./modules";
 import type { ManifestProject, ProjectChange } from "../panels/workspace_panel/west-manifest";
@@ -213,25 +214,23 @@ export async function askForWestProject(
   // A replacement goes where the build already looks for the module.
   const replaced = imported.find(project => project.name === address.name);
   const usedPaths = [...listed, ...imported].filter(project => project !== replaced).map(project => project.path);
-  const folder = await vscode.window.showInputBox({
+  const folder = await showInputBox({
     title,
     prompt: isModule === false ? vscode.l10n.t("Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.", address.name)
       : replaced ? vscode.l10n.t("Folder in the west workspace. This project replaces the {0} that another project imports.", address.name)
         : vscode.l10n.t("Folder in the west workspace"),
     value: replaced?.path ?? defaultProjectPath(address.name),
-    ignoreFocusOut: true,
-    validateInput: value => checkProjectPath(value.trim(), usedPaths),
+    validate: value => checkProjectPath(value.trim(), usedPaths),
   });
   return folder ? { name: address.name, url: address.url, revision, path: folder.trim() } : undefined;
 }
 
 async function askForRevision(title: string, value: string | undefined, prompt: string): Promise<string | undefined> {
-  const revision = await vscode.window.showInputBox({
+  const revision = await showInputBox({
     title,
     prompt,
     value,
-    ignoreFocusOut: true,
-    validateInput: typed => typed.trim() && !/\s/.test(typed.trim()) ? undefined : vscode.l10n.t("Enter a branch, tag or commit."),
+    validate: typed => typed.trim() && !/\s/.test(typed.trim()) ? undefined : vscode.l10n.t("Enter a branch, tag or commit."),
   });
   return revision?.trim();
 }
@@ -244,12 +243,11 @@ async function askForRevision(title: string, value: string | undefined, prompt: 
 export async function askForProjectChange(project: ManifestProject, usedPaths: string[]): Promise<ProjectChange | undefined> {
   const title = vscode.l10n.t("Edit {0} in west.yml", project.name);
   const change: ProjectChange = {};
-  const typed = await vscode.window.showInputBox({
+  const typed = await showInputBox({
     title,
     prompt: vscode.l10n.t("Address of the Git repository. A link to a branch, tag or commit on GitHub works too."),
     value: project.url,
-    ignoreFocusOut: true,
-    validateInput: value => value.trim() === project.url || parseRepositoryAddress(value) ? undefined
+    validate: value => value.trim() === project.url || parseRepositoryAddress(value) ? undefined
       : vscode.l10n.t("Enter a Git address, or owner/name for a repository on GitHub."),
   });
   if (!typed) { return undefined; }
@@ -262,12 +260,11 @@ export async function askForProjectChange(project: ManifestProject, usedPaths: s
     if (revision !== project.revision) { change.revision = revision; }
   }
 
-  const folder = await vscode.window.showInputBox({
+  const folder = await showInputBox({
     title,
     prompt: vscode.l10n.t("Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk."),
     value: project.path,
-    ignoreFocusOut: true,
-    validateInput: value => checkChangedPath(value.trim(), project, usedPaths),
+    validate: value => checkChangedPath(value.trim(), project, usedPaths),
   });
   if (!folder) { return undefined; }
   if (folder.trim() !== project.path) { change.path = folder.trim(); }

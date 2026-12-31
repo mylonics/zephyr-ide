@@ -22,12 +22,12 @@ On supported platforms, the extension can automatically install missing dependen
 
 To install missing tools:
 
-1. Click the **Host Tools** card in the Setup Panel
+1. Click the **Host Tools** card in the Overview panel
 2. Review the list of detected and missing tools
-3. Click **Install Host Tools** button
+3. Click **Install All Missing Packages**
 4. The extension will use your system's package manager to install missing tools
 
-The **Zephyr IDE: Install Host Tools** command opens this page and installs all missing tools straight away. **Zephyr IDE: Host Tools** only opens the page.
+The **Zephyr IDE: Install Host Tools** command opens this page and installs all missing tools straight away. **Zephyr IDE: Open Host Tools** only opens the page.
 
 ## Python and Helper Tools Managed by Zephyr IDE
 
@@ -64,7 +64,7 @@ Zephyr IDE checks the Windows environment once per session: at startup until hos
 
 Open **Edit environment variables for your account** in Windows and review your user **Path** and **TEMP**. Remove duplicate Path entries and entries already present in the system Path; Windows combines the two. After correcting the values, sign out and back in, then restart VS Code and refresh Host Tools status. The check does not change environment variables or reinstall tools.
 
-To disable the automatic check, select **Don't Show Again** in the warning or turn off **Check Windows Environment on Startup** in Zephyr IDE Settings (`zephyr-ide.checkEnvironmentOnStartup`). The manual check remains available. Remote Linux environments such as WSL are not checked.
+To disable the automatic check, select **Don't Show Again** in the warning or turn off **Check Windows Environment on Startup** on the Settings page (`zephyr-ide.checkEnvironmentOnStartup`). The manual check remains available. Remote Linux environments such as WSL are not checked.
 
 ## Next Steps
 

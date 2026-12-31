@@ -19,7 +19,7 @@ import { QuickPickItem, ExtensionContext } from 'vscode';
 import * as vscode from "vscode";
 import * as path from "upath";
 import * as fs from "fs-extra";
-import { MultiStepInput } from "../utilities/multistepQuickPick";
+import { InputStep, MultiStepInput, requireValue } from "../utilities/multistepQuickPick";
 import { notifyError, outputInfo, outputError } from "../utilities/output";
 import { WorkspaceConfig } from './types';
 import * as yaml from 'js-yaml';
@@ -205,8 +205,7 @@ export async function westSelector(context: ExtensionContext, wsConfig: Workspac
       title,
       step: 1,
       totalSteps: totalStepsFor(state),
-      placeholder: vscode.l10n.t("Select West manifest template"),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select a west manifest template"),
       items: westOptionQpItems,
     });
 
@@ -250,7 +249,6 @@ export async function westSelector(context: ExtensionContext, wsConfig: Workspac
       step: 2,
       totalSteps: totalStepsFor(state),
       placeholder: vscode.l10n.t("Select a vendor configuration"),
-      ignoreFocusOut: true,
       items: vendorQpItems,
     });
 
@@ -305,21 +303,17 @@ export async function westSelector(context: ExtensionContext, wsConfig: Workspac
   }
 
   async function pickHals(input: MultiStepInput, state: WestInternalState) {
-    const result = await input.showQuickPickMany({
+    state.desiredHals = await input.showQuickPickMany({
       title,
       step: 2,
       totalSteps: totalStepsFor(state),
-      ignoreFocusOut: true,
-      placeholder: vscode.l10n.t("Select desired HALs (toggle then press Enter)"),
+      placeholder: vscode.l10n.t("Select the HALs to include"),
       items: zephyrHals,
     });
-    // No custom buttons on this step, so the result is always the selected
-    // items array; narrow for TypeScript.
-    state.desiredHals = Array.isArray(result) ? (result as readonly QuickPickItem[]) : undefined;
     return (input: MultiStepInput) => pickVersion(input, state);
   }
 
-  async function pickVersion(input: MultiStepInput, state: WestInternalState) {
+  async function pickVersion(input: MultiStepInput, state: WestInternalState): Promise<InputStep | void> {
     if (!state.westFile || !wsConfig.activeSetupState) {
       state.failed = true;
       return;
@@ -346,10 +340,10 @@ export async function westSelector(context: ExtensionContext, wsConfig: Workspac
     state.isNcsProject = isNcsProject;
 
     const versionList = isNcsProject ? ncsVersions : zephyrVersions;
-    const versionSelectionString = isNcsProject ? vscode.l10n.t("Select NCS Version") : vscode.l10n.t("Select Zephyr Version");
+    const versionSelectionString = isNcsProject ? vscode.l10n.t("Select an NCS version") : vscode.l10n.t("Select a Zephyr version");
 
     const defaultVersion = vscode.l10n.t("Default");
-    const otherVersion = vscode.l10n.t("Other Version");
+    const otherVersion = vscode.l10n.t("Other Version…");
     const versionQP: QuickPickItem[] = [
       { label: defaultVersion },
       { label: "", kind: vscode.QuickPickItemKind.Separator },
@@ -363,50 +357,35 @@ export async function westSelector(context: ExtensionContext, wsConfig: Workspac
       title,
       step: versionStep,
       totalSteps: totalStepsFor(state),
-      ignoreFocusOut: true,
       placeholder: versionSelectionString,
       items: versionQP,
     });
 
-    let versionLabel = pick.label === defaultVersion ? versionList[0] : pick.label;
-    if (pick.label === otherVersion) {
+    const useVersion = (versionLabel: string): InputStep => {
+      state.versionLabel = versionLabel;
+
+      // Apply the version and HAL selections to the materialized west.yml
+      applyManifestSelections(doc, { isNcsProject, versionLabel, desiredHals: state.desiredHals });
+      fs.writeFileSync(desPath, yaml.dump(doc));
+
+      state.failed = false;
+      state.path = westDirPath;
+      return (input: MultiStepInput) => getAdditionalArguments(input, state);
+    };
+    if (pick.label !== otherVersion) {
+      return useVersion(pick.label === defaultVersion ? versionList[0] : pick.label);
+    }
+    return async (input: MultiStepInput) => {
       const version = await input.showInputBox({
         title,
         step: versionStep,
         totalSteps: totalStepsFor(state),
-        ignoreFocusOut: true,
-        value: "Default",
-        prompt: vscode.l10n.t("Enter version (e.g., v3.7.0) or branch name (e.g., main)"),
-        validate: async (value: string) => {
-          if (!value || value.trim() === "") {
-            return vscode.l10n.t("Please enter a version");
-          }
-          return undefined;
-        }
+        prompt: vscode.l10n.t("Enter a version tag or a branch name"),
+        placeholder: "v3.7.0",
+        validate: requireValue,
       });
-
-      if (version && version.trim() !== "") {
-        versionLabel = version;
-      } else {
-        state.failed = true;
-        return;
-      }
-    }
-
-    if (versionLabel === "Default") {
-      versionLabel = versionList[0];
-    }
-    state.versionLabel = versionLabel;
-
-    // Apply the version and HAL selections to the materialized west.yml
-    applyManifestSelections(doc, { isNcsProject, versionLabel, desiredHals: state.desiredHals });
-
-    fs.writeFileSync(desPath, yaml.dump(doc));
-
-    state.failed = false;
-    state.path = westDirPath;
-
-    return (input: MultiStepInput) => getAdditionalArguments(input, state);
+      return useVersion(version.trim());
+    };
   }
 
   async function getAdditionalArguments(input: MultiStepInput, state: WestInternalState) {
@@ -416,11 +395,8 @@ export async function westSelector(context: ExtensionContext, wsConfig: Workspac
       title,
       step: argsStep,
       totalSteps: totalStepsFor(state),
-      ignoreFocusOut: true,
       placeholder: "--mr main",
-      value: "",
-      prompt: vscode.l10n.t("Additional west init arguments (optional)"),
-      validate: async () => undefined
+      prompt: vscode.l10n.t("Enter west init arguments (optional)"),
     });
     // Mark completion only after the final step accepts. MultiStepInput.run
     // consumes user cancel internally, so without this flag a cancel on this

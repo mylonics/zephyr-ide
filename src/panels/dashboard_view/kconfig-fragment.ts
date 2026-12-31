@@ -77,7 +77,7 @@ export async function saveFragmentInteractive(
     defaultUri,
     filters: { "Kconfig fragment": ["conf"] },
     saveLabel: vscode.l10n.t("Save Kconfig Fragment"),
-    title: vscode.l10n.t("Save Kconfig fragment from Dashboard"),
+    title: vscode.l10n.t("Save Kconfig Fragment"),
   });
   if (!target) { return undefined; }
   await fs.outputFile(target.fsPath, renderFragment(changes), "utf8");

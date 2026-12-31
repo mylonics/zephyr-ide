@@ -1,21 +1,8 @@
-.module-list-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.module-list-toolbar vscode-textfield {
-  flex: 1;
-  min-width: 180px;
-}
-
 .module-list {
   max-height: 320px;
   overflow-y: auto;
   border: 1px solid var(--vscode-panel-border);
-  border-radius: 4px;
+  border-radius: var(--zephyr-webview-radius-small);
 }
 
 .module-list-row {
@@ -51,16 +38,16 @@
   text-align: right;
 }
 
-.module-list-row > vscode-icon {
+.module-list-row > .codicon {
   width: 18px;
   color: var(--vscode-terminal-ansiGreen);
 }
 
-.module-list-row > vscode-icon + span {
+.module-list-row > .codicon + span {
   flex: 1;
 }
 
 .module-list-detail {
   color: var(--vscode-descriptionForeground);
-  font-size: 12px;
+  font-size: var(--zephyr-webview-font-size-small);
 }

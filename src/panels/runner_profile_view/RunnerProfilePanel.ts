@@ -39,6 +39,7 @@ import {
 import { resolveActiveProjectBuild, setActiveProfile, getEffectiveActiveProfileName, saveActiveProfileToWorkspace, resetActiveProfileToWorkspace, getBuildFolder } from "../../project_utilities/project";
 import { getRunnersYamlHint, resolveCanonicalRunner } from "../../zephyr_utilities/runners-yaml";
 import { setWorkspaceState } from "../../setup_utilities/state-management";
+import { showInputBox } from "../../utilities/multistepQuickPick";
 
 /**
  * Webview panel for managing Runner Profiles (the post-rework replacement for
@@ -215,6 +216,10 @@ export class RunnerProfilePanel {
         await this.pushState();
         return;
 
+      case "openSetupPanel":
+        await vscode.commands.executeCommand("zephyr-ide.open-setup-panel");
+        return;
+
       case "createProfile":
         await this.handleCreateProfile(message);
         return;
@@ -263,6 +268,7 @@ export class RunnerProfilePanel {
     const root = this._wsConfig.rootPath;
     const [file] = await vscode.window.showOpenDialog({
       title: vscode.l10n.t("Select SVD File"),
+      openLabel: vscode.l10n.t("Select File"),
       filters: { "SVD": ["svd"] },
       defaultUri: root ? vscode.Uri.file(root) : undefined,
     }) ?? [];
@@ -299,11 +305,11 @@ export class RunnerProfilePanel {
     }
     const suggested = suggestProfileName(this._wsConfig);
     const sameScopeNames = new Set(listRunnerProfilesByScope(this._wsConfig)[scope].map(p => p.name));
-    const inputName = await vscode.window.showInputBox({
+    const inputName = await showInputBox({
       title: vscode.l10n.t("New Runner Profile"),
       prompt: vscode.l10n.t("Enter a name for the new runner profile"),
       value: suggested,
-      validateInput: (v) => {
+      validate: (v) => {
         const trimmed = v.trim();
         if (!trimmed) { return vscode.l10n.t("Profile name cannot be empty."); }
         if (sameScopeNames.has(trimmed)) { return vscode.l10n.t("A profile named \"{0}\" already exists in this scope.", trimmed); }
@@ -365,9 +371,9 @@ export class RunnerProfilePanel {
       if (refs.length > 0) {
         this.renameProfileReferences(originalName, profile.name);
         await setWorkspaceState(this._context, this._wsConfig);
-        const labels = refs.map(r => `${r.projectName} / ${r.buildName}${r.scope === "local" ? " (local)" : ""}`);
+        const labels = refs.map(r => `${r.projectName} / ${r.buildName}${r.scope === "local" ? ` ${vscode.l10n.t("(local)")}` : ""}`);
         void vscode.window.showInformationMessage(
-          vscode.l10n.t("Renamed \"{0}\" to \"{1}\". Updated {2} reference{3}: {4}.", originalName, profile.name, refs.length, refs.length === 1 ? "" : "s", labels.join(", "))
+          vscode.l10n.t("Renamed \"{0}\" to \"{1}\". Also updated the builds that use it: {2}.", originalName, profile.name, labels.join(", "))
         );
       }
     }
