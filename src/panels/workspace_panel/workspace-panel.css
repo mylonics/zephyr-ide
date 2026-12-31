@@ -269,7 +269,8 @@
     width: 180px;
 }
 
-.west-project-row .west-project-remove {
+.west-project-actions {
+    display: inline-flex;
     margin-left: auto;
 }
 

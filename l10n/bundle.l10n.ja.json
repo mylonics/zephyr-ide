@@ -1553,5 +1553,11 @@
   "Download without asking": "確認せずにダウンロードする",
   "Don't look for missing modules": "不足しているモジュールを検索しない",
   "Tab indents. Press Esc first to move on with Tab.": "Tab キーはインデントに使われます。Tab キーで次に移動するには、先に Esc キーを押してください。",
-  "A west update is already running in this workspace.": "このワークスペースでは west update が既に実行中です。"
+  "A west update is already running in this workspace.": "このワークスペースでは west update が既に実行中です。",
+  "The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.": "west.yml でこのプロジェクトの path-prefix に設定されているため、フォルダーは {0}/ で始まる必要があります。",
+  "Edit {0} in west.yml": "west.yml の {0} を編集",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Git リポジトリのアドレス。GitHub のブランチ、タグ、コミットへのリンクも使えます。",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Git アドレスを入力するか、GitHub のリポジトリの場合は owner/name を入力してください。",
+  "Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk.": "west ワークスペース内のフォルダー。新しいフォルダーにすると、west はプロジェクトを再度ダウンロードし、古いフォルダーはディスクに残します。",
+  "Edit the address and folder of {0}": "{0} のアドレスとフォルダーを編集"
 }

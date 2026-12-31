@@ -80,8 +80,12 @@ export interface ManifestProject {
   revision?: string;
   /** Remote name or URL the project is fetched from. */
   source?: string;
+  /** Address of the repository. Unknown while the remote is missing. */
+  url?: string;
   /** Folder below the west workspace. */
   path: string;
+  /** The part of `path` that `import: path-prefix:` adds. */
+  prefix?: string;
   /** `import: name-allowlist:` entries. */
   modules?: string[];
   /** The project's own manifest, relative to `path`, when it is imported. */
@@ -96,15 +100,39 @@ export function manifestProjects(text: string): ManifestProject[] {
   return (Array.isArray(projects) ? projects : []).filter(project => isObject(project) && project.name).map((project: any) => {
     const imports = isObject(project.import) ? project.import : undefined;
     const allowlist = imports?.["name-allowlist"];
+    const prefix = pathPrefix(project);
     return {
       name: String(project.name),
       revision: project.revision === undefined || project.revision === null ? undefined : String(project.revision),
       source: project.url ?? project.remote ?? doc.manifest.defaults?.remote,
-      path: [imports?.["path-prefix"], project.path ?? project.name].filter(Boolean).join("/"),
+      url: projectAddress(doc.manifest, project),
+      path: [prefix, project.path ?? project.name].filter(Boolean).join("/"),
+      prefix,
       modules: Array.isArray(allowlist) && allowlist.length ? allowlist.map(String) : undefined,
       importFile: project.import ? String(typeof project.import === "string" ? project.import : imports?.file ?? "west.yml") : undefined,
     };
   });
+}
+
+function pathPrefix(project: any): string | undefined {
+  const prefix = isObject(project.import) && project.import["path-prefix"];
+  return prefix ? String(prefix).replace(/\/+$/, "") : undefined;
+}
+
+function projectAddress(manifest: any, project: any): string | undefined {
+  if (project.url) { return String(project.url); }
+  const base = findRemote(manifest, remote => remote.name === (project.remote ?? manifest.defaults?.remote))?.["url-base"];
+  return base ? `${base}/${project["repo-path"] ?? project.name}` : undefined;
+}
+
+/** The keys for an address: a remote that the file already has when it fits, or a url. */
+function sourceKeys(manifest: any, name: string, url: string): { remote: string } | { url: string } {
+  const remote = findRemote(manifest, ({ "url-base": base }) => base && url.replace(/\.git$/, "") === `${base}/${name}`);
+  return remote ? { remote: String(remote.name) } : { url };
+}
+
+function findRemote(manifest: any, matches: (remote: any) => boolean): any {
+  return Array.isArray(manifest.remotes) ? manifest.remotes.find((remote: unknown) => isObject(remote) && matches(remote)) : undefined;
 }
 
 /**
@@ -114,19 +142,62 @@ export function manifestProjects(text: string): ManifestProject[] {
  * survive. Returns undefined when the file is laid out in a way this can't edit.
  */
 export function setRevision(text: string, name: string, revision: string): string | undefined {
-  return edit(text, name, project => { project.revision = revision; }, (lines, { start, end, indent }) => {
-    let nameLine = start;
-    for (let i = start; i < end; i++) {
-      const entry = /^(\s*(?:-\s+)?)(name|revision):(\s*)("[^"]*"|'[^']*'|[^\s#]*)(.*)$/.exec(lines[i]);
-      if (entry?.[1].length !== indent) { continue; }
-      if (entry[2] === "revision") {
-        lines[i] = `${entry[1]}revision:${entry[3] || " "}${scalar(revision)}${entry[5]}`;
-        return;
-      }
-      nameLine = i;
+  return changeProject(text, name, { revision });
+}
+
+/** The new values for a project. What isn't set stays as it is. */
+export interface ProjectChange {
+  url?: string;
+  revision?: string;
+  /** Folder below the west workspace, with the prefix of the project. */
+  path?: string;
+}
+
+/** Change where a project comes from, its revision, or its folder. */
+export function changeProject(text: string, name: string, { url, revision, path }: ProjectChange): string | undefined {
+  return edit(text, name, (project, manifest) => {
+    // The new value of each key, and the keys whose line it takes over.
+    const keys: [key: string, value: string | undefined, over: string[]][] = [];
+    if (url !== undefined) {
+      const [[key, value]] = Object.entries(sourceKeys(manifest, name, url));
+      keys.push([key, value, ["url", "remote"]], ["repo-path", undefined, ["repo-path"]]);
     }
-    lines.splice(nameLine + 1, 0, `${" ".repeat(indent)}revision: ${scalar(revision)}`);
+    if (revision !== undefined) { keys.push(["revision", revision, ["revision"]]); }
+    if (path !== undefined) {
+      const prefix = pathPrefix(project);
+      if (prefix && !path.startsWith(`${prefix}/`)) { throw new Error(`Not below ${prefix}: ${path}`); }
+      keys.push(["path", prefix ? path.slice(prefix.length + 1) : path, ["path"]]);
+    }
+    for (const [key, value, over] of keys) {
+      for (const old of over) { delete project[old]; }
+      if (value !== undefined) { project[key] = value; }
+    }
+    return keys;
+  }, (lines, block, keys) => {
+    for (const [key, value, over] of keys) { setKey(lines, block, key, value, over); }
   });
+}
+
+/** Write a key over the line of one of the `over` keys, or else below the name. Without a value, remove that line. */
+function setKey(lines: string[], block: Block, key: string, value: string | undefined, over: string[]) {
+  let nameLine = block.start;
+  for (let i = block.start; i < block.end; i++) {
+    const entry = /^(\s*(?:-\s+)?)([\w-]+):(\s*)("[^"]*"|'[^']*'|[^\s#]*)(.*)$/.exec(lines[i]);
+    if (entry?.[1].length !== block.indent) { continue; }
+    if (entry[2] === "name") { nameLine = i; }
+    if (!over.includes(entry[2])) { continue; }
+    if (value === undefined) {
+      lines.splice(i, 1);
+      block.end--;
+    } else {
+      lines[i] = `${entry[1]}${key}:${entry[3] || " "}${scalar(value)}${entry[5]}`;
+    }
+    return;
+  }
+  if (value !== undefined) {
+    lines.splice(nameLine + 1, 0, `${" ".repeat(block.indent)}${key}: ${scalar(value)}`);
+    block.end++;
+  }
 }
 
 /** Make `modules` the `name-allowlist` of a project. It must not be empty: west reads that as "import everything". */
@@ -162,10 +233,7 @@ export function setModules(text: string, name: string, modules: string[]): strin
 /** Add a project to the end of the list. Uses a remote that the file already has when its address fits. */
 export function addProject(text: string, project: { name: string; url: string; revision: string; path: string }): string | undefined {
   return editText(text, manifest => {
-    const remotes: unknown = manifest.remotes;
-    const remote = (Array.isArray(remotes) ? remotes : []).find(({ "url-base": base }) => base && project.url.replace(/\.git$/, "") === `${base}/${project.name}`);
-    const source = remote ? { remote: String(remote.name) } : { url: project.url };
-    const entry = { name: project.name, ...source, revision: project.revision, path: project.path };
+    const entry = { name: project.name, ...sourceKeys(manifest, project.name, project.url), revision: project.revision, path: project.path };
     manifest.projects = [...manifest.projects ?? [], entry];
     return entry;
   }, (lines, entry) => {
@@ -200,14 +268,14 @@ function trimmedEnd(lines: string[], { start, end }: { start: number; end: numbe
 interface Block { start: number; end: number; /** Column of the project's keys. */ indent: number }
 
 /** Run a line edit on one project, and accept it only if it changed exactly what `change` changes. */
-function edit(
+function edit<T>(
   text: string, name: string,
-  change: (project: any) => void,
-  apply: (lines: string[], block: Block) => void,
+  change: (project: any, manifest: any) => T,
+  apply: (lines: string[], block: Block, changed: T) => void,
 ): string | undefined {
-  return editText(text, manifest => change(manifest.projects.find((project: any) => String(project.name) === name)), lines => {
+  return editText(text, manifest => change(manifest.projects.find((project: any) => String(project.name) === name), manifest), (lines, changed) => {
     const block = findProject(lines, name);
-    if (block) { apply(lines, block); }
+    if (block) { apply(lines, block, changed); }
   });
 }
 

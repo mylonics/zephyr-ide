@@ -1553,5 +1553,11 @@
   "Download without asking": "Загружать без запроса",
   "Don't look for missing modules": "Не искать недостающие модули",
   "Tab indents. Press Esc first to move on with Tab.": "Tab добавляет отступ. Чтобы перейти дальше клавишей Tab, сначала нажмите Esc.",
-  "A west update is already running in this workspace.": "В этой рабочей области уже выполняется обновление west."
+  "A west update is already running in this workspace.": "В этой рабочей области уже выполняется обновление west.",
+  "The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.": "Папка должна начинаться с {0}/, так как west.yml задаёт это как path-prefix данного проекта.",
+  "Edit {0} in west.yml": "Изменить {0} в west.yml",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Адрес репозитория Git. Подойдёт и ссылка на ветку, тег или коммит на GitHub.",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Введите адрес Git или owner/name для репозитория на GitHub.",
+  "Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk.": "Папка в рабочей области west. В новую папку west загружает проект заново, а старую оставляет на диске.",
+  "Edit the address and folder of {0}": "Изменить адрес и папку {0}"
 }

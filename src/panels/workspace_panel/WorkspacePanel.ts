@@ -24,7 +24,7 @@ import { notifyError, outputError } from "../../utilities/output";
 import { generateNonce } from "../webview_shared/nonce";
 import { onSetupProgress, getActiveSetupProgress } from "../../setup_utilities/setup-progress";
 import { pickWestModules } from "../../setup_utilities/west-module-picker";
-import { askForWestProject } from "../../setup_utilities/west-project-source";
+import { askForProjectChange, askForWestProject } from "../../setup_utilities/west-project-source";
 import { onDidUpdateModules } from "../../setup_utilities/west-operations";
 import { listWestProjects, readRemoteRevision, readWestCheckouts, type RemoteRevision, type WestModule } from "../../setup_utilities/modules";
 import { parseWestConfigManifestPath, findWestTopDir } from "../../setup_utilities/west-config-parser";
@@ -39,6 +39,7 @@ import {
   workspaceSetupFromCurrentDirectory,
 } from "../../setup_utilities/workspace-setup";
 import type { WorkspacePanelData, ActivationBannerData, WorkspaceInfoData, WorkspaceReadiness, WorkspacePanelMode, WestModulesData } from "./workspace-panel-data";
+import type { ManifestProject } from "./west-manifest";
 
 const toLf = (text: string) => text.replace(/\r\n/g, "\n");
 
@@ -292,6 +293,9 @@ export class WorkspacePanel {
         return;
       case "addWestProject":
         void this.addWestProject(message.listed);
+        return;
+      case "editWestProject":
+        void this.editWestProject(message.project, message.others);
         return;
       case "updateModules":
         void this.updateModules(message.names);
@@ -601,6 +605,16 @@ export class WorkspacePanel {
     const project = await askForWestProject(listed, this._modules.filter(module => !names.has(module.name)));
     if (project) {
       void this._panel.webview.postMessage({ command: "westProjectAdded", project });
+    }
+  }
+
+  /** @param others The other projects in the manifest as it is being edited. */
+  private async editWestProject(project: ManifestProject, others: { name: string; path: string }[]) {
+    const names = new Set([project, ...others].map(({ name }) => name));
+    const imported = this._modules.filter(module => !names.has(module.name));
+    const change = await askForProjectChange(project, [...others, ...imported].map(({ path }) => path));
+    if (change) {
+      void this._panel.webview.postMessage({ command: "westProjectChanged", name: project.name, change });
     }
   }
 
