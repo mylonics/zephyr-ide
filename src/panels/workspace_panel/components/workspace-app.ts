@@ -27,12 +27,14 @@ import type {
   WorkspacePanelCommand,
 } from '../workspace-panel-data';
 import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from '../west-yml-draft';
-import { checkWestManifest } from '../west-manifest';
+import { checkWestManifest, manifestProjects, setModules, setRevision, type ManifestProject } from '../west-manifest';
 
 @customElement('workspace-app')
 export class WorkspaceApp extends ZephyrLitElement {
   @state() private _data?: WorkspacePanelData;
   @state() private _westYml: WestYmlDraft = { text: '' };
+  /** The last edit on the Projects tab could not be written to the text. */
+  @state() private _westYmlEditFailed = false;
   @state() private _progressData?: SetupProgressData;
   @state() private _workspaceSetupActive = false;
   @state() private _statusAnnouncement = '';
@@ -67,6 +69,9 @@ export class WorkspaceApp extends ZephyrLitElement {
         this._westYml = typeof msg.content === 'string'
           ? onContent(this._westYml, msg.content)
           : onError(this._westYml, String(msg.error));
+        break;
+      case 'westModulesPicked':
+        this._editWestYml(text => setModules(text, msg.project, msg.modules));
         break;
       case 'workspaceSetupProgress':
         this._handleProgress(msg.data as SetupProgressData);
@@ -369,7 +374,7 @@ export class WorkspaceApp extends ZephyrLitElement {
     return html`
       <div class="west-yml-editor">
         <div class="editor-header">
-          <label for="westYmlEditor">west.yml${dirty ? ' •' : ''}</label>
+          <span class="editor-title">west.yml${dirty ? ' •' : ''}</span>
           <vscode-button secondary @click=${() => this._send('openWestYml')}>
             <vscode-icon slot="start-icon" name="go-to-file"></vscode-icon>
             ${panelText("Open in Editor")}
@@ -387,13 +392,19 @@ export class WorkspaceApp extends ZephyrLitElement {
             <vscode-button secondary @click=${() => { this._westYml = reload(this._westYml); }}>${panelText("Reload from disk")}</vscode-button>
             <vscode-button secondary @click=${() => { this._westYml = keepEdits(this._westYml); }}>${panelText("Keep my edits")}</vscode-button>
           </div>` : nothing}
-        ${error && saved === undefined ? nothing : html`
-          <textarea id="westYmlEditor" class="west-yml-textarea" rows="15"
-            placeholder="${panelText("Loading west.yml...")}"
-            ?readonly=${readOnly || !!error || saved === undefined}
-            .value=${live(text)}
-            @input=${this._onWestYmlInput}
-            @keydown=${this._onTextareaKeydown}></textarea>
+        ${saved === undefined ? (error ? nothing : html`<p class="description">${panelText("Loading west.yml...")}</p>`) : html`
+          <vscode-tabs>
+            <vscode-tab-header slot="header">${panelText("Projects")}</vscode-tab-header>
+            <vscode-tab-panel>${this._renderWestYmlProjects(manifestProjects(text), readOnly || !!error)}</vscode-tab-panel>
+            <vscode-tab-header slot="header">${panelText("Text")}</vscode-tab-header>
+            <vscode-tab-panel>
+              <textarea class="west-yml-textarea" rows="15" aria-label="west.yml"
+                ?readonly=${readOnly || !!error}
+                .value=${live(text)}
+                @input=${this._onWestYmlInput}
+                @keydown=${this._onTextareaKeydown}></textarea>
+            </vscode-tab-panel>
+          </vscode-tabs>
           ${issues.length ? html`
             <ul class="west-yml-issues" role="status">
               ${issues.map(issue => html`<li>
@@ -424,7 +435,62 @@ export class WorkspaceApp extends ZephyrLitElement {
       </div>`;
   }
 
+  private _renderWestYmlProjects(projects: ManifestProject[], readOnly: boolean) {
+    return html`
+      <div class="west-projects">
+        ${this._westYmlEditFailed ? html`
+          <div class="west-yml-notice" role="alert">
+            <span class="codicon codicon-warning"></span>
+            <span>${panelText("This part of west.yml is written in a way the Projects tab can't change. Edit it on the Text tab.")}</span>
+          </div>` : nothing}
+        ${projects.length ? nothing : html`<p class="description">${panelText("No projects to show. Use the Text tab to edit the file.")}</p>`}
+        ${projects.map(project => html`
+          <div class="west-project">
+            <div class="west-project-row">
+              <strong>${project.name}</strong>
+              <label>
+                ${panelText("Revision")}
+                <vscode-textfield .value=${live(project.revision ?? '')} ?readonly=${readOnly}
+                  placeholder="${panelText("(default revision)")}"
+                  @change=${(e: Event) => this._onRevisionChange(e, project)}></vscode-textfield>
+              </label>
+              <span class="muted-text">${project.source} → <code>${project.path}</code></span>
+            </div>
+            ${project.modules ? html`
+              <div class="west-project-row">
+                ${project.modules.map(module => html`
+                  <span class="west-module">${module}${readOnly || project.modules!.length === 1 ? nothing : html`
+                    <vscode-button icon-only icon="close" title="${panelText("Remove {0}", module)}"
+                      @click=${() => this._editWestYml(text => setModules(text, project.name, project.modules!.filter(name => name !== module)))}></vscode-button>`}
+                  </span>`)}
+                ${readOnly ? nothing : html`
+                  <vscode-button secondary icon="list-selection"
+                    @click=${() => this._send('pickWestModules', { project: project.name, modules: project.modules, manifest: `${project.path}/${project.importFile}` })}>
+                    ${panelText("Choose Modules…")}
+                  </vscode-button>`}
+              </div>` : project.importFile ? html`
+              <div class="muted-text">${panelText("Imports every module it lists (no name-allowlist).")}</div>` : nothing}
+          </div>`)}
+      </div>`;
+  }
+
+  /** Apply an edit made on the Projects tab to the text. */
+  private _editWestYml(change: (text: string) => string | undefined) {
+    const text = change(this._westYml.text);
+    this._westYmlEditFailed = text === undefined;
+    if (text !== undefined) { this._westYml = { ...this._westYml, text }; }
+  }
+
+  private _onRevisionChange(e: Event, project: ManifestProject) {
+    const revision = (e.target as HTMLInputElement).value.trim();
+    if (revision && revision !== project.revision) {
+      this._editWestYml(text => setRevision(text, project.name, revision));
+    }
+    this.requestUpdate(); // Shows the old value again after an empty or failed change.
+  }
+
   private _onWestYmlInput(e: Event) {
+    this._westYmlEditFailed = false;
     this._westYml = { ...this._westYml, text: (e.target as HTMLTextAreaElement).value };
   }
 

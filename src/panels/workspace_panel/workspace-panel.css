@@ -181,7 +181,7 @@
     margin-bottom: 8px;
 }
 
-.editor-header label {
+.editor-title {
     font-weight: 600;
     font-size: 12px;
     color: var(--vscode-foreground);
@@ -231,6 +231,60 @@
     outline: 1px solid var(--vscode-focusBorder);
     border-color: var(--vscode-focusBorder);
     box-shadow: var(--zephyr-webview-focus-ring);
+}
+
+.west-projects {
+    padding: 8px 0;
+}
+
+.west-project {
+    padding: 10px 12px;
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: var(--zephyr-webview-radius);
+}
+
+.west-project + .west-project {
+    margin-top: 8px;
+}
+
+.west-project-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+
+.west-project-row + * {
+    margin-top: 10px;
+}
+
+.west-project-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.west-project-row vscode-textfield {
+    width: 180px;
+}
+
+.west-module {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 2px 0 8px;
+    border-radius: 4px;
+    background-color: var(--vscode-textCodeBlock-background);
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 12px;
+}
+
+.west-module:not(:has(vscode-button)) {
+    padding-right: 8px;
+}
+
+.muted-text {
+    color: var(--vscode-descriptionForeground);
 }
 
 .west-yml-issues {

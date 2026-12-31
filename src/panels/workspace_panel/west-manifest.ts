@@ -75,6 +75,150 @@ export function checkWestManifest(text: string): ManifestIssue[] {
   return issues;
 }
 
+export interface ManifestProject {
+  name: string;
+  revision?: string;
+  /** Remote name or URL the project is fetched from. */
+  source?: string;
+  /** Folder below the west workspace. */
+  path: string;
+  /** `import: name-allowlist:` entries. */
+  modules?: string[];
+  /** The project's own manifest, relative to `path`, when it is imported. */
+  importFile?: string;
+}
+
+/** The projects a west.yml declares. Empty while the file has a syntax error. */
+export function manifestProjects(text: string): ManifestProject[] {
+  let doc: any;
+  try { doc = yaml.load(text); } catch { return []; }
+  const projects: unknown = doc?.manifest?.projects;
+  return (Array.isArray(projects) ? projects : []).filter(project => isObject(project) && project.name).map((project: any) => {
+    const imports = isObject(project.import) ? project.import : undefined;
+    const allowlist = imports?.["name-allowlist"];
+    return {
+      name: String(project.name),
+      revision: project.revision === undefined || project.revision === null ? undefined : String(project.revision),
+      source: project.url ?? project.remote ?? doc.manifest.defaults?.remote,
+      path: [imports?.["path-prefix"], project.path ?? project.name].filter(Boolean).join("/"),
+      modules: Array.isArray(allowlist) && allowlist.length ? allowlist.map(String) : undefined,
+      importFile: project.import ? String(typeof project.import === "string" ? project.import : imports?.file ?? "west.yml") : undefined,
+    };
+  });
+}
+
+/**
+ * Change the revision of a project.
+ *
+ * Like `setModules`, this edits only the lines involved, so comments and layout
+ * survive. Returns undefined when the file is laid out in a way this can't edit.
+ */
+export function setRevision(text: string, name: string, revision: string): string | undefined {
+  return edit(text, name, project => { project.revision = revision; }, (lines, { start, end, indent }) => {
+    let nameLine = start;
+    for (let i = start; i < end; i++) {
+      const entry = /^(\s*(?:-\s+)?)(name|revision):(\s*)("[^"]*"|'[^']*'|[^\s#]*)(.*)$/.exec(lines[i]);
+      if (entry?.[1].length !== indent) { continue; }
+      if (entry[2] === "revision") {
+        lines[i] = `${entry[1]}revision:${entry[3] || " "}${scalar(revision)}${entry[5]}`;
+        return;
+      }
+      nameLine = i;
+    }
+    lines.splice(nameLine + 1, 0, `${" ".repeat(indent)}revision: ${scalar(revision)}`);
+  });
+}
+
+/** Make `modules` the `name-allowlist` of a project. It must not be empty: west reads that as "import everything". */
+export function setModules(text: string, name: string, modules: string[]): string | undefined {
+  if (!modules.length) { return undefined; }
+  return edit(text, name, project => { project.import["name-allowlist"] = modules; }, (lines, { start, end }) => {
+    const key = lines.findIndex((line, i) => i >= start && i < end && /^\s*name-allowlist:/.test(line));
+    if (key < 0) { return; }
+    const inline = /^(\s*name-allowlist:\s*)\[[^\]]*\](.*)$/.exec(lines[key]);
+    if (inline) {
+      lines[key] = `${inline[1]}[${modules.map(scalar).join(", ")}]${inline[2]}`;
+      return;
+    }
+    const missing = new Set(modules);
+    let last = key;
+    let bullet = `${" ".repeat(indentOf(lines[key]) + 2)}- `;
+    for (let i = key + 1; i < end; i++) {
+      if (isBlankOrComment(lines[i])) { continue; }
+      const entry = /^(\s*-\s+)("[^"]*"|'[^']*'|[^\s#]+)/.exec(lines[i]);
+      if (!entry) { break; }
+      bullet = entry[1];
+      if (missing.delete(entry[2].replace(/^["']|["']$/g, ""))) {
+        last = i;
+      } else {
+        lines.splice(i--, 1);
+        end--;
+      }
+    }
+    lines.splice(last + 1, 0, ...Array.from(missing, module => bullet + scalar(module)));
+  });
+}
+
+interface Block { start: number; end: number; /** Column of the project's keys. */ indent: number }
+
+/** Run a line edit on one project, and accept it only if it changed exactly what `change` changes. */
+function edit(
+  text: string, name: string,
+  change: (project: any) => void,
+  apply: (lines: string[], block: Block) => void,
+): string | undefined {
+  try {
+    const wanted: any = yaml.load(text);
+    change(wanted.manifest.projects.find((project: any) => String(project.name) === name));
+    const lines = text.split("\n");
+    const block = findProject(lines, name);
+    if (!block) { return undefined; }
+    apply(lines, block);
+    const result = lines.join("\n");
+    return comparable(yaml.load(result)) === comparable(wanted) ? result : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function findProject(lines: string[], name: string): Block | undefined {
+  const projects = lines.findIndex(line => /^\s*projects:\s*(#.*)?$/.test(line));
+  const first = lines.findIndex((line, i) => i > projects && !isBlankOrComment(line));
+  if (projects < 0 || first < 0) { return undefined; }
+  const indent = indentOf(lines[first]);
+  for (let start = first; start < lines.length && lines[start].startsWith("-", indent);) {
+    let end = start + 1;
+    while (end < lines.length && (isBlankOrComment(lines[end]) || indentOf(lines[end]) > indent)) { end++; }
+    const [project] = yaml.load(lines.slice(start, end).join("\n")) as any[];
+    if (String(project?.name) === name) {
+      return { start, end, indent: /^\s*-\s*/.exec(lines[start])![0].length };
+    }
+    start = end;
+  }
+  return undefined;
+}
+
+/** Key order doesn't matter in YAML mappings. Order in lists does, except in allowlists. */
+function comparable(value: unknown): string {
+  return JSON.stringify(value, (key, item) => {
+    if (key === "name-allowlist" && Array.isArray(item)) { return item.map(String).sort(); }
+    return isObject(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : 1)) : item;
+  });
+}
+
+/** Quote a value only where YAML would read it as something else. */
+function scalar(value: string): string {
+  return /^[\w./+-]+$/.test(value) && yaml.load(value) === value ? value : JSON.stringify(value);
+}
+
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length;
+}
+
+function isBlankOrComment(line: string): boolean {
+  return /^\s*(#|$)/.test(line);
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }

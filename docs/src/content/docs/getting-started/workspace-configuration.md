@@ -78,6 +78,10 @@ workspace/
 
 Once configured, the workspace panel will display your workspace information and allow you to directly update the west.yml file:
 
+- The **Projects** tab shows each project in the file. Change its revision, or use **Choose Modules…** to pick the HALs and libraries `west update` fetches. Only the affected lines of the file change, so comments are kept.
+- The **Text** tab is the file itself. Mistakes are listed below it as you type, and the file can't be saved until they are fixed.
+- **Save** writes the file. **Save and West Update** also fetches the changes.
+
 ![Configured Workspace Panel](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/configured_workspace_panel.png)
 
 ## Workspace Lifecycle and Recovery

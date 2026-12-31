@@ -19,7 +19,9 @@ import * as fs from "fs-extra";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
-import { checkWestManifest } from "../panels/workspace_panel/west-manifest";
+import * as yaml from "js-yaml";
+import { checkWestManifest, manifestProjects, setModules, setRevision } from "../panels/workspace_panel/west-manifest";
+import { importableModules } from "../setup_utilities/west-module-picker";
 import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from "../panels/workspace_panel/west-yml-draft";
 import { WorkspacePanel } from "../panels/workspace_panel/WorkspacePanel";
 
@@ -87,6 +89,90 @@ suite("west.yml editor", () => {
       assert.deepStrictEqual(issues(manifest("    - name: a", "      remote: up", "      url: https://example.com/a")), [[6, 'Project "a" has both a url and a remote. Use one of them.']]);
       assert.deepStrictEqual(issues(manifest("    - name: a", "      remote: up", "    - name: a", "      remote: up")), [[8, 'Project "a" is listed twice.']]);
       assert.deepStrictEqual(issues("manifest:\n  defaults:\n    remote: gone\n"), [[3, 'Remote "gone" is not listed under "remotes".']]);
+    });
+  });
+
+  suite("project edits", () => {
+    const commented = `# Keep this comment
+manifest:
+  remotes:
+    - name: up
+      url-base: https://example.com
+  projects:
+    - name: zephyr
+      remote: up
+      revision: v4.4.0   # pinned
+      import:
+        path-prefix: external
+        # only what we need
+        name-allowlist:
+          - cmsis_6     # core
+          - hal_nordic  # nRF52
+    - name: my-lib
+      url: https://example.com/my-lib
+  self:
+    path: app
+`;
+
+    test("lists projects with their folder, revision and modules", () => {
+      assert.deepStrictEqual(manifestProjects(commented), [
+        { name: "zephyr", revision: "v4.4.0", source: "up", path: "external/zephyr", modules: ["cmsis_6", "hal_nordic"], importFile: "west.yml" },
+        { name: "my-lib", revision: undefined, source: "https://example.com/my-lib", path: "my-lib", modules: undefined, importFile: undefined },
+      ]);
+      assert.deepStrictEqual(manifestProjects("manifest: ["), []);
+    });
+
+    test("changing a revision touches one line and keeps its comment", () => {
+      assert.strictEqual(setRevision(commented, "zephyr", "v4.5.0"), commented.replace("v4.4.0", "v4.5.0"));
+    });
+
+    test("a missing revision is added, and quoted when YAML would read a number", () => {
+      assert.strictEqual(setRevision(commented, "my-lib", "1234567"),
+        commented.replace("    - name: my-lib\n", "    - name: my-lib\n      revision: \"1234567\"\n"));
+    });
+
+    test("changing modules keeps the other lines, comments included", () => {
+      assert.strictEqual(setModules(commented, "zephyr", ["cmsis_6", "hal_nordic", "hal_stm32"]),
+        commented.replace("# nRF52\n", "# nRF52\n          - hal_stm32\n"));
+      assert.strictEqual(setModules(commented, "zephyr", ["cmsis_6", "picolibc"]),
+        commented.replace("          - hal_nordic  # nRF52\n", "          - picolibc\n"));
+    });
+
+    test("inline lists stay inline", () => {
+      const inline = commented.replace(/name-allowlist:\n.*\n.*\n/, "name-allowlist: [cmsis_6, hal_nordic] # short\n");
+      assert.strictEqual(setModules(inline, "zephyr", ["cmsis_6"]), inline.replace(", hal_nordic", ""));
+    });
+
+    test("an edit is refused rather than done wrong", () => {
+      const multiline = commented.replace(/name-allowlist:\n.*\n.*\n/, "name-allowlist: [cmsis_6,\n          hal_nordic]\n");
+      assert.deepStrictEqual(manifestProjects(multiline)[0].modules, ["cmsis_6", "hal_nordic"]);
+      assert.strictEqual(setModules(multiline, "zephyr", ["cmsis_6"]), undefined);
+      assert.strictEqual(setModules(commented, "zephyr", []), undefined, "an empty list would import everything");
+      assert.strictEqual(setModules(commented, "my-lib", ["a"]), undefined);
+      assert.strictEqual(setRevision(commented, "gone", "main"), undefined);
+      assert.strictEqual(setRevision("manifest: {projects: [{name: a, url: b}]}\n", "a", "main"), undefined);
+    });
+
+    test("every bundled template can be edited", async () => {
+      const templates = path.resolve(__dirname, "..", "..", "resources", "west_templates");
+      for (const file of await fs.readdir(templates)) {
+        const text = await fs.readFile(path.join(templates, file), "utf8");
+        assert.deepStrictEqual(checkWestManifest(text), [], file);
+        for (const project of manifestProjects(text)) {
+          const changed = setRevision(text, project.name, "main");
+          assert.strictEqual(manifestProjects(changed ?? "").find(({ name }) => name === project.name)?.revision, "main", file);
+          if (!project.modules) { continue; }
+          const modules = [...project.modules, "hal_nordic"];
+          assert.deepStrictEqual(manifestProjects(setModules(text, project.name, modules) ?? "").find(({ name }) => name === project.name)?.modules, modules, file);
+        }
+      }
+    });
+
+    test("offers the modules a project's own manifest lists, nested allowlists included", () => {
+      assert.deepStrictEqual(importableModules(yaml.dump({
+        manifest: { projects: [{ name: "zephyr", import: { "name-allowlist": ["hal_nordic", "cmsis_6"] } }, { name: "nrfxlib" }] },
+      })), ["cmsis_6", "hal_nordic", "nrfxlib", "zephyr"]);
+      assert.deepStrictEqual(importableModules("manifest:\n"), []);
     });
   });
 
