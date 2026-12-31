@@ -31,10 +31,8 @@ limitations under the License.
  *      present, so any subsequent failure could only come from real hardware
  *      being unavailable — never from missing Zephyr-IDE settings.
  *
- * When `marus25.cortex-debug` is not installed in the test VS Code instance
- * (the default for the unit-tests CI workflow), the provider correctly aborts
- * early with the marketplace-install error. We verify that path explicitly
- * and skip the per-runner completeness assertions in that environment.
+ * cortex-debug is not installed in the test VS Code, so the suite pretends it
+ * is; one test covers the error shown when it isn't.
  */
 
 import * as assert from "assert";
@@ -63,6 +61,24 @@ function writeFileEnsureDir(p: string, content: string): void {
 }
 
 /**
+ * Zephyr writes `elf_file` / `gdb` under runners.yaml's `config:` block, which
+ * is where the parser reads them. The fixtures below list them at the top level
+ * for readability; move them into `config:` so the provider sees a complete file.
+ */
+function toZephyrRunnersYaml(contents: string, buildDir: string): string {
+    const config: string[] = [];
+    const rest: string[] = [];
+    for (const line of contents.split("\n")) {
+        const m = /^(elf_file|gdb):\s*(.*)$/.exec(line);
+        if (!m) { rest.push(line); continue; }
+        // elf_file is resolved against <build_dir>/zephyr.
+        config.push(`  ${m[1]}: ${m[1] === "elf_file" ? m[2].replace(/^zephyr\//, "") : m[2]}`);
+    }
+    if (config.length === 0) { return contents; }
+    return [...rest, "config:", `  build_dir: ${buildDir}`, ...config, ""].join("\n");
+}
+
+/**
  * Build the minimal but realistic WorkspaceConfig + on-disk artifacts for a
  * single-project, single-build workspace that the provider needs to resolve.
  *
@@ -82,7 +98,7 @@ function setupRealWorkspace(opts: {
     const buildDir = path.join(projectDir, buildName);
     // Lay out the build folder the way Zephyr's build system does so the
     // provider's `resolveRunnersYamlPath` finds the file.
-    writeFileEnsureDir(path.join(buildDir, "zephyr", "runners.yaml"), opts.runnersYamlContents);
+    writeFileEnsureDir(path.join(buildDir, "zephyr", "runners.yaml"), toZephyrRunnersYaml(opts.runnersYamlContents, buildDir));
     // The zephyr.elf path referenced by runners.yaml does not need to be a real
     // ELF, but creating it makes the test more realistic and lets future checks
     // (e.g. cortex-debug's own existsSync) succeed.
@@ -158,7 +174,19 @@ function makeFakeContext(): vscode.ExtensionContext {
 }
 
 suite("Debug Provider Integration Test Suite", () => {
-    const isCortexDebugInstalled = !!vscode.extensions.getExtension(CORTEX_DEBUG_EXTENSION_ID);
+    const getExtension = vscode.extensions.getExtension;
+    let isCortexDebugInstalled: boolean;
+
+    setup(() => {
+        isCortexDebugInstalled = true;
+        vscode.extensions.getExtension = (id: string) => id === CORTEX_DEBUG_EXTENSION_ID
+            ? (isCortexDebugInstalled ? {} as vscode.Extension<any> : undefined)
+            : getExtension(id);
+    });
+
+    teardown(() => {
+        vscode.extensions.getExtension = getExtension;
+    });
 
     test("provideDebugConfigurations uses distinct defaults for cortex and west providers", () => {
         const fixture = setupRealWorkspace({ runnersYamlContents: "runners: []" });
@@ -181,13 +209,8 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
-    test("missing cortex-debug returns undefined with actionable error (no silent failure)", async function () {
-        if (isCortexDebugInstalled) {
-            // The marketplace-install path is only reachable when cortex-debug
-            // is NOT installed. In a dev environment that already has it the
-            // assertion would be the wrong polarity, so skip cleanly.
-            this.skip();
-        }
+    test("missing cortex-debug returns undefined with actionable error (no silent failure)", async () => {
+        isCortexDebugInstalled = false;
         const fixture = setupRealWorkspace({
             runnersYamlContents: [
                 "elf_file: zephyr/zephyr.elf",
@@ -224,8 +247,7 @@ suite("Debug Provider Integration Test Suite", () => {
      * gdb-server port busy) — never a missing field or stale Zephyr-IDE
      * configuration.
      */
-    test("jlink: produces a launch-ready cortex-debug config from real runners.yaml", async function () {
-        if (!isCortexDebugInstalled) { this.skip(); }
+    test("jlink: produces a launch-ready cortex-debug config from real runners.yaml", async () => {
         const fixture = setupRealWorkspace({
             runnersYamlContents: [
                 "elf_file: zephyr/zephyr.elf",
@@ -266,8 +288,7 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
-    test("openocd: produces a launch-ready cortex-debug config (configFiles + searchDirs lifted)", async function () {
-        if (!isCortexDebugInstalled) { this.skip(); }
+    test("openocd: produces a launch-ready cortex-debug config (configFiles + searchDirs lifted)", async () => {
         const fixture = setupRealWorkspace({
             runnersYamlContents: [
                 "elf_file: zephyr/zephyr.elf",
@@ -309,8 +330,7 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
-    test("servertype without runner -> drives runner resolution and arg extraction", async function () {
-        if (!isCortexDebugInstalled) { this.skip(); }
+    test("servertype without runner -> drives runner resolution and arg extraction", async () => {
         const fixture = setupRealWorkspace({
             runnersYamlContents: [
                 "elf_file: zephyr/zephyr.elf",
@@ -346,8 +366,7 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
-    test("bmp without serial port -> provider refuses with actionable error instead of silently launching a broken session", async function () {
-        if (!isCortexDebugInstalled) { this.skip(); }
+    test("bmp without serial port -> provider refuses with actionable error instead of silently launching a broken session", async () => {
         // BMP requires `BMPGDBSerialPort` to drive cortex-debug. If runners.yaml
         // doesn't provide it and the user hasn't set it explicitly, launching
         // would fail deep inside cortex-debug with a confusing message. The
@@ -377,8 +396,7 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
-    test("bmp with --gdb-serial in runners.yaml -> launch-ready cortex-debug config", async function () {
-        if (!isCortexDebugInstalled) { this.skip(); }
+    test("bmp with --gdb-serial in runners.yaml -> launch-ready cortex-debug config", async () => {
         const fakePort = process.platform === "win32" ? "COM3" : "/dev/ttyACM0";
         const fixture = setupRealWorkspace({
             runnersYamlContents: [
@@ -410,8 +428,7 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
-    test("missing runners.yaml -> provider refuses (suggests Build Now, never returns a half-baked config)", async function () {
-        if (!isCortexDebugInstalled) { this.skip(); }
+    test("missing runners.yaml -> provider refuses (suggests Build Now, never returns a half-baked config)", async () => {
         // Set up the workspace but DELETE the runners.yaml that setupRealWorkspace wrote.
         const fixture = setupRealWorkspace({ runnersYamlContents: "runners: []" });
         try {
@@ -428,8 +445,7 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
-    test("west provider with no runner specified -> defaults to runners.yaml runner and launches external", async function () {
-        if (!isCortexDebugInstalled) { this.skip(); }
+    test("west provider with no runner specified -> defaults to runners.yaml runner and launches external", async () => {
         const fixture = setupRealWorkspace({
             runnersYamlContents: [
                 "elf_file: zephyr/zephyr.elf",
@@ -469,8 +485,7 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
-    test("west provider appends westArgs after curated flags", async function () {
-        if (!isCortexDebugInstalled) { this.skip(); }
+    test("west provider appends westArgs after curated flags", async () => {
         const fixture = setupRealWorkspace({
             runnersYamlContents: [
                 "elf_file: zephyr/zephyr.elf",
@@ -514,8 +529,7 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
-    test("localBind with openocd and probe query parameter -> produces a cortex-debug config with probe injected", async function () {
-        if (!isCortexDebugInstalled) { this.skip(); }
+    test("localBind with openocd and probe query parameter -> produces a cortex-debug config with probe injected", async () => {
         const fixture = setupRealWorkspace({
             runnersYamlContents: [
                 "elf_file: zephyr/zephyr.elf",

@@ -189,6 +189,24 @@ interface ZephyrIdeDebugConfig extends vscode.DebugConfiguration {
 type ProviderMode = "cortex" | "west";
 
 /**
+ * The parts of an OpenOCD config file to load when the user chose their own
+ * probe. Board files usually source an interface (probe) and a target config;
+ * only the latter are kept. A file that sources nothing recognizable is used
+ * as it is.
+ */
+function withoutInterfaceConfig(file: string): string[] {
+  if (file.startsWith("interface/")) { return []; }
+  try {
+    const content = fs.readFileSync(file, "utf-8");
+    const sourced = [...content.matchAll(/source\s+\[find\s+((?!interface\/)[^\]\s]+\.cfg)\]/gi)].map(m => m[1]);
+    return sourced.length > 0 ? sourced : [file];
+  } catch {
+    // Not a file on disk, such as target/stm32f4x.cfg from OpenOCD's own scripts.
+    return [file];
+  }
+}
+
+/**
  * Build a cortex-debug `vscode.DebugConfiguration` from a parsed runners.yaml.
  * Returns undefined when the runner cannot be mapped to a cortex-debug
  * servertype; in that case the caller should leave the config alone (or
@@ -272,16 +290,22 @@ export function buildCortexDebugConfig(
       const parseSingleArgList = (args: string[], dest: string[]) => {
         for (let i = 0; i < args.length; i++) {
           const a = args[i];
-          if (a === "-f" || a === "--openocd-config") {
+          // Zephyr's openocd runner calls these --config and --search;
+          // --openocd-config is what Zephyr IDE adds for a profile's probe.
+          if (a === "-f" || a === "--config" || a === "--openocd-config") {
             const next = args[i + 1];
             if (next) { dest.push(next); i++; }
-          } else if (a === "-s" || a === "--openocd-search") {
+          } else if (a === "-s" || a === "--search" || a === "--openocd-search") {
             const next = args[i + 1];
             if (next) { searchDir.push(next); i++; }
           } else if (a.startsWith("-f=")) {
             dest.push(a.slice(3));
+          } else if (a.startsWith("--config=")) {
+            dest.push(a.slice("--config=".length));
           } else if (a.startsWith("--openocd-config=")) {
             dest.push(a.slice("--openocd-config=".length));
+          } else if (a.startsWith("--search=")) {
+            searchDir.push(a.slice("--search=".length));
           } else if (a.startsWith("--openocd-search=")) {
             searchDir.push(a.slice("--openocd-search=".length));
           } else if (a === "--cmd-pre-init") {
@@ -321,71 +345,21 @@ export function buildCortexDebugConfig(
       parseSingleArgList(runnersYamlArgs, configFilesFromRunners);
       parseSingleArgList(userArgsList, configFilesFromUser);
 
-      // If the user provided their own interface config (e.g. switching from the
-      // board-default interface/jlink.cfg to interface/stlink.cfg), remove any
-      // interface/ entries that came from runners.yaml so the probe is not
-      // double-loaded. Non-interface entries (target/, board/, …) are kept.
-      const userHasInterface = configFilesFromUser.some(f => f.startsWith("interface/"));
-      const effectiveFromRunners = userHasInterface
-        ? configFilesFromRunners.filter(f => !f.startsWith("interface/"))
-        : configFilesFromRunners;
-
-      // Fallback: runners.yaml args carry no -f flags. Zephyr boards typically
-      // ship support/openocd.cfg that sources both the interface (probe) and
-      // target configs, matching what `west debug` uses at runtime.
-      //
-      // When the user has NOT provided their own interface override we use the
-      // monolithic support/openocd.cfg as-is (original behaviour).
-      //
-      // When the user HAS provided interface config(s) (e.g. interface/stlink.cfg
-      // via a runner profile extraArg), we must NOT load the monolithic file again
-      // (it would source the same interface twice). Instead we parse it for any
-      // `source [find target/xxx.cfg]` lines and add those target configs so the
-      // user only needs to specify the probe interface, not the chip target.
-      if (effectiveFromRunners.length === 0 && runnersYaml.boardDir) {
-        const candidates = [
+      // Like `west debug`, use the board's support/openocd.cfg when
+      // runners.yaml names no config file.
+      if (configFilesFromRunners.length === 0 && runnersYaml.boardDir) {
+        const boardConfig = [
           path.join(runnersYaml.boardDir, "support", "openocd.cfg"),
           path.join(runnersYaml.boardDir, "openocd.cfg"),
-        ];
-        for (const candidate of candidates) {
-          if (!fs.existsSync(candidate)) { continue; }
-          if (configFilesFromUser.length === 0) {
-            // No user override: use the monolithic board config directly.
-            configFilesFromRunners.push(candidate);
-          } else {
-            // User supplied an interface config (e.g. interface/stlink.cfg).
-            // Parse the board config for any `source [find xxx.cfg]` lines that
-            // are NOT interface/ files — these are the target/chip configs the
-            // user should not have to specify manually.
-            // Matches patterns like:
-            //   source [find target/nrf52.cfg]
-            //   source [find board/nordic_nrf52_dk.cfg]
-            try {
-              const content = fs.readFileSync(candidate, "utf-8");
-              const extracted: string[] = [];
-              for (const m of content.matchAll(/source\s+\[find\s+((?!interface\/)[^\]\s]+\.cfg)\]/gi)) {
-                if (!effectiveFromRunners.includes(m[1])) {
-                  extracted.push(m[1]);
-                }
-              }
-              if (extracted.length > 0) {
-                // Found target/board cfg references — use them.
-                effectiveFromRunners.push(...extracted);
-              } else {
-                // Parsing yielded nothing (empty cfg, unusual format, etc.) —
-                // fall back to the monolithic board config. The user's interface
-                // file will follow and OpenOCD will re-use the already-selected
-                // transport, so this is safe for most setups.
-                effectiveFromRunners.push(candidate);
-              }
-            } catch {
-              // Unreadable — fall back to monolithic.
-              effectiveFromRunners.push(candidate);
-            }
-          }
-          break;
-        }
+        ].find(file => fs.existsSync(file));
+        if (boardConfig) { configFilesFromRunners.push(boardConfig); }
       }
+
+      // When the user picked a probe (e.g. interface/stlink.cfg), the board's
+      // own interface must not be loaded as well.
+      const effectiveFromRunners = configFilesFromUser.some(f => f.startsWith("interface/"))
+        ? configFilesFromRunners.flatMap(withoutInterfaceConfig)
+        : configFilesFromRunners;
 
       // Final merged configFiles: OpenOCD requires interface/ files before
       // target/ files or the transport won't be selected. Sort accordingly,
