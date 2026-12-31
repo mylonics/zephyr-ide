@@ -151,6 +151,9 @@ export const RESERVED_DEBUG_FIELDS: ReadonlySet<string> = new Set([
   "zephyrIdeBuildDebug",
 ]);
 
+/** Fields that `cortexDebugOptions` can't set. `servertype` follows from the bind's runner. */
+export const RESERVED_OPTIONS: ReadonlySet<string> = new Set([...RESERVED_DEBUG_FIELDS, "servertype"]);
+
 /**
  * Backward-compat alias — the old single `RunnerBind` union is the union of
  * both bind kinds. Callers that hold a field of type `RunnerBind` should be
@@ -338,8 +341,7 @@ function sanitizeFlashBind(value: unknown): FlashBind | undefined {
 /** A copy of `value` without reserved fields, or `undefined` when nothing is left. */
 function sanitizeCortexDebugOptions(value: unknown): CortexDebugOptions | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) { return undefined; }
-  // `servertype` follows from the bind's runner.
-  const fields = Object.entries(value).filter(([key]) => !RESERVED_DEBUG_FIELDS.has(key) && key !== "servertype");
+  const fields = Object.entries(value).filter(([key]) => !RESERVED_OPTIONS.has(key));
   return fields.length > 0 ? JSON.parse(JSON.stringify(Object.fromEntries(fields))) : undefined;
 }
 

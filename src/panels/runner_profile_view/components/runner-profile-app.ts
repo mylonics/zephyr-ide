@@ -18,6 +18,8 @@ limitations under the License.
 import { panelText, panelParts } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { live } from "lit/directives/live.js";
+import { formatOptions, optionPresets, parseOptions } from "../cortex-debug-options";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
 
 // ---------------------------------------------------------------------------
@@ -29,6 +31,10 @@ type BindKind = "auto" | "west-flash" | "launch" | "cortex-debug" | "west-debug"
 /** How a debug slot starts its session. */
 type DebugMethod = Exclude<BindKind, "west-flash">;
 type DebugSlot = "buildDebug" | "debug" | "attach";
+const DEBUG_SLOTS: DebugSlot[] = ["buildDebug", "debug", "attach"];
+
+/** Whether cortex-debug options have an effect. A Build & Debug slot on "auto" uses the Debug slot instead. */
+const hasOptions = (slot: DebugSlot, method: DebugMethod) => method !== "launch" && !(slot === "buildDebug" && method === "auto");
 
 interface ProfileBind {
   kind: BindKind;
@@ -67,6 +73,8 @@ interface PanelData {
   activeBuildRunners?: { flash?: string; debug?: string; unlisted: string[] };
   /** profile name -> list of "<project> / <build>" strings using it */
   usageByName?: Record<string, string[]>;
+  /** Fields that cortex-debug options can't set. */
+  reservedOptions: string[];
   /** Mirror of `zephyr-ide.separateBuildDebugProfile` setting. */
   separateBuildDebugProfile?: boolean;
   /**
@@ -94,6 +102,10 @@ export class RunnerProfileApp extends ZephyrLitElement {
    *  Key: `<scope>:<originalName>:<slot>` */
   @state() private _showVarHelp: Set<string> = new Set();
 
+  /** Text being typed into the options editors. Kept after leaving the field only while it has mistakes.
+   *  Key: `<scope>:<originalName>:<slot>` */
+  @state() private _optionTexts: Map<string, string> = new Map();
+
   connectedCallback() {
     super.connectedCallback();
     window.addEventListener("message", this._onMessage);
@@ -107,6 +119,10 @@ export class RunnerProfileApp extends ZephyrLitElement {
 
   private _onMessage = (event: MessageEvent) => {
     const msg = event.data;
+    if (msg?.command === "svdFilePicked") {
+      this._addOptions(msg.scope, msg.name, msg.slot, { svdFile: msg.path });
+      return;
+    }
     if (msg?.command === "updateContent" && msg.data) {
       this._data = msg.data as PanelData;
       // Drop drafts whose original profile no longer exists in the new payload,
@@ -173,7 +189,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
   }
 
   private _isDirty(scope: Scope, originalName: string): boolean {
-    return this._drafts.has(this._key(scope, originalName));
+    return this._drafts.has(this._key(scope, originalName)) || this._hasOptionErrors(scope, originalName);
   }
 
   // -- Action handlers --
@@ -198,6 +214,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
     const next = new Map(this._drafts);
     next.delete(this._key(scope, originalName));
     this._drafts = next;
+    DEBUG_SLOTS.forEach(slot => this._setOptionText(scope, originalName, slot, undefined));
   }
 
   private _onDelete(scope: Scope, name: string) {
@@ -251,6 +268,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
 
   private _onDebugMethodChange(scope: Scope, originalName: string, slot: DebugSlot, e: Event) {
     const kind = stringFromEvent(e) as DebugMethod;
+    this._setOptionText(scope, originalName, slot, undefined);
     this._updateDraft(scope, originalName, (p) => {
       const current: ProfileBind = p[slot] ?? { kind: "auto" };
       if (current.kind === kind) { return p; }
@@ -262,7 +280,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
         const runners = this._runnersFor(kind);
         bind.runner = runners.find(name => name === current.runner) ?? runners[0];
       }
-      if (kind !== "launch" && current.cortexDebugOptions) { bind.cortexDebugOptions = current.cortexDebugOptions; }
+      if (hasOptions(slot, kind) && current.cortexDebugOptions) { bind.cortexDebugOptions = current.cortexDebugOptions; }
       return { ...p, [slot]: bind };
     });
   }
@@ -278,6 +296,99 @@ export class RunnerProfileApp extends ZephyrLitElement {
       if (!RTT_CAPABLE_RUNNERS.has(runner)) { delete bind.enableRtt; }
       return { ...p, [slot]: bind };
     });
+  }
+
+
+  // -- cortex-debug options --
+
+  private _setOptionText(scope: Scope, originalName: string, slot: DebugSlot, text: string | undefined) {
+    const next = new Map(this._optionTexts);
+    const key = this._argPickerKey(scope, originalName, slot);
+    if (text === undefined) { next.delete(key); } else { next.set(key, text); }
+    this._optionTexts = next;
+  }
+
+  private _hasOptionErrors(scope: Scope, originalName: string): boolean {
+    return DEBUG_SLOTS.some(slot => {
+      const text = this._optionTexts.get(this._argPickerKey(scope, originalName, slot));
+      return text !== undefined && "error" in parseOptions(text, this._data!.reservedOptions);
+    });
+  }
+
+  private _setOptions(scope: Scope, originalName: string, slot: DebugSlot, change: (options: Record<string, unknown>) => Record<string, unknown>) {
+    this._updateDraft(scope, originalName, p => {
+      const { cortexDebugOptions, ...bind } = p[slot] ?? { kind: "auto" as const };
+      const options = change(cortexDebugOptions ?? {});
+      return { ...p, [slot]: Object.keys(options).length > 0 ? { ...bind, cortexDebugOptions: options } : bind };
+    });
+  }
+
+  private _addOptions(scope: Scope, originalName: string, slot: DebugSlot, added: Record<string, unknown>) {
+    this._setOptionText(scope, originalName, slot, undefined);
+    this._setOptions(scope, originalName, slot, options => ({ ...options, ...added }));
+  }
+
+  private _onOptionsInput(scope: Scope, originalName: string, slot: DebugSlot, e: Event) {
+    const text = stringFromEvent(e);
+    this._setOptionText(scope, originalName, slot, text);
+    const parsed = parseOptions(text, this._data!.reservedOptions);
+    if ("options" in parsed) { this._setOptions(scope, originalName, slot, () => parsed.options); }
+  }
+
+  /** Tidy up the text when leaving the field, unless there is something to fix. */
+  private _onOptionsChange(scope: Scope, originalName: string, slot: DebugSlot, e: Event) {
+    if ("options" in parseOptions(stringFromEvent(e), this._data!.reservedOptions)) {
+      this._setOptionText(scope, originalName, slot, undefined);
+    }
+  }
+
+  private _onAddOption(scope: Scope, originalName: string, slot: DebugSlot, bind: ProfileBind, e: Event) {
+    const id = stringFromEvent(e);
+    // Back to "Add an option…".
+    (e.target as HTMLSelectElement).value = "";
+    if (id === "json") {
+      this._setOptionText(scope, originalName, slot, formatOptions(bind.cortexDebugOptions));
+      return;
+    }
+    const preset = optionPresets(slot, bind.runner).find(p => p.id === id);
+    if (preset?.options) {
+      this._addOptions(scope, originalName, slot, preset.options);
+    } else if (preset) {
+      this.vscodeApi.postMessage({ command: "pickSvdFile", scope, name: originalName, slot });
+    }
+  }
+
+  private _renderOptions(scope: Scope, originalName: string, slot: DebugSlot, bind: ProfileBind) {
+    const options = bind.cortexDebugOptions ?? {};
+    const typed = this._optionTexts.get(this._argPickerKey(scope, originalName, slot));
+    const text = typed ?? formatOptions(options);
+    const parsed = parseOptions(text, this._data!.reservedOptions);
+    const error = "error" in parsed ? parsed.error : undefined;
+    const isShown = typed !== undefined || Object.keys(options).length > 0;
+    const label = panelText("Options");
+
+    return html`
+      <div class="slot-secondary-select">
+        <span class="slot-secondary-label">${label}</span>
+        <vscode-single-select class="profile-slot-select slot-secondary-dropdown" label=${label} ?disabled=${!!error}
+          @change=${(e: Event) => this._onAddOption(scope, originalName, slot, bind, e)}>
+          <vscode-option value="" selected>${panelText("Add an option…")}</vscode-option>
+          ${optionPresets(slot, bind.runner).map(preset => html`
+            <vscode-option value=${preset.id} description=${preset.description} ?disabled=${preset.id in options}>${preset.label}</vscode-option>`)}
+          <vscode-option value="json" description=${panelText("Type any cortex-debug setting as JSON.")} ?disabled=${isShown}>${panelText("Other")}</vscode-option>
+        </vscode-single-select>
+      </div>
+      ${isShown ? html`
+        <vscode-textarea class="options-editor" monospace resize="vertical" label=${panelText("cortex-debug options as JSON")}
+          rows=${Math.min(text.split("\n").length + 2, 20)} ?invalid=${!!error} .value=${live(text)}
+          @input=${(e: Event) => this._onOptionsInput(scope, originalName, slot, e)}
+          @change=${(e: Event) => this._onOptionsChange(scope, originalName, slot, e)}></vscode-textarea>` : nothing}
+      ${error ? html`<span class="options-error" role="alert">${error}</span>` : nothing}
+      ${"swoConfig" in options ? html`<span class="scope-section-hint">${panelParts(
+      panelText("The build needs {0} and an SWO speed that your probe supports, for example {1}."),
+      html`<code>CONFIG_LOG_BACKEND_SWO=y</code>`, html`<code>CONFIG_LOG_BACKEND_SWO_FREQ_HZ=2000000</code>`)}</span>` : nothing}
+      ${bind.runner === "external" && !("gdbTarget" in options)
+        ? html`<span class="no-launch-warning">${panelText("Start the GDB server yourself, and add its address as an option.")}</span>` : nothing}`;
   }
 
   private _onLaunchConfigChange(scope: Scope, originalName: string, slot: DebugSlot, e: Event) {
@@ -361,6 +472,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
     draft: Profile,
   ) {
     const sourceBind = (draft[fromSlot] as ProfileBind | undefined) ?? { kind: "auto" as const };
+    if (toSlot !== "flash") { this._setOptionText(scope, originalName, toSlot, undefined); }
     this._updateDraft(scope, originalName, (p) => ({
       ...p,
       [toSlot]: JSON.parse(JSON.stringify(sourceBind)),
@@ -651,6 +763,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
   private _renderProfileCard(scope: Scope, original: Profile) {
     const draft = this._draftFor(scope, original);
     const dirty = this._isDirty(scope, original.name);
+    const hasErrors = this._hasOptionErrors(scope, original.name);
     const isActive = !!this._data?.activeProfileName && this._data.activeProfileName === original.name;
     const usage = this._data?.usageByName?.[original.name] ?? [];
     const hasActiveBuild = !!this._data?.activeBuildLabel;
@@ -699,7 +812,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
               @click=${() => this._onRevert(scope, original.name)}>
               ${panelText("Revert")}
             </vscode-button>
-            <vscode-button icon="save"
+            <vscode-button icon="save" ?disabled=${hasErrors} title=${hasErrors ? panelText("Correct the options first") : ""}
               @click=${() => this._onSave(scope, original.name)}>
               ${panelText("Save")}
             </vscode-button>
@@ -856,10 +969,11 @@ export class RunnerProfileApp extends ZephyrLitElement {
           : bind.kind === "launch" && launchConfigNames.length === 0 && !missingLaunch
             ? html`<span class="no-launch-warning">${panelText("No launch.json configs detected.")}</span>`
             : bind.kind === "cortex-debug"
-              ? html`<span class="scope-section-hint">${panelText("elf, gdb, and target auto-resolved from runners.yaml. RTT and probe selections are structured fields applied on top.")}</span>`
+              ? html`<span class="scope-section-hint">${panelText("The ELF file, GDB and target come from the build.")}</span>`
               : bind.kind === "west-debug"
                 ? html`<span class="scope-section-hint">${panelParts(panelText("Always uses the {0} bridge — connects cortex-debug as external GDB server."), html`<code>west debugserver</code>`)}</span>`
                 : nothing}
+          ${hasOptions(slot, method) ? this._renderOptions(scope, originalName, slot, bind) : nothing}
           ${this._renderUnlistedWarning(originalName, bind)}
         </div>
       </div>

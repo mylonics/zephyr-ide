@@ -159,6 +159,10 @@ Custom build and project variables are managed with **`Zephyr IDE: Manage Build 
 
 A profile's Debug, Debug Attach and Build & Debug slots can carry `cortexDebugOptions`: [Cortex-Debug settings](https://github.com/Marus/cortex-debug/blob/master/debug_attributes.md) that are added to the configuration Zephyr IDE generates. Use them for SWO output, your own RTT channels, an SVD file and so on, without writing a `launch.json`. All kinds but `launch` accept them.
 
+In the Runner Profiles panel, choose **Options** in a slot to add **SWO output**, an **SVD file** or **Run to main**, or **Other** to type any setting as JSON. You can also paste fields from a `launch.json`. The panel points out mistakes and only saves valid options.
+
+In `zephyr-ide.json`, a profile with options looks like this:
+
 ```json
 {
   "runnerProfiles": [
