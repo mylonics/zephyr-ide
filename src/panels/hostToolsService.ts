@@ -16,7 +16,6 @@ limitations under the License.
 */
 
 import * as vscode from 'vscode';
-import * as fs from 'fs-extra';
 import {
   getPackageManagerForPlatformAsync,
   checkPackageManagerAvailable,
@@ -33,31 +32,17 @@ import { WorkspaceConfig, GlobalConfig } from '../setup_utilities/types';
 import { saveSetupState } from '../setup_utilities/state-management';
 import { notifyError, notifyWarning } from '../utilities/output';
 import { checkWindowsEnvironmentAutomatically } from '../setup_utilities/environment-check';
-import { isWindows, checkWindowsLongPathsEnabled, enableWindowsLongPaths, executeShellCommand } from '../utilities/utils';
+import { isWindows, checkWindowsLongPathsEnabled, enableWindowsLongPaths } from '../utilities/utils';
+import { windows7ZipDirectory } from '../utilities/windows-7zip';
 
 /** The 7-Zip winget package definition used for optional install. */
 const SEVEN_ZIP_PKG = {
   name: '7-Zip',
   package: '7zip.7zip',
   check_command: '7z --help',
-  post_install_step: "if (($env:Path -split ';') -notcontains 'C:\\Program Files\\7-Zip') { [System.Environment]::SetEnvironmentVariable('Path', [System.Environment]::GetEnvironmentVariable('Path', 'User') + ';C:\\Program Files\\7-Zip', 'User') }",
+  // The installer doesn't add its folder to PATH, which `west sdk` needs.
+  post_install_step: "$dir = Join-Path $env:ProgramFiles '7-Zip'; $userPath = [System.Environment]::GetEnvironmentVariable('Path', 'User'); if ((($env:Path + ';' + $userPath) -split ';') -notcontains $dir) { [System.Environment]::SetEnvironmentVariable('Path', ((@($userPath, $dir) -ne '') -join ';'), 'User') }",
 };
-
-/** Returns true if 7z is accessible on PATH or found at the default install location. */
-async function check7ZipAvailable(): Promise<boolean> {
-  // Check default install dir directly (doesn't need PATH)
-  try {
-    await fs.access('C:\\Program Files\\7-Zip\\7z.exe');
-    return true;
-  } catch { /* not at default location */ }
-  // Try running it
-  try {
-    const result = await executeShellCommand('7z --help', '', false);
-    return result.stdout !== undefined;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Provider for the live state references the HostToolsService needs in order
@@ -223,7 +208,7 @@ export class HostToolsService {
         : undefined;
 
       // On Windows, check whether 7-Zip is optionally installed.
-      const sevenZipAvailable = isWindows() ? await check7ZipAvailable() : undefined;
+      const sevenZipAvailable = isWindows() ? windows7ZipDirectory() !== undefined : undefined;
 
       // Send the full package list immediately with `checking: true` so the UI
       // can render every card with a "Checking…" spinner right away. Packages
@@ -314,7 +299,7 @@ export class HostToolsService {
       if (success) {
         await refreshWindowsPath();
       }
-      const available = await check7ZipAvailable();
+      const available = windows7ZipDirectory() !== undefined;
       this.post('sevenZipInstalled', { success, available });
       if (success) {
         if (!available) {

@@ -33,6 +33,7 @@ import { MultiStepInput, InputStep } from "../utilities/multistepQuickPick";
 import { compareVersions } from "compare-versions";
 import { downloadFile, computeSha256, httpsGet } from "../utilities/download";
 import { ensure7zr } from "./managed_tools";
+import { windows7ZipDirectory } from "../utilities/windows-7zip";
 
 /** Event emitter for SDK install progress, mirroring the workspace setup progress pattern. */
 const _onSDKProgress = new vscode.EventEmitter<import("./setup-progress").SetupProgressEvent>();
@@ -172,21 +173,9 @@ async function fetchFullReleaseAssets(
 // Archive extraction
 // ---------------------------------------------------------------------------
 
-const WINDOWS_7ZIP_DIR = "C:\\Program Files\\7-Zip";
-let windows7ZipDirExists: boolean | undefined;
-
-function hasDefaultWindows7ZipDir(): boolean {
-    if (windows7ZipDirExists === undefined) {
-        windows7ZipDirExists = fs.existsSync(WINDOWS_7ZIP_DIR);
-    }
-    return windows7ZipDirExists;
-}
-
 function withWindows7ZipOnPath(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-    if (os.platform() !== "win32" || !hasDefaultWindows7ZipDir()) {
-        return env;
-    }
-    return prependWindowsPath(env, WINDOWS_7ZIP_DIR);
+    const dir = os.platform() === "win32" ? windows7ZipDirectory(env) : undefined;
+    return dir ? prependWindowsPath(env, dir) : env;
 }
 
 function prependWindowsPath(env: NodeJS.ProcessEnv, pathEntry: string): NodeJS.ProcessEnv {
@@ -211,17 +200,6 @@ function prependWindowsPath(env: NodeJS.ProcessEnv, pathEntry: string): NodeJS.P
 
     envWithoutPath.PATH = existingPath ? `${pathEntry};${existingPath}` : pathEntry;
     return envWithoutPath;
-}
-
-/** Returns true if `7z` is available on PATH (including default install dir fallback on Windows). */
-function is7ZipAvailable(): boolean {
-    const result = cp.spawnSync("7z", ["--help"], {
-        stdio: "ignore",
-        timeout: 1000,
-        env: withWindows7ZipOnPath(process.env),
-        shell: false,
-    });
-    return !result.error && result.status === 0;
 }
 
 /**
@@ -300,7 +278,7 @@ async function extractArchive(archivePath: string, outDir: string): Promise<void
     const ext = archivePath.toLowerCase();
     if (ext.endsWith(".7z") || ext.endsWith(".zip")) {
         let sevenZip = "7z";
-        if (!is7ZipAvailable() && os.platform() === "win32" && ext.endsWith(".7z")) {
+        if (os.platform() === "win32" && !windows7ZipDirectory() && ext.endsWith(".7z")) {
             const sevenZr = await ensure7zr();
             if (sevenZr) {
                 sevenZip = sevenZr;
@@ -337,11 +315,11 @@ async function runSdkSetup(
     }
 
     // On Windows, setup.cmd uses 7-Zip internally to extract toolchain archives.
-    // If 7-Zip is not on PATH, prepend the managed 7zr.exe folder; if that cannot
+    // If 7-Zip is not installed, prepend the managed 7zr.exe folder; if that cannot
     // be downloaded, fall back to the bundled shim (resources/shims/7z.cmd), which
     // delegates `7z x` to Windows bsdtar (libarchive) — available on Windows 11+.
     let setupEnv: NodeJS.ProcessEnv | undefined;
-    if (isWindows && !is7ZipAvailable()) {
+    if (isWindows && !windows7ZipDirectory()) {
         // Prefer a real 7-Zip: the managed 7zr.exe, exposed as `7z` via a
         // copy in its own folder. bsdtar (the shim) fails on some entries.
         const sevenZrDir = await ensure7zrAs7z();
