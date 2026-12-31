@@ -61,9 +61,6 @@ import {
   getPlatformArch,
   isWSL,
   resolveConfigInputs,
-  RUNNER_TARGET_PREFIX,
-  CORTEX_DEBUG_PREFIX,
-  WEST_DEBUG_PREFIX,
   discoverRunnersAsync,
   getEffectiveZephyrBase,
   syncActiveRunnerDiscoveryKey,
@@ -92,8 +89,8 @@ import {
   ZEPHYR_IDE_WEST_DEBUG_TYPE,
 } from "./zephyr_utilities/debug-provider";
 import { getSysbuildDomains, resolveRunnersYamlPath, resolveEffectiveBuildDir } from "./zephyr_utilities/runners-yaml";
-import { DebugBind, formatBindLabel } from "./project_utilities/runner_profiles";
-import { WEST_DEBUG_RUNNERS } from "./project_utilities/runner_selector";
+import { formatBindLabel } from "./project_utilities/runner_profiles";
+import { resolveEffectiveDebugBind } from "./project_utilities/debug-bind-resolution";
 import { WorkspaceConfig, GlobalConfig } from "./setup_utilities/types";
 import {
   loadGlobalState,
@@ -387,86 +384,8 @@ async function startDebugSession(
 ) {
   const resolved = resolveActiveProjectBuild(wsConfig);
 
-  // 3-bind model: Flash drives both Flash and Build-and-Flash; the unified
-  // `debug` bind drives both Debug and Build-and-Debug; `attach` is dedicated.
-  // When `zephyr-ide.separateBuildDebugProfile` is enabled, a dedicated
-  // `buildDebug` slot (if set on the profile) is used for Build-and-Debug.
-  const separateBuildDebugProfile = !!vscode.workspace.getConfiguration().get<boolean>("zephyr-ide.separateBuildDebugProfile");
-  const useBuildDebugSlot = mode === 'build-debug' && separateBuildDebugProfile;
-  const slot: 'debug' | 'attach' = mode === 'attach' ? 'attach' : 'debug';
-
-  let activeBind: DebugBind | undefined;
-  let pinnedRunner: string | undefined;
-  let debugType: string = ZEPHYR_IDE_CORTEX_DEBUG_TYPE;
-  // Set when the resolved bind actually came from the profile's dedicated
-  // `buildDebug` slot (as opposed to falling back to `debug`). Forwarded to the
-  // debug provider via `zephyrIdeBuildDebug` so it derives userArgs/enableRtt/
-  // probe/overrides from the same slot instead of re-deriving from `debug`.
-  let usedBuildDebugSlot = false;
-
-  if (resolved) {
-    const profileName = getEffectiveActiveProfileName(wsConfig, resolved).name;
-    if (profileName) {
-      const profileResolved = resolveActiveProfile(wsConfig);
-      if (profileResolved) {
-        // When the separate Build-and-Debug setting is on, prefer the dedicated
-        // `buildDebug` slot for build-debug mode (fall back to `debug` when unset
-        // or explicitly left as "auto" — the editor advertises "auto" as the
-        // fallback state, so it must not shadow the `debug` slot's real bind).
-        if (useBuildDebugSlot && profileResolved.profile.buildDebug && profileResolved.profile.buildDebug.kind !== 'auto') {
-          activeBind = profileResolved.profile.buildDebug;
-          usedBuildDebugSlot = true;
-        } else {
-          activeBind = profileResolved.profile[slot];
-        }
-        if (activeBind.kind === 'cortex-debug' || activeBind.kind === 'west-debug') {
-          pinnedRunner = activeBind.runner;
-          debugType = activeBind.kind === 'west-debug'
-            ? ZEPHYR_IDE_WEST_DEBUG_TYPE
-            : ZEPHYR_IDE_CORTEX_DEBUG_TYPE;
-        } else if (activeBind.kind === 'auto') {
-          // auto → let runners.yaml provider pick the runner
-          debugType = ZEPHYR_IDE_WEST_DEBUG_TYPE;
-        }
-      }
-    }
-  }
-
-  let debugTarget: string | undefined;
-  let debugTargetFolder: string | undefined;
-  if (activeBind && activeBind.kind === 'launch') {
-    debugTarget = activeBind.name;
-  }
-
-  // Local bind has highest priority — overrides any profile-derived bind.
-  const buildState = resolved
-    ? wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName]
-    : undefined;
-  const localBind = buildState?.localBinds?.[slot];
-  if (localBind !== null && localBind !== undefined) {
-    // Clear profile-derived values so only the local bind applies.
-    pinnedRunner = undefined;
-    activeBind = undefined;
-    debugTargetFolder = undefined;
-    usedBuildDebugSlot = false;
-    const [runnerStr] = localBind.split('?');
-    if (runnerStr.startsWith(CORTEX_DEBUG_PREFIX)) {
-      pinnedRunner = runnerStr.slice(CORTEX_DEBUG_PREFIX.length);
-      debugType = ZEPHYR_IDE_CORTEX_DEBUG_TYPE;
-    } else if (runnerStr.startsWith(WEST_DEBUG_PREFIX)) {
-      pinnedRunner = runnerStr.slice(WEST_DEBUG_PREFIX.length);
-      debugType = ZEPHYR_IDE_WEST_DEBUG_TYPE;
-    } else if (runnerStr.startsWith(RUNNER_TARGET_PREFIX)) {
-      // Legacy "runner:X" format (old local bind storage).
-      pinnedRunner = runnerStr.slice(RUNNER_TARGET_PREFIX.length);
-      debugType = WEST_DEBUG_RUNNERS.includes(pinnedRunner)
-        ? ZEPHYR_IDE_WEST_DEBUG_TYPE
-        : ZEPHYR_IDE_CORTEX_DEBUG_TYPE;
-    } else {
-      // No recognized prefix → treat as a launch.json config name.
-      debugTarget = localBind;
-    }
-  }
+  const effective = resolved && resolveEffectiveDebugBind(wsConfig, resolved, mode);
+  const debugTarget = effective?.bind.kind === 'launch' ? effective.bind.name : undefined;
 
   if (mode === 'build-debug') {
     if (!resolved) {
@@ -480,24 +399,25 @@ async function startDebugSession(
   }
 
   // No bound launch.json target → synthesize a Zephyr IDE provider config
-  // (cortex-debug + runners.yaml) directly. This is the default for runner
-  // binds of kind auto/runner/variant. A bind of kind "launch" already set
-  // `debugTarget` to the launch.json entry name and falls through to Path B.
-  if (!debugTarget || pinnedRunner !== undefined) {
-    if (!resolved) {
+  // (cortex-debug + runners.yaml) directly.
+  if (!debugTarget) {
+    if (!effective) {
       notifyError("Debug", vscode.l10n.t("No active project or build configuration found"));
       return;
     }
+    const { bind } = effective;
+    const runner = bind.kind === 'cortex-debug' || bind.kind === 'west-debug' ? bind.runner : undefined;
+    // "Auto" in a profile leaves the choice to west; without a profile the
+    // cortex provider picks the runner.
+    const useWest = bind.kind === 'west-debug' || (bind.kind === 'auto' && effective.source === 'profile');
     const baseName = mode === 'attach' ? "Zephyr IDE: Attach" : "Zephyr IDE: Debug";
     const inlineCfg: vscode.DebugConfiguration = {
-      type: debugType,
-      name: pinnedRunner ? `${baseName} (${pinnedRunner})` : baseName,
+      type: useWest ? ZEPHYR_IDE_WEST_DEBUG_TYPE : ZEPHYR_IDE_CORTEX_DEBUG_TYPE,
+      name: runner ? `${baseName} (${runner})` : baseName,
       request: mode === 'attach' ? "attach" : "launch",
-      ...(pinnedRunner ? { runner: pinnedRunner } : {}),
-      // Tells the debug provider to derive userArgs/enableRtt/probe/overrides
-      // from the profile's `buildDebug` slot instead of `debug` (see
-      // getEffectiveBuildDebugBind); mirrors the choice already made above.
-      ...(usedBuildDebugSlot ? { zephyrIdeBuildDebug: true } : {}),
+      ...(runner ? { runner } : {}),
+      // Tells the debug provider to look up the profile's `buildDebug` slot too.
+      ...(effective.usedBuildDebugSlot ? { zephyrIdeBuildDebug: true } : {}),
     };
     // Prefer the workspace folder whose uri.fsPath matches wsConfig.rootPath (case-insensitive on Windows)
     const folders = vscode.workspace.workspaceFolders ?? [];
@@ -520,14 +440,13 @@ async function startDebugSession(
   // .code-workspace file) there is no per-folder launch.json and VS Code
   // fails with "launch.json does not exist for passed workspace folder".
   // Look up the config to see where it actually lives.
-  const config = await getLaunchConfigurationByName(wsConfig, debugTarget, debugTargetFolder);
+  const config = await getLaunchConfigurationByName(wsConfig, debugTarget);
   // Item #26: when the bound launch config no longer exists (renamed/deleted),
   // surface an actionable error with a rebind button instead of letting
   // startDebugging fail with a generic "Cannot find launch configuration".
   if (!config) {
-    const folderHint = debugTargetFolder ? ` (folder: ${debugTargetFolder})` : "";
     const choice = await vscode.window.showErrorMessage(
-      `Bound launch configuration "${debugTarget}"${folderHint} was not found. ` +
+      `Bound launch configuration "${debugTarget}" was not found. ` +
       `It may have been renamed or removed from launch.json.`,
       vscode.l10n.t("Edit Runner Profile"),
       vscode.l10n.t("Open launch.json")

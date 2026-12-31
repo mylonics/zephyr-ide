@@ -38,6 +38,11 @@ limitations under the License.
  * - **Unsupported** (dfu-util, uf2, bossac, teensy, …) — the provider
  *   surfaces an actionable error listing the rejected runners.
  *
+ * # Which bind runs
+ *
+ * `resolveEffectiveDebugBind` (debug-bind-resolution.ts): local bind, then the
+ * active profile's slot, then runners.yaml defaults. Both debugger types use it.
+ *
  * # Field precedence (last wins)
  *
  *   1. Defaults from `runners.yaml` (build-system source of truth).
@@ -72,12 +77,12 @@ import {
   RunnersYaml,
 } from "./runners-yaml";
 import { startWestDebugServer, disposeOnSessionEnd } from "./debug-server-bridge";
-import { resolveActiveProjectBuild, askUserForProject, askUserForBuild, getEffectiveActiveProfileName, getEffectiveBuildDebugBind, getBuildFolder, getProjectFolder } from "../project_utilities/project";
-import { loadRunnerProfiles, findRunnerProfile, resolveRunnerArgs } from "../project_utilities/runner_profiles";
+import { resolveActiveProjectBuild, askUserForProject, askUserForBuild, getBuildFolder, getProjectFolder, ResolvedProjectBuild } from "../project_utilities/project";
+import { resolveRunnerArgs, RunnerVarContext } from "../project_utilities/runner_profiles";
+import { DebugMode, EffectiveDebugBind, resolveEffectiveDebugBind } from "../project_utilities/debug-bind-resolution";
 import { WorkspaceConfig } from "../setup_utilities/types";
 import { getVenvPath } from "../setup_utilities/workspace-config";
 import { notifyError, outputInfo, outputWarning } from "../utilities/output";
-import { RUNNER_TARGET_PREFIX, CORTEX_DEBUG_PREFIX, WEST_DEBUG_PREFIX } from "../utilities/utils";
 
 export const ZEPHYR_IDE_CORTEX_DEBUG_TYPE = "zephyr-ide-cortex";
 export const ZEPHYR_IDE_WEST_DEBUG_TYPE = "zephyr-ide-west";
@@ -100,8 +105,7 @@ interface ZephyrIdeDebugConfig extends vscode.DebugConfiguration {
   /**
    * Internal flag set by `startDebugSession` for Build-and-Debug sessions
    * whose active profile has an explicit (non-"auto") `buildDebug` slot.
-   * When true, userArgs/enableRtt/probe/bindOverrides are derived from the
-   * profile's `buildDebug` slot (via `getEffectiveBuildDebugBind`) instead of
+   * When true, the bind comes from the profile's `buildDebug` slot instead of
    * `debug`. Not intended to be set by hand in launch.json.
    */
   zephyrIdeBuildDebug?: boolean;
@@ -187,6 +191,68 @@ interface ZephyrIdeDebugConfig extends vscode.DebugConfiguration {
 }
 
 type ProviderMode = "cortex" | "west";
+
+/** Inputs shared by the cortex and west debug paths for one session. */
+interface SessionContext {
+  wsConfig: WorkspaceConfig;
+  resolved: ResolvedProjectBuild;
+  buildDir: string;
+  runnersYaml: RunnersYaml;
+  runnersYamlPath: string;
+  effective: EffectiveDebugBind;
+  varCtx: RunnerVarContext;
+}
+
+/** What an effective debug bind contributes to a session. */
+export interface BindPlan {
+  /** Runner named by the bind, if any. */
+  runner?: string;
+  /** Tokens parsed by `buildCortexDebugConfig` (RTT and probe selection). */
+  cortexUserArgs?: string[];
+  /** Extra `west debugserver` args (west-debug extraArgs + per-build override). */
+  westArgs: string[];
+  /** True for west-debug binds: always use the west debugserver bridge. */
+  forceWestBridge: boolean;
+}
+
+/** Translate an effective bind into the runner and args for a session. */
+export function planBind(effective: EffectiveDebugBind, varCtx: RunnerVarContext): BindPlan {
+  const { bind, override } = effective;
+  const plan: BindPlan = { westArgs: [], forceWestBridge: false };
+  if (bind.kind === "cortex-debug") {
+    plan.runner = bind.runner;
+    const injected: string[] = [];
+    if (bind.enableRtt) { injected.push("--enable-rtt"); }
+    if (bind.probe) {
+      const stype = runnerToServerType(bind.runner);
+      if (stype === "openocd") {
+        injected.push("--openocd-config", bind.probe);
+      } else if (stype === "pyocd") {
+        injected.push(`--probe=${bind.probe}`);
+      }
+    }
+    if (injected.length > 0) { plan.cortexUserArgs = injected; }
+  } else if (bind.kind === "west-debug") {
+    plan.runner = bind.runner;
+    plan.forceWestBridge = true;
+    // Resolve per-token so variables expanding to paths with spaces remain
+    // single tokens.
+    plan.westArgs = [...(bind.extraArgs ?? []), ...(override?.extraArgs ?? [])]
+      .map(token => resolveRunnerArgs(token, varCtx))
+      .filter(t => t.trim().length > 0);
+  }
+  return plan;
+}
+
+/**
+ * When a launch.json entry names its own runner, the bind's runner-specific
+ * parts (probe, RTT tokens, west args, forced bridge) belong to a different
+ * runner and are dropped.
+ */
+export function planForRunner(plan: BindPlan, explicitRunner: string | undefined): BindPlan {
+  if (!explicitRunner || !plan.runner || explicitRunner === plan.runner) { return plan; }
+  return { westArgs: [], forceWestBridge: false };
+}
 
 /**
  * The parts of an OpenOCD config file to load when the user chose their own
@@ -747,246 +813,31 @@ export class ZephyrIdeDebugConfigurationProvider
     folder: vscode.WorkspaceFolder | undefined,
     debugConfig: vscode.DebugConfiguration,
   ): Promise<vscode.DebugConfiguration | undefined> {
-    if (this.mode === "west") {
-      return this.resolveWestDebugConfiguration(folder, debugConfig);
-    }
-
-    const wsConfig = this.getWorkspaceConfig();
-    if (!wsConfig) {
-      notifyError("Debug", vscode.l10n.t("Zephyr IDE workspace is not initialized."));
-      return undefined;
-    }
-
-    // The zephyr-ide debugger type synthesizes a cortex-debug config, so
-    // cortex-debug (or a compatible fork such as mylonics.bmp-debug, which
-    // registers the same debugger type and is Zephyr-RTOS aware) must be
-    // installed for the session to actually start. Surface an actionable
-    // error with marketplace + open-vsx install links before we do any
-    // further work.
-    if (
-      !vscode.extensions.getExtension(CORTEX_DEBUG_EXTENSION_ID) &&
-      !vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)
-    ) {
-      void vscode.window.showErrorMessage(
-        "Zephyr IDE debug sessions require the cortex-debug extension. " +
-        "Install it from your editor's marketplace and try again.",
-        vscode.l10n.t("Open VS Code Marketplace"),
-        vscode.l10n.t("Open Open VSX"),
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Open VS Code Marketplace")) {
-          void vscode.env.openExternal(vscode.Uri.parse(CORTEX_DEBUG_MARKETPLACE_URL));
-        } else if (choice === vscode.l10n.t("Open Open VSX")) {
-          void vscode.env.openExternal(vscode.Uri.parse(CORTEX_DEBUG_OPEN_VSX_URL));
-        }
-      });
-      return undefined;
-    }
-
     const cfg = debugConfig as ZephyrIdeDebugConfig;
+    const ctx = await this.resolveSessionContext(cfg);
+    if (!ctx) { return undefined; }
+    const bindPlan = planBind(ctx.effective, ctx.varCtx);
 
-    // -------------------------------------------------------------------------
-    // Project / build selection
-    // -------------------------------------------------------------------------
-    // Priority:
-    //   1. Explicit `project` / `build` fields in launch.json — used as-is.
-    //   2. `ask` mode — prompt the user interactively (askBoth / askProject /
-    //      askBuild).
-    //   3. "auto" (default) — silently use the active project and active build.
-    // -------------------------------------------------------------------------
-    let resolved: Awaited<ReturnType<typeof resolveActiveProjectBuild>>;
-
-    if (cfg.project !== undefined || cfg.build !== undefined) {
-      // Explicit override: at least one of project/build is pinned.
-      const r = resolveActiveProjectBuild(wsConfig, {
-        projectName: cfg.project,
-        buildName: cfg.build,
-      });
-      if (!r) {
-        notifyError("Debug",
-          `Cannot resolve project "${cfg.project ?? "(active)"}" / build "${cfg.build ?? "(active)"}"` +
-          `. Check that both exist in the workspace.`);
-        return undefined;
-      }
-      resolved = r;
-    } else {
-      const askMode: AskMode = cfg.ask ?? "auto";
-      let projectName: string | undefined;
-      let buildName: string | undefined;
-
-      if (askMode === "askBoth" || askMode === "askProject") {
-        projectName = await askUserForProject(wsConfig);
-        if (projectName === undefined) { return undefined; } // user cancelled
-      } else {
-        // "auto" or "askBuild" — use the active project.
-        projectName = wsConfig.activeProject;
-      }
-
-      if (askMode === "askBoth" || askMode === "askBuild") {
-        if (projectName === undefined) {
-          notifyError("Debug", vscode.l10n.t("No active project configured. Set one before launching the Zephyr IDE debugger."));
-          return undefined;
-        }
-        buildName = await askUserForBuild(wsConfig, projectName);
-        if (buildName === undefined) { return undefined; } // user cancelled
-      }
-
-      const r = resolveActiveProjectBuild(wsConfig, { projectName, buildName });
-      if (!r) {
-        notifyError("Debug", vscode.l10n.t("No active project/build configured. Set one before launching the Zephyr IDE debugger."));
-        return undefined;
-      }
-      resolved = r;
+    if (this.mode === "west") {
+      return this.buildWestDebugSession(folder, cfg, ctx, bindPlan);
     }
 
-    // B7: Use the active sysbuild image (if any) when resolving runners.yaml.
-    const sysbuildImage = wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName]?.sysbuildImage;
-    const buildDir = getBuildFolder(wsConfig, resolved.project, resolved.build);
-    const runnersYamlPath = resolveRunnersYamlPath(buildDir, sysbuildImage);
-    const runnersYaml = parseRunnersYaml(runnersYamlPath);
-    if (!runnersYaml) {
-      // Issue #19: offer an actionable "Build Now" button instead of just a
-      // dead-end notification.
-      void vscode.window.showErrorMessage(
-        vscode.l10n.t("runners.yaml not found at \"{0}\". Build the project first so the Zephyr build system can generate it.", runnersYamlPath),
-        vscode.l10n.t("Build Now")
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Build Now")) {
-          void vscode.commands.executeCommand("zephyr-ide.build");
-        }
-      });
-      return undefined;
-    }
-
-    // useWestDebugServer mode: skip the runner-translation pipeline entirely.
-    // Spawn `west debugserver --runner <runner> [westArgs]` and connect
-    // cortex-debug as servertype "external". ELF and GDB path are read from
-    // runners.yaml so the user only needs to specify the runner and any
-    // runner-specific flags via westArgs.
     if (cfg.useWestDebugServer === true) {
-      if (!cfg.runner) {
-        notifyError("Debug",
-          `"useWestDebugServer" is only supported by the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
-          `Change your launch config type and retry.`);
-        return undefined;
-      }
       notifyError("Debug",
         `"useWestDebugServer" is only supported by the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
         `Change your launch config type and retry.`);
       return undefined;
     }
 
-    // Resolve the active runner profile's debug/attach bind first so its
-    // runner name can be passed to pickDebugRunner.  launch.json's explicit
-    // `runner` field always takes precedence over the profile bind's runner.
-    // This lets Flash and Debug slots carry different runners AND different
-    // args (e.g. flash: jlink, debug: openocd --enable-rtt).
-    let userArgs: string[] | undefined;
-    let profileRunner: string | undefined;
-    let forceWestDebugBridge = false;
-
-    // Pick the bind for this session kind: launch sessions use the unified
-    // debug bind; attach sessions use the dedicated attach bind.
-    const slot: "debug" | "attach" = cfg.request === "attach" ? "attach" : "debug";
-
-    // Per-developer local bind has the highest priority, above any profile.
-    const buildState = wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName];
-    const localSlotRunner = buildState?.localBinds?.[slot];
-    if (localSlotRunner !== null && localSlotRunner !== undefined) {
-      // Local bind: launch-config binds are intercepted upstream in startDebugSession before
-      // reaching here, so only runner-prefixed binds arrive at this point.
-      const [runnerStr, queryStr] = localSlotRunner.split('?');
-      let localProbe: string | undefined;
-      if (queryStr) {
-        const parts = queryStr.split('&');
-        for (const p of parts) {
-          const [k, v] = p.split('=');
-          if (k === "probe") {
-            localProbe = decodeURIComponent(v);
-          }
-        }
-      }
-
-      if (runnerStr.startsWith(CORTEX_DEBUG_PREFIX)) {
-        // Cortex-debug (auto-config): use native cortex-debug server; runnerNeedsBridge() at
-        // line 1107 still handles naturally-bridged runners (nrfjprog, linkserver, …) automatically.
-        profileRunner = runnerStr.slice(CORTEX_DEBUG_PREFIX.length);
-        // forceWestDebugBridge stays false
-      } else if (runnerStr.startsWith(WEST_DEBUG_PREFIX)) {
-        // West debugserver bridge: force bridge regardless of runner type.
-        profileRunner = runnerStr.slice(WEST_DEBUG_PREFIX.length);
-        forceWestDebugBridge = true;
-      } else {
-        // Legacy "runner:X" or bare runner name (old local bind storage) → treat as forced bridge.
-        profileRunner = runnerStr.startsWith(RUNNER_TARGET_PREFIX)
-          ? runnerStr.slice(RUNNER_TARGET_PREFIX.length)
-          : runnerStr;
-        forceWestDebugBridge = true;
-      }
-
-      if (localProbe && profileRunner === "openocd") {
-        userArgs = ["--openocd-config", localProbe];
-      }
-    } else {
-      const profileName = getEffectiveActiveProfileName(wsConfig, resolved).name;
-      const profile = profileName ? findRunnerProfile(profileName, loadRunnerProfiles(wsConfig)) : undefined;
-      if (profile) {
-        // Build-and-Debug sessions with an explicit `buildDebug` slot derive
-        // their bind/override from that slot (with its own auto-fallback to
-        // `debug`) instead of the plain `debug` slot used for regular Debug.
-        const { bind, override } = cfg.zephyrIdeBuildDebug === true
-          ? getEffectiveBuildDebugBind(profile, resolved.build)
-          : { bind: profile[slot], override: resolved.build.bindOverrides?.[slot] };
-        if (bind.kind === "launch") {
-          outputInfo("Debug", `Profile "${profileName}" has ${slot} bind set to launch.json config "${bind.name}". Starting it directly.`);
-        } else if (bind.kind === "cortex-debug") {
-          profileRunner = bind.runner;
-          // Convert structured fields (enableRtt, probe) to the userArgs token
-          // list that buildCortexDebugConfig parses internally.
-          const injected: string[] = [];
-          if (bind.enableRtt) { injected.push("--enable-rtt"); }
-          if (bind.probe) {
-            const stype = runnerToServerType(bind.runner);
-            if (stype === "openocd") {
-              injected.push("--openocd-config", bind.probe);
-            } else if (stype === "pyocd") {
-              injected.push(`--probe=${bind.probe}`);
-            }
-          }
-          userArgs = injected.length > 0 ? injected : undefined;
-        } else if (bind.kind === "west-debug") {
-          profileRunner = bind.runner;
-          forceWestDebugBridge = true;
-          // Resolve extraArgs per-token so variables expanding to paths with
-          // spaces remain as single tokens.
-          const varCtx = {
-            workspaceFolder: wsConfig.rootPath,
-            buildFolder: buildDir,
-            board: resolved.build.board,
-            boardRevision: resolved.build.revision ?? "",
-            project: resolved.projectName,
-            build: resolved.buildName,
-            buildVars: resolved.build.customVars,
-            projectVars: resolved.project.customVars,
-          };
-          const allTokens = [
-            ...(bind.extraArgs ?? []),
-            ...(override?.extraArgs ?? []),
-          ];
-          if (allTokens.length > 0) {
-            userArgs = allTokens
-              .map(token => resolveRunnerArgs(token, varCtx))
-              .filter(t => t.trim().length > 0);
-          }
-        }
-      }
-    }
+    const { runnersYaml, runnersYamlPath, wsConfig } = ctx;
+    const plan = planForRunner(bindPlan, cfg.runner ?? serverTypeToRunner((cfg as any).servertype));
 
     // launch.json `runner` wins over a `servertype`-derived runner, which wins
-    // over the profile bind's runner, which wins over runners.yaml auto-detection.
+    // over the bind's runner, which wins over runners.yaml auto-detection.
     // `servertype` lets a config name the cortex-debug server directly; we map it
     // back to the canonical runner so the right arg-extraction branch runs and the
     // matching runners.yaml args are read.
-    const requestedRunner = cfg.runner ?? serverTypeToRunner((cfg as any).servertype) ?? profileRunner;
+    const requestedRunner = cfg.runner ?? serverTypeToRunner((cfg as any).servertype) ?? plan.runner;
     const runner = pickDebugRunner(runnersYaml, requestedRunner);
     if (!runner) {
       // Issue #15: name the runners that were found but rejected so the user
@@ -1007,31 +858,12 @@ export class ZephyrIdeDebugConfigurationProvider
       return undefined;
     }
 
-    // Fast-fail when runners.yaml is missing the fields cortex-debug needs.
-    // cortex-debug would otherwise fail mid-launch with an opaque error.
-    const missing: string[] = [];
-    if (!runnersYaml.elfFile) { missing.push("elf_file"); }
-    if (!runnersYaml.gdb) { missing.push("gdb"); }
-    if (missing.length) {
-      void vscode.window.showErrorMessage(
-        `runners.yaml is missing required field(s) [${missing.join(", ")}] at "${runnersYamlPath}".` +
-        ` This usually means the build did not complete successfully. Try a pristine rebuild.`,
-        vscode.l10n.t("Pristine Build")
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Pristine Build")) {
-          void vscode.commands.executeCommand("zephyr-ide.build-pristine");
-        }
-      });
-      return undefined;
-    }
-
     const cortexCfg = buildCortexDebugConfig(runnersYaml, runner, {
       name: cfg.name,
       request: cfg.request === "attach" ? "attach" : "launch",
       cwd: typeof (cfg as any).cwd === "string" ? (cfg as any).cwd : (folder ? folder.uri.fsPath : undefined),
       svdFile: typeof (cfg as any).svdFile === "string" ? (cfg as any).svdFile : undefined,
-      // Pass userArgs from the extraArgs path.
-      userArgs: userArgs,
+      userArgs: plan.cortexUserArgs,
       setupPath: wsConfig.activeSetupState?.setupPath,
     });
 
@@ -1097,8 +929,8 @@ export class ZephyrIdeDebugConfigurationProvider
       "type", "request", "name", "runner", "rtos",
       // Project/build selection fields — consumed above, not forwarded to cortex-debug.
       "project", "build", "ask",
-      // Internal bridge hand-off; never exposed in launch.json.
-      "__zephyrIdeBridgeArgs",
+      // Internal hand-offs; never exposed in launch.json.
+      "zephyrIdeBuildDebug", "__zephyrIdeBridgeArgs",
     ]);
     for (const [k, v] of Object.entries(cfg)) {
       if (reservedKeys.has(k)) { continue; }
@@ -1164,7 +996,7 @@ export class ZephyrIdeDebugConfigurationProvider
 
     // The cortex provider handles cortex-debug / bmp-debug only.
     // Runners requiring west debugserver are handled by zephyr-ide-west.
-    if (forceWestDebugBridge || runnerNeedsBridge(runner)) {
+    if (plan.forceWestBridge || runnerNeedsBridge(runner)) {
       notifyError(
         "Debug",
         `Runner "${runner}" requires the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
@@ -1199,6 +1031,156 @@ export class ZephyrIdeDebugConfigurationProvider
     }
 
     return cortexCfg;
+  }
+
+  /**
+   * Everything both debugger types need before they diverge: the workspace,
+   * the cortex-debug extension, the project/build (honouring `project`,
+   * `build` and `ask`), a complete runners.yaml, and the effective debug bind.
+   * Surfaces an actionable error and returns undefined when any is missing.
+   */
+  private async resolveSessionContext(cfg: ZephyrIdeDebugConfig): Promise<SessionContext | undefined> {
+    const wsConfig = this.getWorkspaceConfig();
+    if (!wsConfig) {
+      notifyError("Debug", vscode.l10n.t("Zephyr IDE workspace is not initialized."));
+      return undefined;
+    }
+
+    // Both debugger types synthesize a cortex-debug config, so cortex-debug
+    // (or a compatible fork such as mylonics.bmp-debug, which registers the
+    // same debugger type and is Zephyr-RTOS aware) must be installed for the
+    // session to actually start. Surface an actionable error with marketplace
+    // + open-vsx install links before we do any further work.
+    if (
+      !vscode.extensions.getExtension(CORTEX_DEBUG_EXTENSION_ID) &&
+      !vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)
+    ) {
+      void vscode.window.showErrorMessage(
+        "Zephyr IDE debug sessions require the cortex-debug extension. " +
+        "Install it from your editor's marketplace and try again.",
+        vscode.l10n.t("Open VS Code Marketplace"),
+        vscode.l10n.t("Open Open VSX"),
+      ).then(choice => {
+        if (choice === vscode.l10n.t("Open VS Code Marketplace")) {
+          void vscode.env.openExternal(vscode.Uri.parse(CORTEX_DEBUG_MARKETPLACE_URL));
+        } else if (choice === vscode.l10n.t("Open Open VSX")) {
+          void vscode.env.openExternal(vscode.Uri.parse(CORTEX_DEBUG_OPEN_VSX_URL));
+        }
+      });
+      return undefined;
+    }
+
+    // -------------------------------------------------------------------------
+    // Project / build selection
+    // -------------------------------------------------------------------------
+    // Priority:
+    //   1. Explicit `project` / `build` fields in launch.json — used as-is.
+    //   2. `ask` mode — prompt the user interactively (askBoth / askProject /
+    //      askBuild).
+    //   3. "auto" (default) — silently use the active project and active build.
+    // -------------------------------------------------------------------------
+    let resolved: ResolvedProjectBuild;
+    if (cfg.project !== undefined || cfg.build !== undefined) {
+      const r = resolveActiveProjectBuild(wsConfig, {
+        projectName: cfg.project,
+        buildName: cfg.build,
+      });
+      if (!r) {
+        notifyError("Debug",
+          `Cannot resolve project "${cfg.project ?? "(active)"}" / build "${cfg.build ?? "(active)"}"` +
+          `. Check that both exist in the workspace.`);
+        return undefined;
+      }
+      resolved = r;
+    } else {
+      const askMode: AskMode = cfg.ask ?? "auto";
+      let projectName: string | undefined;
+      let buildName: string | undefined;
+
+      if (askMode === "askBoth" || askMode === "askProject") {
+        projectName = await askUserForProject(wsConfig);
+        if (projectName === undefined) { return undefined; } // user cancelled
+      } else {
+        // "auto" or "askBuild" — use the active project.
+        projectName = wsConfig.activeProject;
+      }
+
+      if (askMode === "askBoth" || askMode === "askBuild") {
+        if (projectName === undefined) {
+          notifyError("Debug", vscode.l10n.t("No active project configured. Set one before launching the Zephyr IDE debugger."));
+          return undefined;
+        }
+        buildName = await askUserForBuild(wsConfig, projectName);
+        if (buildName === undefined) { return undefined; } // user cancelled
+      }
+
+      const r = resolveActiveProjectBuild(wsConfig, { projectName, buildName });
+      if (!r) {
+        notifyError("Debug", vscode.l10n.t("No active project/build configured. Set one before launching the Zephyr IDE debugger."));
+        return undefined;
+      }
+      resolved = r;
+    }
+
+    // B7: Use the active sysbuild image (if any) when resolving runners.yaml.
+    const sysbuildImage = wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName]?.sysbuildImage;
+    const buildDir = getBuildFolder(wsConfig, resolved.project, resolved.build);
+    const runnersYamlPath = resolveRunnersYamlPath(buildDir, sysbuildImage);
+    const runnersYaml = parseRunnersYaml(runnersYamlPath);
+    if (!runnersYaml) {
+      // Issue #19: offer an actionable "Build Now" button instead of just a
+      // dead-end notification.
+      void vscode.window.showErrorMessage(
+        vscode.l10n.t("runners.yaml not found at \"{0}\". Build the project first so the Zephyr build system can generate it.", runnersYamlPath),
+        vscode.l10n.t("Build Now")
+      ).then(choice => {
+        if (choice === vscode.l10n.t("Build Now")) {
+          void vscode.commands.executeCommand("zephyr-ide.build");
+        }
+      });
+      return undefined;
+    }
+
+    // Fast-fail when runners.yaml is missing the fields cortex-debug needs.
+    // cortex-debug would otherwise fail mid-launch with an opaque error.
+    const missing: string[] = [];
+    if (!runnersYaml.elfFile) { missing.push("elf_file"); }
+    if (!runnersYaml.gdb) { missing.push("gdb"); }
+    if (missing.length) {
+      void vscode.window.showErrorMessage(
+        `runners.yaml is missing required field(s) [${missing.join(", ")}] at "${runnersYamlPath}".` +
+        ` This usually means the build did not complete successfully. Try a pristine rebuild.`,
+        vscode.l10n.t("Pristine Build")
+      ).then(choice => {
+        if (choice === vscode.l10n.t("Pristine Build")) {
+          void vscode.commands.executeCommand("zephyr-ide.build-pristine");
+        }
+      });
+      return undefined;
+    }
+
+    // Build-and-Debug sessions with an explicit `buildDebug` slot are flagged
+    // by startDebugSession; everything else uses the debug/attach slot.
+    const debugMode: DebugMode = cfg.zephyrIdeBuildDebug === true
+      ? "build-debug"
+      : cfg.request === "attach" ? "attach" : "debug";
+    const effective = resolveEffectiveDebugBind(
+      wsConfig, resolved, debugMode,
+      cfg.zephyrIdeBuildDebug === true ? true : undefined,
+    );
+
+    const varCtx: RunnerVarContext = {
+      workspaceFolder: wsConfig.rootPath,
+      buildFolder: buildDir,
+      board: resolved.build.board,
+      boardRevision: resolved.build.revision ?? "",
+      project: resolved.projectName,
+      build: resolved.buildName,
+      buildVars: resolved.build.customVars,
+      projectVars: resolved.project.customVars,
+    };
+
+    return { wsConfig, resolved, buildDir, runnersYaml, runnersYamlPath, effective, varCtx };
   }
 
   /**
@@ -1260,114 +1242,22 @@ export class ZephyrIdeDebugConfigurationProvider
     }
   }
 
-  private async resolveWestDebugConfiguration(
+  /**
+   * Build a cortex-debug `servertype: "external"` session backed by
+   * `west debugserver --runner <runner>`. Of the bind, only a west-debug one
+   * applies here: its runner, and its extra args before launch.json `westArgs`.
+   */
+  private async buildWestDebugSession(
     folder: vscode.WorkspaceFolder | undefined,
-    debugConfig: vscode.DebugConfiguration,
+    cfg: ZephyrIdeDebugConfig,
+    ctx: SessionContext,
+    bindPlan: BindPlan,
   ): Promise<vscode.DebugConfiguration | undefined> {
-    const wsConfig = this.getWorkspaceConfig();
-    if (!wsConfig) {
-      notifyError("Debug", vscode.l10n.t("Zephyr IDE workspace is not initialized."));
-      return undefined;
-    }
-
-    if (
-      !vscode.extensions.getExtension(CORTEX_DEBUG_EXTENSION_ID) &&
-      !vscode.extensions.getExtension(BMP_DEBUG_EXTENSION_ID)
-    ) {
-      void vscode.window.showErrorMessage(
-        "Zephyr IDE debug sessions require the cortex-debug extension. " +
-        "Install it from your editor's marketplace and try again.",
-        vscode.l10n.t("Open VS Code Marketplace"),
-        vscode.l10n.t("Open Open VSX"),
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Open VS Code Marketplace")) {
-          void vscode.env.openExternal(vscode.Uri.parse(CORTEX_DEBUG_MARKETPLACE_URL));
-        } else if (choice === vscode.l10n.t("Open Open VSX")) {
-          void vscode.env.openExternal(vscode.Uri.parse(CORTEX_DEBUG_OPEN_VSX_URL));
-        }
-      });
-      return undefined;
-    }
-
-    const cfg = debugConfig as ZephyrIdeDebugConfig;
-    let resolved: Awaited<ReturnType<typeof resolveActiveProjectBuild>>;
-
-    if (cfg.project !== undefined || cfg.build !== undefined) {
-      const r = resolveActiveProjectBuild(wsConfig, {
-        projectName: cfg.project,
-        buildName: cfg.build,
-      });
-      if (!r) {
-        notifyError("Debug",
-          `Cannot resolve project "${cfg.project ?? "(active)"}" / build "${cfg.build ?? "(active)"}".` +
-          ` Check that both exist in the workspace.`);
-        return undefined;
-      }
-      resolved = r;
-    } else {
-      const askMode: AskMode = cfg.ask ?? "auto";
-      let projectName: string | undefined;
-      let buildName: string | undefined;
-
-      if (askMode === "askBoth" || askMode === "askProject") {
-        projectName = await askUserForProject(wsConfig);
-        if (projectName === undefined) { return undefined; }
-      } else {
-        projectName = wsConfig.activeProject;
-      }
-
-      if (askMode === "askBoth" || askMode === "askBuild") {
-        if (projectName === undefined) {
-          notifyError("Debug", vscode.l10n.t("No active project configured. Set one before launching the Zephyr IDE debugger."));
-          return undefined;
-        }
-        buildName = await askUserForBuild(wsConfig, projectName);
-        if (buildName === undefined) { return undefined; }
-      }
-
-      const r = resolveActiveProjectBuild(wsConfig, { projectName, buildName });
-      if (!r) {
-        notifyError("Debug", vscode.l10n.t("No active project/build configured. Set one before launching the Zephyr IDE debugger."));
-        return undefined;
-      }
-      resolved = r;
-    }
-
-    const sysbuildImage = wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName]?.sysbuildImage;
-    const buildDir = getBuildFolder(wsConfig, resolved.project, resolved.build);
-    const runnersYamlPath = resolveRunnersYamlPath(buildDir, sysbuildImage);
-    const runnersYaml = parseRunnersYaml(runnersYamlPath);
-    if (!runnersYaml) {
-      void vscode.window.showErrorMessage(
-        vscode.l10n.t("runners.yaml not found at \"{0}\". Build the project first so the Zephyr build system can generate it.", runnersYamlPath),
-        vscode.l10n.t("Build Now")
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Build Now")) {
-          void vscode.commands.executeCommand("zephyr-ide.build");
-        }
-      });
-      return undefined;
-    }
-
-    const requestedRunner = cfg.runner ?? runnersYaml.debugRunner ?? runnersYaml.runners[0];
+    const { wsConfig, resolved, buildDir, runnersYaml, runnersYamlPath } = ctx;
+    const bind = bindPlan.forceWestBridge ? planForRunner(bindPlan, cfg.runner) : undefined;
+    const requestedRunner = cfg.runner ?? bind?.runner ?? runnersYaml.debugRunner ?? runnersYaml.runners[0];
     if (!requestedRunner) {
       notifyError("Debug", vscode.l10n.t("No runner is available in \"{0}\".", runnersYamlPath));
-      return undefined;
-    }
-
-    const missing: string[] = [];
-    if (!runnersYaml.elfFile) { missing.push("elf_file"); }
-    if (!runnersYaml.gdb) { missing.push("gdb"); }
-    if (missing.length) {
-      void vscode.window.showErrorMessage(
-        `runners.yaml is missing required field(s) [${missing.join(", ")}] at "${runnersYamlPath}".` +
-        ` This usually means the build did not complete successfully. Try a pristine rebuild.`,
-        vscode.l10n.t("Pristine Build")
-      ).then(choice => {
-        if (choice === vscode.l10n.t("Pristine Build")) {
-          void vscode.commands.executeCommand("zephyr-ide.build-pristine");
-        }
-      });
       return undefined;
     }
 
@@ -1532,6 +1422,7 @@ export class ZephyrIdeDebugConfigurationProvider
     if (cfg.resetType) {
       westArgs.push("--reset-type", cfg.resetType);
     }
+    westArgs.push(...(bind?.westArgs ?? []));
     if (cfg.westArgs) {
       westArgs.push(...cfg.westArgs);
     }
@@ -1570,7 +1461,7 @@ export class ZephyrIdeDebugConfigurationProvider
     }
 
     const reservedKeys = new Set([
-      "type", "request", "name", "runner", "project", "build", "ask",
+      "type", "request", "name", "runner", "project", "build", "ask", "zephyrIdeBuildDebug",
       "useWestDebugServer",
       "westArgs", "toolOpt", "domain",
       "file", "elfFile", "hexFile", "binFile", "gdbPort",
