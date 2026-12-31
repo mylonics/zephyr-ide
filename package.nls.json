@@ -21,6 +21,7 @@
   "zephyr-ide.run-zephyr-ide-commands.title": "Zephyr IDE: Run Commands from zephyr-ide.json",
   "zephyr-ide.west-init.title": "Zephyr IDE: West Init",
   "zephyr-ide.west-update.title": "Zephyr IDE: West Update",
+  "zephyr-ide.west-update-modules.title": "Zephyr IDE: West Update Selected Modules",
   "zephyr-ide.create-new-west-workspace.title": "Zephyr IDE: Create New West Workspace",
   "zephyr-ide.refresh-west-workspaces.title": "Zephyr IDE: Refresh West Workspaces",
   "zephyr-ide.reset-workspace.title": "Zephyr IDE: Reset Workspace",

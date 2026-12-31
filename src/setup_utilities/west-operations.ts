@@ -19,15 +19,17 @@ import * as vscode from "vscode";
 import * as os from "os";
 import * as fs from "fs-extra";
 import * as path from "upath";
-import { output, executeTaskHelperInPythonEnv, executeTaskHelper, reloadEnvironmentVariables, getPythonVenvBinaryFolder, getPlatformNameAsync, discoverRunnersAsync } from "../utilities/utils";
-import { outputInfo, outputWarning, notifyError, notifyWarningWithActions } from "../utilities/output";
-import { scanAndSetZephyrDirAndVersion } from "./modules";
+import * as yaml from "js-yaml";
+import { output, executeTaskHelperInPythonEnv, executeTaskHelper, executeShellCommandInPythonEnv, reloadEnvironmentVariables, getPythonVenvBinaryFolder, getPlatformNameAsync, discoverRunnersAsync } from "../utilities/utils";
+import { outputInfo, outputWarning, outputCommandFailure, notifyError, notifyWarningWithActions } from "../utilities/output";
+import { listWestProjects, scanAndSetZephyrDirAndVersion } from "./modules";
 import { initializeDtsExt } from "./dts_interface";
 import { westSelector, WestLocation } from "./west_selector";
 import { WorkspaceConfig, GlobalConfig, SetupState } from "./types";
 import { saveSetupState, setSetupState, setWorkspaceState } from "./state-management";
 import { getSetupState, getSetupStateOrNotify, getVenvPath } from "./workspace-config";
-import { ensureWestConfigManifest } from "./west-config-parser";
+import { ensureWestConfigManifest, withWestManifest } from "./west-config-parser";
+import { pickWestProjects } from "./west-module-picker";
 import { SetupProgressTracker } from "./setup-progress";
 import { getDefaultPythonExecutable, loadVendorHostToolsManifest, confirmVendorToolsInstall, installPackagesBatch } from "./host_tools";
 import { installZephyrIdeRequirements, runZephyrIdeCommandsInteractive } from "./zephyr_ide_install";
@@ -254,6 +256,19 @@ export async function westInit(context: vscode.ExtensionContext, wsConfig: Works
   return westInitRes;
 }
 
+/** The `west update` command with the options from the user's settings. */
+function westUpdateCommand(): string {
+  const configuration = vscode.workspace.getConfiguration('zephyr-ide');
+  let cmd = 'west update';
+  if (forceNarrowUpdateForTest || configuration.get<boolean>('westNarrowUpdate', false)) {
+    cmd += ' --narrow';
+  }
+  if (configuration.get<boolean>('westKeepDescendants', false)) {
+    cmd += ' --keep-descendants';
+  }
+  return cmd;
+}
+
 export async function westUpdate(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, solo = true) {
   const setupState = await getSetupStateOrNotify(context, wsConfig, "West Update");
   if (!setupState) {
@@ -271,20 +286,7 @@ export async function westUpdate(context: vscode.ExtensionContext, wsConfig: Wor
   setupState.zephyrVersion = undefined;
   await saveSetupState(context, wsConfig, globalConfig);
 
-  // Read config option from settings.json, but allow test override
-  const configuration = vscode.workspace.getConfiguration('zephyr-ide');
-  let useNarrowUpdate = configuration.get<boolean>('westNarrowUpdate', false);
-  if (forceNarrowUpdateForTest) {
-    useNarrowUpdate = true;
-  }
-  const useKeepDescendants = configuration.get<boolean>('westKeepDescendants', false);
-  let cmd = 'west update';
-  if (useNarrowUpdate) {
-    cmd += ' --narrow';
-  }
-  if (useKeepDescendants) {
-    cmd += ' --keep-descendants';
-  }
+  const cmd = westUpdateCommand();
   const westUpdateRes = await executeTaskHelperInPythonEnv(setupState, "Zephyr IDE: West Update", cmd, setupState.setupPath, true);
 
   if (!westUpdateRes) {
@@ -298,20 +300,9 @@ export async function westUpdate(context: vscode.ExtensionContext, wsConfig: Wor
       notifyError("West Update", vscode.l10n.t("West Update succeeded, but Zephyr module information could not be found."));
     }
 
-    reloadEnvironmentVariables(context, setupState);
-    await saveSetupState(context, wsConfig, globalConfig);
+    await refreshAfterWestUpdate(context, wsConfig, globalConfig, setupState);
 
-    // Best-effort, non-blocking rescan for custom/out-of-tree runners now
-    // that ZEPHYR_BASE/venv are (re)established (issue #631, Option B).
-    void discoverRunnersAsync(setupState);
-
-    // Connect dts-lsp now that west and the modules are in place. During
-    // first-time setup this is the first point where that works (setSetupState
-    // skipped it), and it also lets dts-lsp be picked up if it is installed
-    // later. After later updates it refreshes the module paths.
-    void initializeDtsExt(setupState, wsConfig);
-
-    const useZephyrExport = configuration.get<boolean>('westZephyrExport', false);
+    const useZephyrExport = vscode.workspace.getConfiguration('zephyr-ide').get<boolean>('westZephyrExport', false);
     if (useZephyrExport) {
       outputInfo("West Update", "Running 'west zephyr-export'...");
       const exportRes = await executeTaskHelperInPythonEnv(setupState, "Zephyr IDE: West Zephyr Export", "west zephyr-export", setupState.setupPath, true);
@@ -325,6 +316,89 @@ export async function westUpdate(context: vscode.ExtensionContext, wsConfig: Wor
     }
   }
   return westUpdateRes;
+}
+
+/** Bring everything that depends on the downloaded modules up to date. */
+async function refreshAfterWestUpdate(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, setupState: SetupState) {
+  reloadEnvironmentVariables(context, setupState);
+  await saveSetupState(context, wsConfig, globalConfig);
+
+  // Best-effort, non-blocking rescan for custom/out-of-tree runners now
+  // that ZEPHYR_BASE/venv are (re)established (issue #631, Option B).
+  void discoverRunnersAsync(setupState);
+
+  // Connect dts-lsp now that west and the modules are in place. During
+  // first-time setup this is the first point where that works (setSetupState
+  // skipped it), and it also lets dts-lsp be picked up if it is installed
+  // later. After later updates it refreshes the module paths.
+  void initializeDtsExt(setupState, wsConfig);
+}
+
+/**
+ * Run `west update` for some projects of the manifest only.
+ *
+ * West refuses to update a project by name when an import provides it, as is the
+ * case for every module of Zephyr. It does accept those names from a manifest that
+ * lists them directly. So west gets a resolved copy of the manifest here, and a
+ * copy of the workspace's west config that points to it.
+ */
+async function updateWestProjects(setupState: SetupState, names: string[]): Promise<boolean> {
+  const westDir = path.join(setupState.setupPath, ".west");
+  const copyDir = await fs.mkdtemp(path.join(westDir, "update-"));
+  try {
+    const manifestCopy = path.join(copyDir, "west.yml");
+    const configCopy = path.join(copyDir, "config");
+    const config = await fs.readFile(path.join(westDir, "config"), "utf8");
+    await fs.writeFile(configCopy, withWestManifest(config, `.west/${path.basename(copyDir)}`, "west.yml"));
+
+    const updated = new Map<string, string>();
+    for (;;) {
+      const resolved = await executeShellCommandInPythonEnv(`west manifest --resolve -o "${manifestCopy}"`, setupState.setupPath, setupState, false);
+      if (resolved.stdout === undefined) {
+        outputCommandFailure("West Update", resolved);
+        return false;
+      }
+      const projects = (yaml.load(await fs.readFile(manifestCopy, "utf8")) as any).manifest.projects as { name: string; revision: unknown }[];
+      const revisions = new Map(projects.map(project => [String(project.name), String(project.revision)]));
+      // Updating Zephyr can change the revisions it asks for, so look again until nothing is left.
+      const pending = names.filter(name => revisions.has(name) && revisions.get(name) !== updated.get(name));
+      if (!pending.length) { return true; }
+      const cmd = `${westUpdateCommand()} ${pending.join(" ")}`;
+      if (!await executeTaskHelperInPythonEnv(setupState, "Zephyr IDE: West Update", cmd, setupState.setupPath, true, undefined, { WEST_CONFIG_LOCAL: configCopy })) {
+        return false;
+      }
+      pending.forEach(name => updated.set(name, revisions.get(name)!));
+    }
+  } finally {
+    await fs.remove(copyDir);
+  }
+}
+
+/** Let the user pick projects of the west manifest and update only those. */
+export async function westUpdateSelected(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig) {
+  const setupState = await getSetupStateOrNotify(context, wsConfig, "West Update");
+  if (!setupState) { return; }
+  const projects = await listWestProjects(setupState);
+  const names = projects && await pickWestProjects(projects);
+  if (!names?.length) { return; }
+
+  try {
+    if (!await updateWestProjects(setupState, names)) {
+      notifyError("West Update", vscode.l10n.t("Could not update {0}. Check the Zephyr IDE output for details.", names.join(", ")));
+      return;
+    }
+  } catch (error) {
+    notifyError("West Update", vscode.l10n.t("{0} failed unexpectedly: {1}", "West update", String(error)));
+    return;
+  }
+  // This also completes a workspace whose full update stopped at one of these modules.
+  if (await scanAndSetZephyrDirAndVersion(setupState, "West Update") === "found") {
+    setupState.westUpdated = true;
+  }
+  await refreshAfterWestUpdate(context, wsConfig, globalConfig, setupState);
+  // Modules can bring their own Python requirements. This reports its own errors.
+  if (setupState.westUpdated && !await installPythonRequirements(context, wsConfig, globalConfig, false)) { return; }
+  void vscode.window.showInformationMessage(vscode.l10n.t("Updated {0}", names.join(", ")));
 }
 
 export async function installPythonRequirements(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, solo = true) {

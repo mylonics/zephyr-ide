@@ -165,6 +165,19 @@ export function parseWestConfigZephyrBase(setupPath: string): string | undefined
     return undefined;
 }
 
+/** A copy of a `.west/config` that uses another manifest file. All other settings are kept. */
+export function withWestManifest(config: string, manifestPath: string, manifestFile: string): string {
+    let inManifestSection = false;
+    return config.split(/\r?\n/).flatMap(line => {
+        const section = /^\s*\[(.*)\]/.exec(line);
+        if (section) {
+            inManifestSection = section[1] === "manifest";
+            return inManifestSection ? [line, `path = ${manifestPath}`, `file = ${manifestFile}`] : [line];
+        }
+        return inManifestSection && /^\s*(path|file)\s*[=:]/i.test(line) ? [] : [line];
+    }).join("\n");
+}
+
 /**
  * Walk up the directory tree from `startPath` to find the first directory
  * that contains a `.west` directory (with or without a `config` file inside).

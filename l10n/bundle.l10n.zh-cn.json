@@ -1501,5 +1501,13 @@
   "The build needs {0} and an SWO speed that your probe supports, for example {1}.": "构建需要 {0} 以及探针支持的 SWO 速度，例如 {1}。",
   "Start the GDB server yourself, and add its address as an option.": "请自行启动 GDB 服务器，并将其地址添加为选项。",
   "Correct the options first": "请先更正选项",
-  "The ELF file, GDB and target come from the build.": "ELF 文件、GDB 和目标来自构建。"
+  "The ELF file, GDB and target come from the build.": "ELF 文件、GDB 和目标来自构建。",
+  "Not downloaded": "未下载",
+  "Downloaded": "已下载",
+  "Update Modules": "更新模块",
+  "Check the modules to download or update to the revision in the manifest": "勾选要下载或更新到清单所指定修订版本的模块",
+  "Could not update {0}. Check the Zephyr IDE output for details.": "无法更新 {0}，请查看 Zephyr IDE 输出。",
+  "Updated {0}": "已更新 {0}",
+  "Pick the modules to download or update, instead of updating all of them.": "选择要下载或更新的模块，而不是更新全部模块。",
+  "Update Modules…": "更新模块…"
 }

@@ -57,6 +57,7 @@ import {
 } from "./zephyr_ide_json";
 import { executeShellCommandInPythonEnv, executeTaskHelper, executeTaskHelperInPythonEnv, getPlatformNameAsync } from "../utilities/utils";
 import { outputInfo, outputError, outputWarning, notifyError } from "../utilities/output";
+import { VALID_MODULE_NAME } from "./modules";
 import { getSetupStateOrNotify } from "./workspace-config";
 import { setGlobalState } from "./state-management";
 
@@ -442,15 +443,6 @@ export async function modifyZephyrIdeBlobsInteractive(
     outputInfo("Zephyr IDE Blobs", `Saved ${labels.length} blob module(s) to zephyr-ide.json`);
     return labels;
 }
-
-/**
- * West module names are restricted by west itself to identifier-like strings.
- * Reject anything containing characters that could break out of the
- * `west blobs fetch <module>` shell command we construct below — repo
- * `.vscode/zephyr-ide.json` is contributor-controlled and should not be able
- * to inject arbitrary commands.
- */
-const VALID_MODULE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/;
 
 /**
  * Fetch every blob module declared in zephyr-ide.json by running

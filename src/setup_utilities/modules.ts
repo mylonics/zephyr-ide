@@ -45,7 +45,7 @@ type WestListOutcome =
   | { ok: true; lines: string[] }
   | { ok: false; needsWestUpdate: boolean };
 
-async function executeWestList(setupState: SetupState): Promise<WestListOutcome> {
+async function executeWestList(setupState: SetupState, format = "{name}|{abspath}|{revision}|{url}"): Promise<WestListOutcome> {
   // Verify .west/config and manifest file exist before invoking west.
   // Uses the shared west-config-parser to avoid duplicating INI parsing logic.
   const manifest = parseWestConfigManifest(setupState.setupPath);
@@ -66,7 +66,7 @@ async function executeWestList(setupState: SetupState): Promise<WestListOutcome>
   // On Windows, use PowerShell instead of the default cmd.exe to avoid
   // quoting / environment issues that cause west to fail with
   // "manifest file not found: None".
-  const cmd = `west list -f "{name}|{abspath}|{revision}|{url}"`;
+  const cmd = `west list -f "${format}"`;
   const res = await executeShellCommandInPythonEnv(cmd, setupState.setupPath, setupState, false);
 
   if (!res.stdout) {
@@ -102,6 +102,41 @@ function notifyWestListFailure(needsWestUpdate: boolean): void {
       showOutput();
     }
   });
+}
+
+/**
+ * Module names that are safe in a shell command. Manifests and zephyr-ide.json come
+ * with the repository, so a name must not be able to run other commands.
+ */
+export const VALID_MODULE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.\-]*$/;
+
+/** A project of the west manifest, whether or not it has been downloaded. */
+export interface WestProject {
+  name: string;
+  /** Checkout folder, relative to the west workspace. */
+  path: string;
+  revision: string;
+  downloaded: boolean;
+}
+
+const WEST_PROJECT_FORMAT = "{name}|{cloned}|{revision}|{path}";
+
+/** Read the output of `west list` in {@link WEST_PROJECT_FORMAT}. */
+export function parseWestProjects(lines: string[]): WestProject[] {
+  return lines.map(line => line.trim().split("|"))
+    // West lists the manifest repository under the reserved name "manifest". Warnings have no columns.
+    .filter(([name, cloned]) => name !== "manifest" && VALID_MODULE_NAME.test(name) && /^(not-)?cloned$/.test(cloned ?? ""))
+    .map(([name, cloned, revision, ...rest]) => ({ name, path: rest.join("|"), revision, downloaded: cloned === "cloned" }));
+}
+
+/** The active projects of the west manifest. Tells the user and returns undefined when west can't list them. */
+export async function listWestProjects(setupState: SetupState): Promise<WestProject[] | undefined> {
+  const outcome = await executeWestList(setupState, WEST_PROJECT_FORMAT);
+  if (!outcome.ok) {
+    notifyWestListFailure(outcome.needsWestUpdate);
+    return undefined;
+  }
+  return parseWestProjects(outcome.lines);
 }
 
 /**

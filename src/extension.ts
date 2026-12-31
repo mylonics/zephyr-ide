@@ -130,6 +130,7 @@ import {
   westInit,
   setForceNarrowUpdateForTest,
   setupWestEnvironment,
+  westUpdateSelected,
   westUpdateWithRequirements,
 } from "./setup_utilities/west-operations";
 import {
@@ -1221,6 +1222,17 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("zephyr-ide.west-update", async () => {
       try {
         await westUpdateWithRequirements(context, wsConfig, globalConfig);
+      } finally {
+        extensionSetupView.updateWebView(wsConfig, globalConfig);
+        void vscode.commands.executeCommand("zephyr-ide.update-web-view");
+      }
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand("zephyr-ide.west-update-modules", async () => {
+      try {
+        await westUpdateSelected(context, wsConfig, globalConfig);
       } finally {
         extensionSetupView.updateWebView(wsConfig, globalConfig);
         void vscode.commands.executeCommand("zephyr-ide.update-web-view");

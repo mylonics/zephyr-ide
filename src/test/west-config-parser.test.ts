@@ -19,7 +19,7 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { findWestDir, findWestTopDir } from "../setup_utilities/west-config-parser";
+import { findWestDir, findWestTopDir, withWestManifest } from "../setup_utilities/west-config-parser";
 import { normalizePath } from "./test-runner";
 
 suite("West Config Parser Test Suite", () => {
@@ -176,5 +176,17 @@ suite("West Config Parser Test Suite", () => {
 
         const result = findWestDir(subDir);
         assert.strictEqual(result, normalizePath(subDir));
+    });
+
+    test("withWestManifest replaces only the manifest location", () => {
+        const config = "[manifest]\r\npath = app\r\nfile: custom.yml\r\ngroup-filter = +optional\r\n\r\n[zephyr]\r\nbase = zephyr\r\npath = untouched\r\n";
+
+        assert.strictEqual(withWestManifest(config, ".west/update-1", "west.yml"),
+            "[manifest]\npath = .west/update-1\nfile = west.yml\ngroup-filter = +optional\n\n[zephyr]\nbase = zephyr\npath = untouched\n");
+    });
+
+    test("withWestManifest adds a file name the config leaves out", () => {
+        assert.strictEqual(withWestManifest("[update]\nnarrow = true\n[manifest]\npath = app", "copy", "west.yml"),
+            "[update]\nnarrow = true\n[manifest]\npath = copy\nfile = west.yml");
     });
 });

@@ -1501,5 +1501,13 @@
   "The build needs {0} and an SWO speed that your probe supports, for example {1}.": "ビルドには {0} と、プローブが対応する SWO 速度（例: {1}）が必要です。",
   "Start the GDB server yourself, and add its address as an option.": "GDB サーバーを自分で起動し、そのアドレスをオプションとして追加してください。",
   "Correct the options first": "先にオプションを修正してください",
-  "The ELF file, GDB and target come from the build.": "ELF ファイル、GDB、ターゲットはビルドから取得されます。"
+  "The ELF file, GDB and target come from the build.": "ELF ファイル、GDB、ターゲットはビルドから取得されます。",
+  "Not downloaded": "未ダウンロード",
+  "Downloaded": "ダウンロード済み",
+  "Update Modules": "モジュールの更新",
+  "Check the modules to download or update to the revision in the manifest": "ダウンロードする、またはマニフェストのリビジョンに更新するモジュールにチェックを入れてください",
+  "Could not update {0}. Check the Zephyr IDE output for details.": "{0} を更新できませんでした。詳細については、Zephyr IDE の出力を確認してください。",
+  "Updated {0}": "{0} を更新しました",
+  "Pick the modules to download or update, instead of updating all of them.": "すべてを更新する代わりに、ダウンロードまたは更新するモジュールを選択します。",
+  "Update Modules…": "モジュールを更新…"
 }

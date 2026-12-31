@@ -837,6 +837,10 @@
         "title": "%zephyr-ide.west-update.title%"
       },
       {
+        "command": "zephyr-ide.west-update-modules",
+        "title": "%zephyr-ide.west-update-modules.title%"
+      },
+      {
         "command": "zephyr-ide.create-new-west-workspace",
         "title": "%zephyr-ide.create-new-west-workspace.title%",
         "icon": "$(add)"

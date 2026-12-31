@@ -30,6 +30,7 @@ Most IDE for Zephyr actions are available from the command palette (`Ctrl+Shift+
 - `Zephyr IDE: Setup West Environment` - Create the workspace Python environment and install west
 - `Zephyr IDE: West Init` - Initialize a workspace from a `west.yml`
 - `Zephyr IDE: West Update` - Fetch Zephyr and module sources for the active workspace
+- `Zephyr IDE: West Update Selected Modules` - Pick the modules to download or update, instead of updating all of them
 - `Zephyr IDE: West List` - List modules in the active west workspace
 - `Zephyr IDE: West Config` - Edit west configuration for the active workspace
 - `Zephyr IDE: Create New West Workspace` - Create and register another west workspace

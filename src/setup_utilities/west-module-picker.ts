@@ -18,6 +18,7 @@ import * as fs from "fs-extra";
 import * as yaml from "js-yaml";
 import * as vscode from "vscode";
 import { zephyrHals } from "../defines";
+import { WestProject } from "./modules";
 
 /** Names a project's own west.yml offers to a `name-allowlist`. */
 export function importableModules(manifest: string): string[] {
@@ -57,4 +58,28 @@ export async function pickWestModules(project: string, manifestFile: string, sel
     return undefined;
   }
   return picks?.map(pick => pick.label);
+}
+
+/** Let the user choose which projects of the west manifest to update. */
+export async function pickWestProjects(projects: WestProject[]): Promise<string[] | undefined> {
+  const items = (downloaded: boolean) => projects.filter(project => project.downloaded === downloaded)
+    .sort((a, b) => a.name.localeCompare(b.name, "en"))
+    .map(project => ({ label: project.name, description: `${shortRevision(project.revision)} · ${project.path}` }));
+  const picks = await vscode.window.showQuickPick<vscode.QuickPickItem>([
+    { label: vscode.l10n.t("Not downloaded"), kind: vscode.QuickPickItemKind.Separator },
+    ...items(false),
+    { label: vscode.l10n.t("Downloaded"), kind: vscode.QuickPickItemKind.Separator },
+    ...items(true),
+  ], {
+    canPickMany: true,
+    matchOnDescription: true,
+    title: vscode.l10n.t("Update Modules"),
+    placeHolder: vscode.l10n.t("Check the modules to download or update to the revision in the manifest"),
+  });
+  return picks?.map(pick => pick.label);
+}
+
+/** Commit hashes are too long to show in full. Tags and branches are kept. */
+function shortRevision(revision: string): string {
+  return /^[0-9a-f]{40,}$/i.test(revision) ? revision.slice(0, 10) : revision;
 }
