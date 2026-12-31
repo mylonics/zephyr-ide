@@ -79,7 +79,7 @@ import {
 } from "./runners-yaml";
 import { startWestDebugServer, disposeOnSessionEnd, westDebugServerArgs } from "./debug-server-bridge";
 import { resolveActiveProjectBuild, askUserForProject, askUserForBuild, getBuildFolder, getProjectFolder, ResolvedProjectBuild } from "../project_utilities/project";
-import { resolveRunnerArgs, RunnerVarContext } from "../project_utilities/runner_profiles";
+import { resolveRunnerArgs, RunnerVarContext, splitArgs } from "../project_utilities/runner_profiles";
 import { DebugMode, EffectiveDebugBind, resolveEffectiveDebugBind } from "../project_utilities/debug-bind-resolution";
 import { WorkspaceConfig } from "../setup_utilities/types";
 import { getVenvPath } from "../setup_utilities/workspace-config";
@@ -537,8 +537,8 @@ export function buildCortexDebugConfig(
       break;
     }
     case "jlink": {
-      // Look for --device / --speed / --interface in the args array.
-      // Speed is appended additively to any existing serverArgs so a
+      // Look for --device / --speed / --interface / --tool-opt in the args array.
+      // Speed and tool options are appended to any existing serverArgs so a
       // user-supplied serverArgs is preserved (issue #11).
       const extraServerArgs: string[] = [];
       for (let i = 0; i < runnerArgs.length; i++) {
@@ -553,6 +553,10 @@ export function buildCortexDebugConfig(
         if (dev !== undefined && !cfg.device) { cfg.device = dev; if (a === "--device" || a === "-device") { i++; } continue; }
         const speed = eq("--speed");
         if (speed !== undefined) { extraServerArgs.push("-speed", speed); if (a === "--speed") { i++; } continue; }
+        // Options for the GDB server itself, such as "-jlinkscriptfile <file>".
+        // Like west, split each value into separate arguments.
+        const toolOpt = eq("--tool-opt");
+        if (toolOpt !== undefined) { extraServerArgs.push(...splitArgs(toolOpt)); if (a === "--tool-opt") { i++; } continue; }
         const iface = eq("--iface") ?? eq("--interface");
         if (iface !== undefined && !cfg.interface) { cfg.interface = iface; if (a === "--iface" || a === "--interface") { i++; } continue; }
       }
@@ -596,6 +600,18 @@ export function buildCortexDebugConfig(
           const normalized = /^[a-z][a-z0-9_]*$/.test(probeVal) ? `${probeVal}:` : probeVal;
           extraServerArgs.push(`--probe=${normalized}`);
           if (a === "--probe") { i++; }
+          continue;
+        }
+        // An option for pyocd itself. Like west, pass its value on unsplit.
+        const toolOpt = eq("--tool-opt");
+        if (toolOpt !== undefined) {
+          extraServerArgs.push(toolOpt);
+          if (a === "--tool-opt") { i++; }
+          continue;
+        }
+        // Only for `pyocd flash`. The value can start with "-".
+        if (eq("--flash-opt") !== undefined) {
+          if (a === "--flash-opt") { i++; }
           continue;
         }
         // Drop west-only flags (with optional =value or separate value token).
