@@ -23,6 +23,7 @@ import { WorkspaceConfig, GlobalConfig, formatZephyrVersion, isActiveWorkspaceIn
 import { notifyError, outputError } from "../../utilities/output";
 import { generateNonce } from "../webview_shared/nonce";
 import { onSetupProgress, getActiveSetupProgress } from "../../setup_utilities/setup-progress";
+import { pickWestModules } from "../../setup_utilities/west-module-picker";
 import { parseWestConfigManifestPath, findWestTopDir } from "../../setup_utilities/west-config-parser";
 import { detectExistingWorkspace, adoptExistingWorkspace, formatDetectedWorkspace } from "../../setup_utilities/auto-setup";
 import { configureExistingVenvEnvironment, getVenvPath } from "../../setup_utilities/workspace-config";
@@ -277,6 +278,9 @@ export class WorkspacePanel {
       case "saveWestYml":
         void this.saveWestYml(String(message.content ?? ""), message.base, message.update === true);
         return;
+      case "pickWestModules":
+        void this.pickWestModules(String(message.project), String(message.manifest), message.modules);
+        return;
       case "reloadWestYml":
         void this.loadWestYmlContent();
         return;
@@ -519,6 +523,20 @@ export class WorkspacePanel {
     watcher.onDidCreate(load);
     watcher.onDidDelete(load);
     this._westYmlWatcher = { filePath, watcher };
+  }
+
+  /** @param manifest The project's own west.yml, relative to the west workspace. */
+  private async pickWestModules(project: string, manifest: string, selected: string[]) {
+    const setupPath = this.getTargetSetupState()?.setupPath;
+    if (!setupPath) { return; }
+    try {
+      const modules = await pickWestModules(project, path.join(setupPath, manifest), selected);
+      if (modules) {
+        void this._panel.webview.postMessage({ command: "westModulesPicked", project, modules });
+      }
+    } catch (error) {
+      notifyError("West Config", vscode.l10n.t("Failed to load west.yml: {0}", String(error)));
+    }
   }
 
   /** @param base The file content the edits started from. */

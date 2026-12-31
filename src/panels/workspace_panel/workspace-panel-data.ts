@@ -123,6 +123,7 @@ export type WorkspacePanelCommand =
   | 'openWestYml'
   | 'saveWestYml'
   | 'reloadWestYml'
+  | 'pickWestModules'
   | 'activateWorkspace'
   | 'resetWorkspace'
   | 'deactivateWorkspace'

@@ -1424,5 +1424,19 @@
   "Fix the problems above to save": "Corrija os problemas acima para salvar",
   "Line {0}": "Linha {0}",
   "Save edits. Nothing is downloaded until the next west update.": "Salvar edições. Nada é baixado até o próximo west update.",
-  "Drop the edits and show the saved file": "Descartar as edições e mostrar o arquivo salvo"
+  "Drop the edits and show the saved file": "Descartar as edições e mostrar o arquivo salvo",
+  "HALs": "HALs",
+  "Other modules": "Outros módulos",
+  "Modules imported from {0}": "Módulos importados de {0}",
+  "Check the modules west update should fetch": "Marque os módulos que o west update deve buscar",
+  "{0} is not downloaded yet, so only HALs are listed": "{0} ainda não foi baixado, por isso só os HALs são listados",
+  "Keep at least one module. With an empty list, west imports every module of {0}.": "Mantenha pelo menos um módulo. Com uma lista vazia, o west importa todos os módulos de {0}.",
+  "Text": "Texto",
+  "This part of west.yml is written in a way the Projects tab can't change. Edit it on the Text tab.": "Esta parte do west.yml está escrita de uma forma que a aba Projetos não consegue alterar. Edite-a na aba Texto.",
+  "No projects to show. Use the Text tab to edit the file.": "Nenhum projeto para mostrar. Use a aba Texto para editar o arquivo.",
+  "Revision": "Revisão",
+  "(default revision)": "(revisão padrão)",
+  "Remove {0}": "Remover {0}",
+  "Choose Modules…": "Escolher Módulos…",
+  "Imports every module it lists (no name-allowlist).": "Importa todos os módulos que ele lista (sem name-allowlist)."
 }
