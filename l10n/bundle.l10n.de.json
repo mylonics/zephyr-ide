@@ -1539,5 +1539,17 @@
   "Could not search GitHub: {0}": "GitHub konnte nicht durchsucht werden: {0}",
   "Enter a Git address or owner/name, or search GitHub for Zephyr repositories": "Git-Adresse oder Besitzer/Name eingeben oder auf GitHub nach Zephyr-Repositorys suchen",
   "No Zephyr repository found for {0}. You can also enter owner/name or a Git address.": "Kein Zephyr-Repository für {0} gefunden. Sie können auch Besitzer/Name oder eine Git-Adresse eingeben.",
-  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "Ordner im West-Arbeitsbereich. Der Zephyr-Build verwendet {0} nicht von selbst, da zephyr/module.yml fehlt."
+  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "Ordner im West-Arbeitsbereich. Der Zephyr-Build verwendet {0} nicht von selbst, da zephyr/module.yml fehlt.",
+  "Looking for missing modules": "Fehlende Module werden gesucht",
+  "{0} needs west modules that west.yml leaves out: {1}": "{0} benötigt West-Module, die in west.yml nicht ausgewählt sind: {1}",
+  "Open west.yml": "west.yml öffnen",
+  "Add to west.yml and Build": "Zu west.yml hinzufügen und bauen",
+  "Download and Build": "Herunterladen und bauen",
+  "Don't Ask Again": "Nicht mehr fragen",
+  "{0} needs west modules that are not downloaded: {1}": "{0} benötigt West-Module, die nicht heruntergeladen sind: {1}",
+  "Missing Modules": "Fehlende Module",
+  "What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again.": "Was geschieht, wenn ein Build fehlschlägt, weil West-Module fehlen. Beim Herunterladen werden sie bei Bedarf in die name-allowlist in west.yml aufgenommen, und der Build wird wiederholt.",
+  "Ask": "Fragen",
+  "Download without asking": "Ohne Rückfrage herunterladen",
+  "Don't look for missing modules": "Nicht nach fehlenden Modulen suchen"
 }

@@ -95,6 +95,18 @@ const SETTINGS: SettingDefinition[] = [
     defaultValue: false,
   },
   {
+    key: "zephyr-ide.missingModules",
+    label: vscode.l10n.t("Missing Modules"),
+    description: vscode.l10n.t("What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again."),
+    type: "enum",
+    defaultValue: "ask",
+    options: [
+      { value: "ask", label: vscode.l10n.t("Ask") },
+      { value: "download", label: vscode.l10n.t("Download without asking") },
+      { value: "off", label: vscode.l10n.t("Don't look for missing modules") },
+    ],
+  },
+  {
     key: "zephyr-ide.checkEnvironmentOnStartup",
     label: vscode.l10n.t("Check Windows Environment on Startup"),
     description: vscode.l10n.t("On Windows, check the environment for missing user variables, a TEMP that falls back to the system value, and missing or repeated PATH entries that can prevent host-tool detection. Runs once per session at startup until host tools are confirmed, or when host-tool detection reports missing tools. Does not change environment variables."),

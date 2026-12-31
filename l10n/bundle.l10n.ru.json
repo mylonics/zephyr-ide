@@ -1539,5 +1539,17 @@
   "Could not search GitHub: {0}": "Не удалось выполнить поиск на GitHub: {0}",
   "Enter a Git address or owner/name, or search GitHub for Zephyr repositories": "Введите адрес Git или владелец/имя либо найдите репозитории Zephyr на GitHub",
   "No Zephyr repository found for {0}. You can also enter owner/name or a Git address.": "Репозиторий Zephyr по запросу {0} не найден. Можно также ввести владелец/имя или адрес Git.",
-  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "Папка в рабочей области west. Сборка Zephyr не будет сама использовать {0}, так как в нём нет zephyr/module.yml."
+  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "Папка в рабочей области west. Сборка Zephyr не будет сама использовать {0}, так как в нём нет zephyr/module.yml.",
+  "Looking for missing modules": "Поиск недостающих модулей",
+  "{0} needs west modules that west.yml leaves out: {1}": "Для {0} нужны модули west, которые не включены в west.yml: {1}",
+  "Open west.yml": "Открыть west.yml",
+  "Add to west.yml and Build": "Добавить в west.yml и собрать",
+  "Download and Build": "Загрузить и собрать",
+  "Don't Ask Again": "Больше не спрашивать",
+  "{0} needs west modules that are not downloaded: {1}": "Для {0} нужны модули west, которые не загружены: {1}",
+  "Missing Modules": "Недостающие модули",
+  "What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again.": "Что делать, если сборка завершилась ошибкой из-за отсутствия модулей west. При загрузке они при необходимости добавляются в name-allowlist в west.yml, и сборка запускается снова.",
+  "Ask": "Спрашивать",
+  "Download without asking": "Загружать без запроса",
+  "Don't look for missing modules": "Не искать недостающие модули"
 }

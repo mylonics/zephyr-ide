@@ -1539,5 +1539,17 @@
   "Could not search GitHub: {0}": "无法搜索 GitHub：{0}",
   "Enter a Git address or owner/name, or search GitHub for Zephyr repositories": "输入 Git 地址或 owner/name，或在 GitHub 上搜索 Zephyr 仓库",
   "No Zephyr repository found for {0}. You can also enter owner/name or a Git address.": "未找到与 {0} 匹配的 Zephyr 仓库。也可以输入 owner/name 或 Git 地址。",
-  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "west 工作区中的文件夹。{0} 没有 zephyr/module.yml，因此 Zephyr 构建不会自动使用它。"
+  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "west 工作区中的文件夹。{0} 没有 zephyr/module.yml，因此 Zephyr 构建不会自动使用它。",
+  "Looking for missing modules": "正在查找缺少的模块",
+  "{0} needs west modules that west.yml leaves out: {1}": "{0} 需要 west.yml 未包含的 west 模块：{1}",
+  "Open west.yml": "打开 west.yml",
+  "Add to west.yml and Build": "添加到 west.yml 并构建",
+  "Download and Build": "下载并构建",
+  "Don't Ask Again": "不再询问",
+  "{0} needs west modules that are not downloaded: {1}": "{0} 需要尚未下载的 west 模块：{1}",
+  "Missing Modules": "缺少的模块",
+  "What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again.": "当构建因缺少 west 模块而失败时的处理方式。下载时会在必要时将它们添加到 west.yml 的 name-allowlist 中，然后重新构建。",
+  "Ask": "询问",
+  "Download without asking": "不询问直接下载",
+  "Don't look for missing modules": "不查找缺少的模块"
 }

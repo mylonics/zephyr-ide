@@ -32,6 +32,21 @@ Logging is disabled by default. `buildLogDir` defaults to `logs`, relative to th
 
 Unlike `CMakeCache.txt`, CMake diagnostic logs, or `.ninja_log`, these files preserve the full build console output rather than just configuration values, configure diagnostics, or build timing data.
 
+### Missing Modules
+
+A workspace doesn't need every module Zephyr can use. Many west.yml files only list a few under `name-allowlist`. If a build needs another one, it fails with an error that rarely names the module, such as a devicetree file that can't be found or a list of Kconfig warnings.
+
+After a failed build, IDE for Zephyr checks whether modules from the west manifest are missing. For this it repeats the CMake configuration in a temporary folder. If it finds missing modules, it names them and offers to download them and build again. Modules that a `name-allowlist` in your west.yml leaves out are added to that list first.
+
+The setting `zephyr-ide.missingModules` controls this: `ask` (the default), `download` to download without asking, or `off`.
+
+It recognizes:
+
+- the HAL of the selected SoC
+- modules whose options are enabled, such as `CONFIG_LVGL` or `CONFIG_FAT_FILESYSTEM_ELM`
+- modules that drivers for chips in your devicetree need, such as `hal_st` for ST sensors
+- `mcuboot`, when sysbuild adds the bootloader
+
 ## Setting Up Debug Configuration
 
 The IDE for Zephyr ships with two built-in debugger types:

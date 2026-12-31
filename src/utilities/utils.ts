@@ -1064,7 +1064,7 @@ export async function executeShellCommand(cmd: string, cwd: string, display_erro
           stderr: reason.stderr as string | undefined,
         });
       }
-      return { stdout: undefined, stderr: reason.stderr as string | undefined, cmd, cwd, env: effectiveEnv, exitCode };
+      return { stdout: undefined, failedStdout: reason.stdout as string | undefined, stderr: reason.stderr as string | undefined, cmd, cwd, env: effectiveEnv, exitCode };
     }
   );
   return res;

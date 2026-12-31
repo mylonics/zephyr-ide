@@ -244,6 +244,21 @@
           "default": false,
           "description": "%settings.zephyr-ide.westZephyrExport.description%"
         },
+        "zephyr-ide.missingModules": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "download",
+            "off"
+          ],
+          "enumDescriptions": [
+            "%settings.zephyr-ide.missingModules.enumDescriptions.0%",
+            "%settings.zephyr-ide.missingModules.enumDescriptions.1%",
+            "%settings.zephyr-ide.missingModules.enumDescriptions.2%"
+          ],
+          "default": "ask",
+          "description": "%settings.zephyr-ide.missingModules.description%"
+        },
         "zephyr-ide.checkEnvironmentOnStartup": {
           "type": "boolean",
           "default": true,

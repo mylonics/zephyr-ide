@@ -1539,5 +1539,17 @@
   "Could not search GitHub: {0}": "GitHub를 검색할 수 없습니다: {0}",
   "Enter a Git address or owner/name, or search GitHub for Zephyr repositories": "Git 주소 또는 owner/name을 입력하거나 GitHub에서 Zephyr 리포지토리 검색",
   "No Zephyr repository found for {0}. You can also enter owner/name or a Git address.": "{0}에 대한 Zephyr 리포지토리를 찾을 수 없습니다. owner/name 또는 Git 주소를 입력할 수도 있습니다.",
-  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "west 작업 영역의 폴더입니다. {0}에는 zephyr/module.yml이 없으므로 Zephyr 빌드에서 자동으로 사용되지 않습니다."
+  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "west 작업 영역의 폴더입니다. {0}에는 zephyr/module.yml이 없으므로 Zephyr 빌드에서 자동으로 사용되지 않습니다.",
+  "Looking for missing modules": "누락된 모듈을 찾는 중",
+  "{0} needs west modules that west.yml leaves out: {1}": "{0}에 필요한 west 모듈이 west.yml에 포함되어 있지 않습니다: {1}",
+  "Open west.yml": "west.yml 열기",
+  "Add to west.yml and Build": "west.yml에 추가하고 빌드",
+  "Download and Build": "다운로드하고 빌드",
+  "Don't Ask Again": "다시 묻지 않음",
+  "{0} needs west modules that are not downloaded: {1}": "{0}에 필요한 west 모듈이 다운로드되지 않았습니다: {1}",
+  "Missing Modules": "누락된 모듈",
+  "What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again.": "west 모듈이 없어 빌드가 실패했을 때의 동작입니다. 다운로드하면 필요한 경우 west.yml의 name-allowlist에 추가하고 다시 빌드합니다.",
+  "Ask": "묻기",
+  "Download without asking": "묻지 않고 다운로드",
+  "Don't look for missing modules": "누락된 모듈을 찾지 않음"
 }

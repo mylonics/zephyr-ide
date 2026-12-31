@@ -379,8 +379,11 @@ export function outputFileNotFound(
  * having to re-assemble that information.
  */
 export interface ShellCommandResult {
+  /** Undefined when the command failed. See `failedStdout`. */
   stdout: string | undefined;
   stderr: string | undefined;
+  /** What a command wrote to stdout before it failed. */
+  failedStdout?: string;
   /** The command that was executed. */
   cmd: string;
   /** The working directory the command ran in. */

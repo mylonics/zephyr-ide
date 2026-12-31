@@ -36,6 +36,7 @@ import { getSetupState, getSetupStateOrNotify, updateBuildCMakeInfo, clearBuildC
 import { setWorkspaceState } from "../setup_utilities/state-management";
 import { invalidateRunnersYamlCache, resolveEffectiveBuildDir } from "./runners-yaml";
 import { getBuildLogPath } from "../utilities/build-log";
+import { hasConfiguredSince, offerMissingModules } from "./missing-modules";
 
 
 export interface BuildInfo {
@@ -302,7 +303,7 @@ export async function build(
   const scaVariant = resolveSCAVariant();
 
   // Always compute the pristine command so we can compare against the cache
-  const pristineCmd = assembleBuildCommand({
+  const pristineParams: BuildCommandParams = {
     board: build.board,
     revision: build.revision,
     projectFolder,
@@ -316,7 +317,8 @@ export async function build(
     boardRootArg,
     isPristine: true,
     scaVariant,
-  });
+  };
+  const pristineCmd = assembleBuildCommand(pristineParams);
 
   // If the pristine command changed since last build, force pristine
   const buildState = wsConfig.projectStates[project.name]?.buildStates[build.name];
@@ -357,6 +359,7 @@ export async function build(
 
   outputInfo(`Build: ${project.name}/${build.name}`, `Building ${build.name} from project: ${project.name} (cmd: ${cmd})`, true);
   const logFile = getBuildLogPath(wsConfig.rootPath, project.name, build);
+  const startTime = Date.now();
   const ret = await executeTaskHelperInPythonEnv(setupState, taskName, cmd, setupState.setupPath, false, logFile);
 
   // Only update caches on successful build
@@ -370,6 +373,11 @@ export async function build(
     // Not awaited: dts-lsp parses the whole devicetree before answering, and
     // its failures must never turn a successful build into a failed one.
     void syncDtsContext(wsConfig, { force: true, built: { project, build } });
+  } else if (await hasConfiguredSince(buildFolder, startTime)) {
+    // Not awaited: the build is over, and this waits for an answer of the user.
+    void offerMissingModules(setupState, `${project.name}/${build.name}`,
+      folder => assembleBuildCommand({ ...pristineParams, buildFolder: folder, westBuildArgs: ["--cmake-only", ...normalizeBuildArgs(build.westBuildArgs)] }),
+      () => buildByName(context, wsConfig, true, project.name, build.name));
   }
   return ret;
 }
