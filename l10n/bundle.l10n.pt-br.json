@@ -1515,5 +1515,10 @@
   "A check mark means that a module is at the revision in the manifest.": "Uma marca de seleção indica que o módulo está na revisão do manifesto.",
   "Download the selected modules, or bring them to the revision in the manifest.": "Baixa os módulos selecionados ou os leva à revisão do manifesto.",
   "Update Selected ({0})": "Atualizar Selecionados ({0})",
-  "West can't list the modules. If Zephyr isn't downloaded yet, run West Update.": "O west não consegue listar os módulos. Se o Zephyr ainda não foi baixado, execute o West Update."
+  "West can't list the modules. If Zephyr isn't downloaded yet, run West Update.": "O west não consegue listar os módulos. Se o Zephyr ainda não foi baixado, execute o West Update.",
+  "{0} · Checked out: {1} · Latest: {2}": "{0} · Versão local: {1} · Mais recente: {2}",
+  "{0} · Not found on the server": "{0} · Não encontrado no servidor",
+  "{0} · Could not reach the server": "{0} · Não foi possível acessar o servidor",
+  "Read the modules again, and ask the servers where branches and tags point to now.": "Lê os módulos novamente e consulta os servidores para saber para onde as branches e tags apontam agora.",
+  "Check for Updates": "Verificar Atualizações"
 }

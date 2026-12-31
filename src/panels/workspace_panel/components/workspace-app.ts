@@ -153,12 +153,12 @@ export class WorkspaceApp extends ZephyrLitElement {
     this._modulesPath = westPath;
     this._modules = undefined;
     this._selectedModules = new Set();
-    if (westPath) { this._readModules(); }
+    if (westPath) { this._readModules('reloadModules'); }
   }
 
-  private _readModules() {
+  private _readModules(command: 'reloadModules' | 'checkModules') {
     this._readingModules = true;
-    this._send('reloadModules');
+    this._send(command);
   }
 
   private _updateModules() {
@@ -169,9 +169,11 @@ export class WorkspaceApp extends ZephyrLitElement {
   private _moduleDetail(module: WestModule): string {
     const revision = shortRevision(module.revision);
     if (!module.downloaded) { return panelText("{0} · Not downloaded", revision); }
-    return module.head && !module.matches
-      ? panelText("{0} · Checked out: {1}", revision, shortRevision(module.head))
-      : revision;
+    if (!module.head || module.matches) { return revision; }
+    const head = shortRevision(module.head);
+    if (!module.remote) { return panelText("{0} · Checked out: {1}", revision, head); }
+    if (module.remote.commit) { return panelText("{0} · Checked out: {1} · Latest: {2}", revision, head, shortRevision(module.remote.commit)); }
+    return module.remote.missing ? panelText("{0} · Not found on the server", revision) : panelText("{0} · Could not reach the server", revision);
   }
 
   // ── Keyboard ──────────────────────────────────────────────
@@ -552,9 +554,10 @@ export class WorkspaceApp extends ZephyrLitElement {
     return html`
       <div class="editor-header">
         <h3>${panelText("Modules")}</h3>
-        <vscode-button secondary ?disabled=${this._readingModules || this._updatingModules} @click=${() => this._readModules()}>
+        <vscode-button secondary ?disabled=${this._readingModules || this._updatingModules} @click=${() => this._readModules('checkModules')}
+          title="${panelText("Read the modules again, and ask the servers where branches and tags point to now.")}">
           <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
-          ${panelText("Refresh")}
+          ${panelText("Check for Updates")}
         </vscode-button>
       </div>
       <p class="description">

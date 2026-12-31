@@ -21,7 +21,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 
-import { parseWestProjects, readWestCheckouts } from "../setup_utilities/modules";
+import { parseWestProjects, readRemoteRevision, readWestCheckouts } from "../setup_utilities/modules";
 import { pickWestProjects } from "../setup_utilities/west-module-picker";
 
 suite("West projects", () => {
@@ -29,13 +29,13 @@ suite("West projects", () => {
         assert.deepStrictEqual(parseWestProjects([
             "WARNING: zephyr | is out of date",
             "manifest|cloned|HEAD|west-manifest",
-            "zephyr|cloned|v4.5.0|external/zephyr",
-            "hal_nxp|not-cloned|0f7ab2a5b1d3|external/modules/hal/nxp\r",
-            "$(touch x)|cloned|main|modules/x",
+            "zephyr|cloned|v4.5.0|https://example.com/zephyr|external/zephyr",
+            "hal_nxp|not-cloned|0f7ab2a5b1d3|https://example.com/hal_nxp|external/modules/hal/nxp\r",
+            "$(touch x)|cloned|main|https://example.com/x|modules/x",
             "",
         ]), [
-            { name: "zephyr", path: "external/zephyr", revision: "v4.5.0", downloaded: true },
-            { name: "hal_nxp", path: "external/modules/hal/nxp", revision: "0f7ab2a5b1d3", downloaded: false },
+            { name: "zephyr", path: "external/zephyr", url: "https://example.com/zephyr", revision: "v4.5.0", downloaded: true },
+            { name: "hal_nxp", path: "external/modules/hal/nxp", url: "https://example.com/hal_nxp", revision: "0f7ab2a5b1d3", downloaded: false },
         ]);
     });
 
@@ -48,9 +48,9 @@ suite("West projects", () => {
         };
         try {
             const picked = await pickWestProjects([
-                { name: "zephyr", path: "zephyr", revision: "v4.5.0", downloaded: true },
-                { name: "hal_nxp", path: "modules/hal/nxp", revision: "0123456789abcdef0123456789abcdef01234567", downloaded: false },
-                { name: "cmsis", path: "modules/hal/cmsis", revision: "main", downloaded: true },
+                { name: "zephyr", path: "zephyr", url: "", revision: "v4.5.0", downloaded: true },
+                { name: "hal_nxp", path: "modules/hal/nxp", url: "", revision: "0123456789abcdef0123456789abcdef01234567", downloaded: false },
+                { name: "cmsis", path: "modules/hal/cmsis", url: "", revision: "main", downloaded: true },
             ]);
 
             assert.deepStrictEqual(picked, ["hal_nxp"]);
@@ -64,7 +64,7 @@ suite("West projects", () => {
         }
     });
 
-    test("compares the checked out commit with the manifest", async function () {
+    test("compares the checked out commit with the manifest and the server", async function () {
         this.timeout(20000);
         const root = fs.mkdtempSync(path.join(os.tmpdir(), "zide-west-modules-"));
         const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false", ...args], { cwd: path.join(root, "mod"), encoding: "utf8" }).trim();
@@ -77,7 +77,7 @@ suite("West projects", () => {
             git("commit", "-q", "--allow-empty", "-m", "second");
             const second = git("rev-parse", "HEAD");
             const read = async (revision: string, downloaded = true) => {
-                const [{ head, matches }] = await readWestCheckouts(root, [{ name: "mod", path: "mod", revision, downloaded }]);
+                const [{ head, matches }] = await readWestCheckouts(root, [{ name: "mod", path: "mod", url: "", revision, downloaded }]);
                 return { head, matches };
             };
 
@@ -92,6 +92,18 @@ suite("West projects", () => {
             // Only the server knows where these point to.
             assert.deepStrictEqual(await read("main"), { head: first, matches: undefined });
             assert.deepStrictEqual(await read(second, false), { head: undefined, matches: undefined });
+
+            const server = path.join(root, "mod");
+            git("tag", "light", second);
+            git("branch", "both", first);
+            git("tag", "both", second);
+            assert.deepStrictEqual(await readRemoteRevision(server, "v1"), { commit: first }, "the commit of an annotated tag");
+            assert.deepStrictEqual(await readRemoteRevision(server, "light"), { commit: second });
+            assert.deepStrictEqual(await readRemoteRevision(server, "both"), { commit: second }, "a tag wins from a branch, as in git fetch");
+            assert.deepStrictEqual(await readRemoteRevision(server, "HEAD"), { commit: first });
+            assert.deepStrictEqual(await readRemoteRevision(server, "refs/heads/both"), { commit: first });
+            assert.deepStrictEqual(await readRemoteRevision(server, "gone"), { missing: true });
+            assert.deepStrictEqual(await readRemoteRevision(path.join(root, "nowhere"), "main"), {});
         } finally {
             fs.rmSync(root, { recursive: true, force: true });
         }

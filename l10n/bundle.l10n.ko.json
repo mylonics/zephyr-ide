@@ -1515,5 +1515,10 @@
   "A check mark means that a module is at the revision in the manifest.": "확인 표시는 모듈이 매니페스트의 리비전과 일치함을 의미합니다.",
   "Download the selected modules, or bring them to the revision in the manifest.": "선택한 모듈을 다운로드하거나 매니페스트의 리비전으로 맞춥니다.",
   "Update Selected ({0})": "선택 항목 업데이트({0})",
-  "West can't list the modules. If Zephyr isn't downloaded yet, run West Update.": "west가 모듈을 나열할 수 없습니다. Zephyr가 아직 다운로드되지 않았다면 West Update를 실행하세요."
+  "West can't list the modules. If Zephyr isn't downloaded yet, run West Update.": "west가 모듈을 나열할 수 없습니다. Zephyr가 아직 다운로드되지 않았다면 West Update를 실행하세요.",
+  "{0} · Checked out: {1} · Latest: {2}": "{0} · 체크아웃됨: {1} · 최신: {2}",
+  "{0} · Not found on the server": "{0} · 서버에 없음",
+  "{0} · Could not reach the server": "{0} · 서버에 연결할 수 없음",
+  "Read the modules again, and ask the servers where branches and tags point to now.": "모듈을 다시 읽고 브랜치와 태그가 현재 가리키는 커밋을 서버에 확인합니다.",
+  "Check for Updates": "업데이트 확인"
 }

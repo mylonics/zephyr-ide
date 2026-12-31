@@ -141,6 +141,7 @@ export type WorkspacePanelCommand =
   | 'westUpdate'
   | 'updateModules'
   | 'reloadModules'
+  | 'checkModules'
   | 'westConfig'
   | 'workspaceSetupFromGit'
   | 'workspaceSetupFromWestGit'
