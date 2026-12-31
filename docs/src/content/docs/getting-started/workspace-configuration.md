@@ -79,7 +79,8 @@ workspace/
 Once configured, the workspace panel will display your workspace information and allow you to directly update the west.yml file:
 
 - The **Projects** tab shows each project in the file. Change its revision, or use **Choose Modules…** to pick the HALs and libraries `west update` fetches. Only the affected lines of the file change, so comments are kept.
-- **Add Project…** asks for a repository, a revision and a folder. Type a Git address, or a name to search for on GitHub. The search finds repositories that mention Zephyr in their name, description or topics. Modules of the Zephyr project are listed first, the most starred ones at the top. For any other repository, enter `owner/name` or its address. You are told if a repository on GitHub has no `zephyr/module.yml`, because Zephyr's build doesn't use it by itself then. The search goes to `api.github.com`, and uses `GITHUB_TOKEN` if it is set. A link to a branch, tag or commit on GitHub fills in the revision. A project with the same name as a module that Zephyr imports, such as your own fork of `hal_nordic`, replaces that module.
+- The pencil next to a project changes its address and its folder, for example to use your own fork. You can also paste a link to a branch, tag or commit on GitHub. The project keeps its name. In a new folder, `west update` downloads the project again. The old folder stays on disk, so delete it yourself if you don't need it.
+- **Add Project…** asks for a repository, a revision and a folder. Type a Git address, or a name to search for on GitHub. The search finds repositories that mention Zephyr in their name, description or topics. Modules of the Zephyr project are listed first, the most starred ones at the top. To search the repositories of one owner, start with `org:` or `user:`, for example `org:golioth` or `user:nobodyguy driver`. For any other repository, enter `owner/name` or its address. You are told if a repository on GitHub has no `zephyr/module.yml`, because Zephyr's build doesn't use it by itself then. The search goes to `api.github.com`, and uses `GITHUB_TOKEN` if it is set. A link to a branch, tag or commit on GitHub fills in the revision. A project with the same name as a module that Zephyr imports, such as your own fork of `hal_nordic`, replaces that module.
 - The **Text** tab is the file itself. Mistakes are listed below it as you type, and the file can't be saved until they are fixed.
 - **Save** writes the file. **Save and West Update** also fetches the changes.
 
@@ -89,8 +90,11 @@ Once configured, the workspace panel will display your workspace information and
 - For a branch, only the server knows the latest commit. **Check for Updates** asks for it, and then the module gets a check mark or shows the latest commit. The same goes for a tag that west fetched without its name, for example with `clone-depth`.
 - **Update Selected** fetches only the modules you check, which is faster when you added one module or when one download failed. It also accepts modules that Zephyr imports, which `west update <module>` refuses in a terminal.
 - **West Update** fetches everything in the manifest.
+- The filter looks at names and folders. Type `hal/` to see all HALs.
 
-The command `Zephyr IDE: West Update Selected Modules` offers the same choice without the panel.
+The command `Zephyr IDE: West Update Selected Modules` offers the same choice without the panel. The button next to **West Update** in the sidebar runs it too.
+
+Only one west update runs at a time in a workspace. If you start another one, you are told that one is already running.
 
 ![Configured Workspace Panel](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/configured_workspace_panel.png)
 

@@ -1494,5 +1494,12 @@
   "No toolchains declared in .vscode/zephyr-ide.json. Run 'Modify Required Toolchains (zephyr-ide.json)' first.": "No hay cadenas de herramientas declaradas en .vscode/zephyr-ide.json. Ejecute primero \"Modificar cadenas de herramientas obligatorias (zephyr-ide.json)\".",
   "Only run commands you understand, from a workspace you trust.": "Ejecute solo comandos que comprenda y de un área de trabajo en la que confíe.",
   "Run `Zephyr IDE: Set Up West Environment` first.": "Ejecute primero `Zephyr IDE: Set Up West Environment`.",
-  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "zephyr-ide.json quiere ejecutar comandos de terminal adicionales. Ejecute solo comandos que comprenda y asegúrese de confiar en el origen de esta área de trabajo."
+  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "zephyr-ide.json quiere ejecutar comandos de terminal adicionales. Ejecute solo comandos que comprenda y asegúrese de confiar en el origen de esta área de trabajo.",
+  "A west update is already running in this workspace.": "Ya se está ejecutando una actualización de west en este espacio de trabajo.",
+  "The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.": "La carpeta debe empezar por {0}/, porque west.yml lo define como path-prefix de este proyecto.",
+  "Edit {0} in west.yml": "Editar {0} en west.yml",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Dirección del repositorio Git. También sirve un enlace a una rama, etiqueta o commit en GitHub.",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Introduzca una dirección Git, u owner/name para un repositorio en GitHub.",
+  "Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk.": "Carpeta en el espacio de trabajo de west. West vuelve a descargar el proyecto en una carpeta nueva y deja la antigua en el disco.",
+  "Edit the address and folder of {0}": "Editar la dirección y la carpeta de {0}"
 }

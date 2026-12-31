@@ -17,9 +17,25 @@
   background: var(--vscode-list-hoverBackground);
 }
 
-/* The clickable label fills the row up to the detail text. */
+/* The clickable label fills the row up to the folder or the detail text. */
 .module-list-row vscode-checkbox {
   flex: 1;
+}
+
+.module-list-folder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Fixed widths keep the folders in one column. */
+.module-list-folder,
+.module-list-folder + .module-list-detail {
+  flex: 0 0 33%;
+}
+
+.module-list-folder + .module-list-detail {
+  text-align: right;
 }
 
 .module-list-row > .codicon {

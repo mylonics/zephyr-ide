@@ -23,6 +23,7 @@ import * as vscode from "vscode";
 
 import { parseWestProjects, readRemoteRevision, readWestCheckouts } from "../setup_utilities/modules";
 import { pickWestProjects } from "../setup_utilities/west-module-picker";
+import { startWestUpdate } from "../setup_utilities/west-operations";
 
 suite("West projects", () => {
     test("reads the projects west lists and whether they are downloaded", () => {
@@ -37,6 +38,28 @@ suite("West projects", () => {
             { name: "zephyr", path: "external/zephyr", url: "https://example.com/zephyr", revision: "v4.5.0", downloaded: true },
             { name: "hal_nxp", path: "external/modules/hal/nxp", url: "https://example.com/hal_nxp", revision: "0f7ab2a5b1d3", downloaded: false },
         ]);
+    });
+
+    test("refuses a second update in the same workspace until the first has ended", () => {
+        const original = vscode.window.showWarningMessage;
+        const warnings: string[] = [];
+        (vscode.window as any).showWarningMessage = async (message: string) => { warnings.push(message); };
+        try {
+            const ended = startWestUpdate("/tmp/ws");
+            assert.ok(ended);
+            assert.strictEqual(startWestUpdate("/tmp/ws/"), undefined);
+            assert.strictEqual(warnings.length, 1);
+            startWestUpdate("/tmp/other")?.();
+
+            ended();
+            const next = startWestUpdate("/tmp/ws");
+            assert.ok(next);
+            ended();
+            assert.strictEqual(startWestUpdate("/tmp/ws"), undefined, "ending the first one twice doesn't end the next one");
+            next();
+        } finally {
+            (vscode.window as any).showWarningMessage = original;
+        }
     });
 
     test("offers missing modules first and returns the picked names", async () => {

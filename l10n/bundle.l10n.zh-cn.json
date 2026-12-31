@@ -1494,5 +1494,12 @@
   "No toolchains declared in .vscode/zephyr-ide.json. Run 'Modify Required Toolchains (zephyr-ide.json)' first.": ".vscode/zephyr-ide.json 未声明工具链。请先运行“编辑所需工具链（zephyr-ide.json）”。",
   "Only run commands you understand, from a workspace you trust.": "请仅运行您了解且来自可信工作区的命令。",
   "Run `Zephyr IDE: Set Up West Environment` first.": "请先运行“Zephyr IDE: 配置 west 环境”。",
-  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "zephyr-ide.json 请求运行额外的终端命令。请仅运行您了解的命令，并确认此工作区来源可信。"
+  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "zephyr-ide.json 请求运行额外的终端命令。请仅运行您了解的命令，并确认此工作区来源可信。",
+  "A west update is already running in this workspace.": "此工作区中已有 west update 正在运行。",
+  "The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.": "文件夹必须以 {0}/ 开头，因为 west.yml 将其设为此项目的 path-prefix。",
+  "Edit {0} in west.yml": "编辑 west.yml 中的 {0}",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Git 仓库的地址。也可以使用 GitHub 上分支、标签或提交的链接。",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "请输入 Git 地址，或输入 owner/name 表示 GitHub 上的仓库。",
+  "Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk.": "west 工作区中的文件夹。更改文件夹后，west 会将项目重新下载到新文件夹，并在磁盘上保留旧文件夹。",
+  "Edit the address and folder of {0}": "编辑 {0} 的地址和文件夹"
 }

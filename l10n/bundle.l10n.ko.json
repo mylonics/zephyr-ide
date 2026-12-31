@@ -1494,5 +1494,12 @@
   "No toolchains declared in .vscode/zephyr-ide.json. Run 'Modify Required Toolchains (zephyr-ide.json)' first.": ".vscode/zephyr-ide.json에 선언된 도구 체인이 없습니다. 먼저 '필수 도구 체인 수정(zephyr-ide.json)'을 실행하십시오.",
   "Only run commands you understand, from a workspace you trust.": "이해하는 명령만, 신뢰하는 작업 영역에서 실행하십시오.",
   "Run `Zephyr IDE: Set Up West Environment` first.": "먼저 `Zephyr IDE: Set Up West Environment` 명령(Zephyr IDE: West 환경 설정)을 실행하십시오.",
-  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "zephyr-ide.json에서 추가 터미널 명령을 실행하려고 합니다. 이해하는 명령만 실행하고 이 작업 영역의 출처를 신뢰할 수 있는지 확인하십시오."
+  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "zephyr-ide.json에서 추가 터미널 명령을 실행하려고 합니다. 이해하는 명령만 실행하고 이 작업 영역의 출처를 신뢰할 수 있는지 확인하십시오.",
+  "A west update is already running in this workspace.": "이 작업 영역에서 west update가 이미 실행 중입니다.",
+  "The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.": "west.yml에서 이 프로젝트의 path-prefix로 설정되어 있으므로 폴더는 {0}/(으)로 시작해야 합니다.",
+  "Edit {0} in west.yml": "west.yml에서 {0} 편집",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Git 리포지토리의 주소입니다. GitHub의 브랜치, 태그 또는 커밋 링크도 사용할 수 있습니다.",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Git 주소를 입력하거나, GitHub 리포지토리의 경우 owner/name을 입력하세요.",
+  "Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk.": "west 작업 영역의 폴더입니다. 새 폴더로 바꾸면 west가 프로젝트를 다시 다운로드하고 이전 폴더는 디스크에 남겨 둡니다.",
+  "Edit the address and folder of {0}": "{0}의 주소와 폴더 편집"
 }

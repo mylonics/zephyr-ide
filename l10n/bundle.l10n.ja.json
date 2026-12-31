@@ -1494,5 +1494,12 @@
   "No toolchains declared in .vscode/zephyr-ide.json. Run 'Modify Required Toolchains (zephyr-ide.json)' first.": ".vscode/zephyr-ide.json で宣言されているツールチェーンはありません。最初に「必須ツールチェーンを変更 (zephyr-ide.json)」を実行してください。",
   "Only run commands you understand, from a workspace you trust.": "内容を理解しているコマンドのみを、信頼できるワークスペースから実行してください。",
   "Run `Zephyr IDE: Set Up West Environment` first.": "最初に「Zephyr IDE: West 環境をセットアップ」(`Zephyr IDE: Set Up West Environment`) を実行してください。",
-  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "zephyr-ide.json が追加のターミナル コマンドの実行を求めています。内容を理解しているコマンドのみを実行し、このワークスペースの提供元が信頼できることを確認してください。"
+  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "zephyr-ide.json が追加のターミナル コマンドの実行を求めています。内容を理解しているコマンドのみを実行し、このワークスペースの提供元が信頼できることを確認してください。",
+  "A west update is already running in this workspace.": "このワークスペースでは west update が既に実行中です。",
+  "The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.": "west.yml でこのプロジェクトの path-prefix に設定されているため、フォルダーは {0}/ で始まる必要があります。",
+  "Edit {0} in west.yml": "west.yml の {0} を編集",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Git リポジトリのアドレス。GitHub のブランチ、タグ、コミットへのリンクも使えます。",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Git アドレスを入力するか、GitHub のリポジトリの場合は owner/name を入力してください。",
+  "Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk.": "west ワークスペース内のフォルダー。新しいフォルダーにすると、west はプロジェクトを再度ダウンロードし、古いフォルダーはディスクに残します。",
+  "Edit the address and folder of {0}": "{0} のアドレスとフォルダーを編集"
 }

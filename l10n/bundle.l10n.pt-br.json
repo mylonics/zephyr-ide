@@ -1494,5 +1494,12 @@
   "No toolchains declared in .vscode/zephyr-ide.json. Run 'Modify Required Toolchains (zephyr-ide.json)' first.": "Nenhuma toolchain declarada em .vscode/zephyr-ide.json. Execute 'Modificar Toolchains Obrigatórias (zephyr-ide.json)' primeiro.",
   "Only run commands you understand, from a workspace you trust.": "Execute somente comandos que você entende, de um workspace em que confia.",
   "Run `Zephyr IDE: Set Up West Environment` first.": "Execute `Zephyr IDE: Set Up West Environment` primeiro.",
-  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "O zephyr-ide.json deseja executar comandos de terminal adicionais. Execute somente comandos que você entende e verifique se confia na origem deste workspace."
+  "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.": "O zephyr-ide.json deseja executar comandos de terminal adicionais. Execute somente comandos que você entende e verifique se confia na origem deste workspace.",
+  "A west update is already running in this workspace.": "Uma atualização do west já está em execução neste espaço de trabalho.",
+  "The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.": "A pasta deve começar com {0}/, porque o west.yml define isso como path-prefix deste projeto.",
+  "Edit {0} in west.yml": "Editar {0} no west.yml",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Endereço do repositório Git. Um link para um branch, tag ou commit no GitHub também funciona.",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Insira um endereço Git, ou owner/name para um repositório no GitHub.",
+  "Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk.": "Pasta no espaço de trabalho do west. O west baixa o projeto novamente em uma pasta nova e deixa a antiga no disco.",
+  "Edit the address and folder of {0}": "Editar o endereço e a pasta de {0}"
 }

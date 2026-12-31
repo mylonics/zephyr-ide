@@ -22,6 +22,7 @@ import { validateGitUrl } from "../utilities/utils";
 import { showInputBox } from "../utilities/multistepQuickPick";
 import { GitHubRepository, isLabeledModule, isZephyrModule, listZephyrRepositories, searchRepositories } from "./github-repositories";
 import { UNATTENDED_GIT_ENV } from "./modules";
+import type { ManifestProject, ProjectChange } from "../panels/workspace_panel/west-manifest";
 
 /** A project to add to a west.yml. */
 export interface NewWestProject {
@@ -64,6 +65,14 @@ export function checkProjectPath(folder: string, usedPaths: string[]): string | 
   const contains = (parent: string, child: string) => `${child}/`.toLowerCase().startsWith(`${parent}/`.toLowerCase());
   const other = usedPaths.find(used => contains(used, folder) || contains(folder, used));
   return other && vscode.l10n.t("{0} is already used by another project.", other);
+}
+
+/** `path-prefix` puts the project and its modules below one folder. */
+function checkChangedPath(folder: string, project: Pick<ManifestProject, "path" | "prefix">, usedPaths: string[]): string | undefined {
+  if (folder === project.path) { return undefined; }
+  return project.prefix && !folder.startsWith(`${project.prefix}/`)
+    ? vscode.l10n.t("The folder must start with {0}/, because west.yml sets that as the path-prefix of this project.", project.prefix)
+    : checkProjectPath(folder, usedPaths);
 }
 
 /** The default branch, or undefined when the server doesn't answer. */
@@ -194,18 +203,13 @@ export async function askForWestProject(
   const branch = address.revision ?? await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t("Contacting {0}…", address.url) },
     () => readDefaultBranch(address.url));
-  const revision = await showInputBox({
-    title,
-    prompt: branch ? vscode.l10n.t("Branch, tag or commit of {0}", address.name)
-      : vscode.l10n.t("Branch, tag or commit of {0}. The server did not answer, so check that the address is right.", address.name),
-    value: branch,
-    validate: value => value.trim() && !/\s/.test(value.trim()) ? undefined : vscode.l10n.t("Enter a branch, tag or commit."),
-  });
+  const revision = await askForRevision(title, branch, branch ? vscode.l10n.t("Branch, tag or commit of {0}", address.name)
+    : vscode.l10n.t("Branch, tag or commit of {0}. The server did not answer, so check that the address is right.", address.name));
   if (!revision) { return undefined; }
 
   const isModule = await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t("Contacting {0}…", address.url) },
-    () => Promise.race([isZephyrModule(address.url, revision.trim()), new Promise<undefined>(resolve => setTimeout(resolve, 5000, undefined))]));
+    () => Promise.race([isZephyrModule(address.url, revision), new Promise<undefined>(resolve => setTimeout(resolve, 5000, undefined))]));
 
   // A replacement goes where the build already looks for the module.
   const replaced = imported.find(project => project.name === address.name);
@@ -218,5 +222,51 @@ export async function askForWestProject(
     value: replaced?.path ?? defaultProjectPath(address.name),
     validate: value => checkProjectPath(value.trim(), usedPaths),
   });
-  return folder ? { name: address.name, url: address.url, revision: revision.trim(), path: folder.trim() } : undefined;
+  return folder ? { name: address.name, url: address.url, revision, path: folder.trim() } : undefined;
+}
+
+async function askForRevision(title: string, value: string | undefined, prompt: string): Promise<string | undefined> {
+  const revision = await showInputBox({
+    title,
+    prompt,
+    value,
+    validate: typed => typed.trim() && !/\s/.test(typed.trim()) ? undefined : vscode.l10n.t("Enter a branch, tag or commit."),
+  });
+  return revision?.trim();
+}
+
+/**
+ * Ask the user for another address or folder for a project of the manifest.
+ * @param usedPaths Folders of the other projects.
+ * @returns What is different, or undefined when nothing is or the user cancels.
+ */
+export async function askForProjectChange(project: ManifestProject, usedPaths: string[]): Promise<ProjectChange | undefined> {
+  const title = vscode.l10n.t("Edit {0} in west.yml", project.name);
+  const change: ProjectChange = {};
+  const typed = await showInputBox({
+    title,
+    prompt: vscode.l10n.t("Address of the Git repository. A link to a branch, tag or commit on GitHub works too."),
+    value: project.url,
+    validate: value => value.trim() === project.url || parseRepositoryAddress(value) ? undefined
+      : vscode.l10n.t("Enter a Git address, or owner/name for a repository on GitHub."),
+  });
+  if (!typed) { return undefined; }
+  const address = typed.trim() === project.url ? undefined : parseRepositoryAddress(typed);
+  if (address) {
+    // The other repository may not have the revision.
+    const revision = await askForRevision(title, address.revision ?? project.revision, vscode.l10n.t("Branch, tag or commit of {0}", address.url));
+    if (!revision) { return undefined; }
+    if (address.url !== project.url) { change.url = address.url; }
+    if (revision !== project.revision) { change.revision = revision; }
+  }
+
+  const folder = await showInputBox({
+    title,
+    prompt: vscode.l10n.t("Folder in the west workspace. West downloads the project again into a new folder, and leaves the old one on disk."),
+    value: project.path,
+    validate: value => checkChangedPath(value.trim(), project, usedPaths),
+  });
+  if (!folder) { return undefined; }
+  if (folder.trim() !== project.path) { change.path = folder.trim(); }
+  return Object.keys(change).length ? change : undefined;
 }

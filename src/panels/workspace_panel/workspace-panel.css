@@ -53,7 +53,8 @@
   width: 180px;
 }
 
-.west-project-remove {
+.west-project-actions {
+  display: inline-flex;
   margin-inline-start: auto;
 }
 

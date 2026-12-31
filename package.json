@@ -756,6 +756,11 @@
       ],
       "view/item/context": [
         {
+          "command": "zephyr-ide.west-update-modules",
+          "when": "view == zephyrIdeExtensionSetup && viewItem == westUpdate",
+          "group": "inline"
+        },
+        {
           "command": "zephyr-ide.active-view.kconfig",
           "when": "view == zephyrIdeActiveProject && viewItem =~ /activeProject\\.build.*\\.withKconfig/",
           "group": "inline@1"
@@ -1008,7 +1013,8 @@
       },
       {
         "command": "zephyr-ide.west-update-modules",
-        "title": "%zephyr-ide.west-update-modules.title%"
+        "title": "%zephyr-ide.west-update-modules.title%",
+        "icon": "$(checklist)"
       },
       {
         "command": "zephyr-ide.create-new-west-workspace",

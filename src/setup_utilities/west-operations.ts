@@ -273,6 +273,25 @@ function westUpdateCommand(): string {
   return cmd;
 }
 
+/** West workspaces that are being updated. Updates at the same time fail, because they write to the same repositories. */
+const updating = new Set<string>();
+
+/** Returns a function to call when the update has ended. If another one is still running, tells the user and returns undefined. */
+export function startWestUpdate(setupPath: string): (() => void) | undefined {
+  const workspace = path.resolve(setupPath);
+  if (updating.has(workspace)) {
+    void vscode.window.showWarningMessage(vscode.l10n.t("A west update is already running in this workspace."));
+    return undefined;
+  }
+  updating.add(workspace);
+  let running = true;
+  return () => {
+    // The caller may call this twice, and another update may have started since.
+    if (running) { updating.delete(workspace); }
+    running = false;
+  };
+}
+
 export async function westUpdate(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, solo = true) {
   const setupState = await getSetupStateOrNotify(context, wsConfig, "West Update");
   if (!setupState) {
@@ -393,6 +412,16 @@ export async function westUpdateSelected(context: vscode.ExtensionContext, wsCon
   }
   if (!names?.length || !names.every(name => VALID_MODULE_NAME.test(name))) { return; }
 
+  const updateEnded = startWestUpdate(setupState.setupPath);
+  if (!updateEnded) { return; }
+  try {
+    await updateSelected(context, wsConfig, globalConfig, setupState, names);
+  } finally {
+    updateEnded();
+  }
+}
+
+async function updateSelected(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, setupState: SetupState, names: string[]) {
   try {
     if (!await updateWestProjects(setupState, names)) {
       notifyError("West Update", vscode.l10n.t("Could not update {0}. Check the Zephyr IDE output for details.", names.join(", ")));
@@ -591,6 +620,11 @@ export async function westUpdateWithRequirements(context: vscode.ExtensionContex
   const { solo = true, isWorkspaceSetup = false, setupPath } = options;
   const operationTitle = isWorkspaceSetup ? "Workspace Setup" : "West Update";
   const operationName = isWorkspaceSetup ? "Workspace setup" : "West update";
+  const updateEnded = startWestUpdate(wsConfig.activeSetupState?.setupPath ?? "");
+  if (!updateEnded) {
+    progressTracker?.failStep('west-update', 'Another west update is running');
+    return false;
+  }
   try {
     // Add setup-specific output messages
     if (isWorkspaceSetup) {
@@ -627,6 +661,8 @@ export async function westUpdateWithRequirements(context: vscode.ExtensionContex
       return false;
     }
     progressTracker?.completeStep('python-req');
+    // What follows doesn't touch the modules, and may wait for the user.
+    updateEnded();
 
     // Set context flag for python requirements installation completion (during workspace setup)
     if (isWorkspaceSetup) {
@@ -682,6 +718,8 @@ export async function westUpdateWithRequirements(context: vscode.ExtensionContex
     }
     notifyError(operationTitle, vscode.l10n.t("{0} failed unexpectedly: {1}", operationName, detail));
     return false;
+  } finally {
+    updateEnded();
   }
 }
 
