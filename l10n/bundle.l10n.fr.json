@@ -1552,5 +1552,6 @@
   "Ask": "Demander",
   "Download without asking": "Télécharger sans demander",
   "Don't look for missing modules": "Ne pas rechercher les modules manquants",
-  "Tab indents. Press Esc first to move on with Tab.": "Tab met en retrait. Appuyez d'abord sur Échap pour continuer avec Tab."
+  "Tab indents. Press Esc first to move on with Tab.": "Tab met en retrait. Appuyez d'abord sur Échap pour continuer avec Tab.",
+  "A west update is already running in this workspace.": "Une mise à jour west est déjà en cours dans cet espace de travail."
 }

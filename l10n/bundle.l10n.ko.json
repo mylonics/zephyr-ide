@@ -1552,5 +1552,6 @@
   "Ask": "묻기",
   "Download without asking": "묻지 않고 다운로드",
   "Don't look for missing modules": "누락된 모듈을 찾지 않음",
-  "Tab indents. Press Esc first to move on with Tab.": "Tab 키는 들여쓰기를 합니다. Tab 키로 다음 항목으로 이동하려면 먼저 Esc 키를 누르세요."
+  "Tab indents. Press Esc first to move on with Tab.": "Tab 키는 들여쓰기를 합니다. Tab 키로 다음 항목으로 이동하려면 먼저 Esc 키를 누르세요.",
+  "A west update is already running in this workspace.": "이 작업 영역에서 west update가 이미 실행 중입니다."
 }

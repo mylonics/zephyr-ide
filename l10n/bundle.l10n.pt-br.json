@@ -1552,5 +1552,6 @@
   "Ask": "Perguntar",
   "Download without asking": "Baixar sem perguntar",
   "Don't look for missing modules": "Não procurar módulos ausentes",
-  "Tab indents. Press Esc first to move on with Tab.": "Tab recua o texto. Pressione Esc antes para avançar com Tab."
+  "Tab indents. Press Esc first to move on with Tab.": "Tab recua o texto. Pressione Esc antes para avançar com Tab.",
+  "A west update is already running in this workspace.": "Uma atualização do west já está em execução neste espaço de trabalho."
 }

@@ -1552,5 +1552,6 @@
   "Ask": "確認する",
   "Download without asking": "確認せずにダウンロードする",
   "Don't look for missing modules": "不足しているモジュールを検索しない",
-  "Tab indents. Press Esc first to move on with Tab.": "Tab キーはインデントに使われます。Tab キーで次に移動するには、先に Esc キーを押してください。"
+  "Tab indents. Press Esc first to move on with Tab.": "Tab キーはインデントに使われます。Tab キーで次に移動するには、先に Esc キーを押してください。",
+  "A west update is already running in this workspace.": "このワークスペースでは west update が既に実行中です。"
 }
