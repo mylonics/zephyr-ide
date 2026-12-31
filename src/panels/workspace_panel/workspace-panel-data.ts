@@ -15,6 +15,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import type { WestModule } from "../../setup_utilities/modules";
+
 /**
  * Workspace readiness taxonomy surfaced to the UI.
  * - 'not-initialized': no SetupState marked initialized for the panel target.
@@ -110,6 +112,11 @@ export interface SetupProgressData {
   message?: string;
 }
 
+/** Sent as `westModules`. `modules` is missing when west can't list them. */
+export interface WestModulesData {
+  modules?: WestModule[];
+}
+
 /**
  * Commands that the Lit webview can post to the extension host. The string
  * union narrows message payloads and makes adding a new action impossible to
@@ -132,7 +139,8 @@ export type WorkspacePanelCommand =
   | 'setupWestEnvironment'
   | 'westInit'
   | 'westUpdate'
-  | 'westUpdateModules'
+  | 'updateModules'
+  | 'reloadModules'
   | 'westConfig'
   | 'workspaceSetupFromGit'
   | 'workspaceSetupFromWestGit'

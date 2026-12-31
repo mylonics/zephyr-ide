@@ -3,6 +3,7 @@
  * Base styles (status, buttons, info-box, etc.) are inherited from webview-base.css.
  */
 @import url("../webview_shared/webview-base.css");
+@import url("../webview_shared/module-list.css");
 
 /* ===================================================================
    Activation banner (non-active workspace)

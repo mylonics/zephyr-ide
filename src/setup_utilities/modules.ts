@@ -16,11 +16,14 @@ limitations under the License.
 */
 
 import * as vscode from "vscode";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import * as fs from "fs-extra";
 import * as path from "upath";
 
 import { executeShellCommandInPythonEnv, findDefinitionFile, loadYamlFile, SAMPLE_DEFINITION_FILENAMES } from "../utilities/utils";
 import { outputInfo, outputWarning, outputError, outputCommandFailure, showOutput } from "../utilities/output";
+import { isCommitHash } from "../utilities/west-revision";
 import { SetupState, formatZephyrVersion } from "./types";
 import { parseWestConfigManifest } from "./west-config-parser";
 
@@ -129,14 +132,59 @@ export function parseWestProjects(lines: string[]): WestProject[] {
     .map(([name, cloned, revision, ...rest]) => ({ name, path: rest.join("|"), revision, downloaded: cloned === "cloned" }));
 }
 
-/** The active projects of the west manifest. Tells the user and returns undefined when west can't list them. */
-export async function listWestProjects(setupState: SetupState): Promise<WestProject[] | undefined> {
+/**
+ * The active projects of the west manifest, or undefined when west can't list them.
+ * @param notify Also tell the user about a failure.
+ */
+export async function listWestProjects(setupState: SetupState, notify = true): Promise<WestProject[] | undefined> {
   const outcome = await executeWestList(setupState, WEST_PROJECT_FORMAT);
   if (!outcome.ok) {
-    notifyWestListFailure(outcome.needsWestUpdate);
+    if (notify) { notifyWestListFailure(outcome.needsWestUpdate); }
     return undefined;
   }
   return parseWestProjects(outcome.lines);
+}
+
+/** A project of the west manifest, compared with what is on disk. */
+export interface WestModule extends WestProject {
+  /** The checked out commit. Missing when the module isn't downloaded or git can't tell. */
+  head?: string;
+  /** Whether `head` is the revision in the manifest. Unknown for a branch, or for a tag that wasn't fetched. */
+  matches?: boolean;
+}
+
+/** Find out which commit each project has checked out, and whether the manifest asks for it. */
+export async function readWestCheckouts(setupPath: string, projects: WestProject[]): Promise<WestModule[]> {
+  return Promise.all(projects.map(async project => {
+    if (!project.downloaded) { return project; }
+    const folder = path.join(setupPath, project.path);
+    const head = await readHead(folder);
+    if (!head) { return project; }
+    const wanted = await wantedCommit(folder, project.revision);
+    return { ...project, head, matches: wanted ? wanted === head : undefined };
+  }));
+}
+
+async function wantedCommit(folder: string, revision: string): Promise<string | undefined> {
+  if (isCommitHash(revision)) { return revision.toLowerCase(); }
+  return await resolveCommit(folder, `refs/tags/${revision}`)
+    // West also accepts shortened commit hashes.
+    ?? (/^[0-9a-f]{7,}$/i.test(revision) ? resolveCommit(folder, revision) : undefined);
+}
+
+async function readHead(folder: string): Promise<string | undefined> {
+  // West checks out a commit rather than a branch, so this file already has the answer for nearly all modules.
+  const head = (await fs.readFile(path.join(folder, ".git", "HEAD"), "utf8").catch(() => "")).trim();
+  return isCommitHash(head) ? head : resolveCommit(folder, "HEAD");
+}
+
+async function resolveCommit(folder: string, ref: string): Promise<string | undefined> {
+  try {
+    const { stdout } = await promisify(execFile)("git", ["rev-parse", "--quiet", "--verify", `${ref}^{commit}`], { cwd: folder, windowsHide: true });
+    return stdout.trim();
+  } catch {
+    return undefined; // There is no such ref, or it isn't a git repository.
+  }
 }
 
 /**

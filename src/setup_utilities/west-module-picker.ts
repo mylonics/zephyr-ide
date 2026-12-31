@@ -18,6 +18,7 @@ import * as fs from "fs-extra";
 import * as yaml from "js-yaml";
 import * as vscode from "vscode";
 import { zephyrHals } from "../defines";
+import { shortRevision } from "../utilities/west-revision";
 import { WestProject } from "./modules";
 
 /** Names a project's own west.yml offers to a `name-allowlist`. */
@@ -77,9 +78,4 @@ export async function pickWestProjects(projects: WestProject[]): Promise<string[
     placeHolder: vscode.l10n.t("Check the modules to download or update to the revision in the manifest"),
   });
   return picks?.map(pick => pick.label);
-}
-
-/** Commit hashes are too long to show in full. Tags and branches are kept. */
-function shortRevision(revision: string): string {
-  return /^[0-9a-f]{40,}$/i.test(revision) ? revision.slice(0, 10) : revision;
 }

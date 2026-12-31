@@ -82,7 +82,14 @@ Once configured, the workspace panel will display your workspace information and
 - The **Text** tab is the file itself. Mistakes are listed below it as you type, and the file can't be saved until they are fixed.
 - **Save** writes the file. **Save and West Update** also fetches the changes.
 
-Below the file, **West Update** fetches everything in the manifest. **Update Modules…** lets you pick, which is faster when you only added one module or when one download failed. It also accepts modules that Zephyr imports, which `west update <module>` refuses in a terminal.
+**Modules** lists what the manifest asks for, compared with what is on disk:
+
+- A check mark means that the module is at the revision in the manifest. Other modules are listed first. They are not downloaded yet, or have another commit checked out.
+- For a branch, only the server knows the latest commit, so it never gets a check mark. The same goes for a tag that west fetched without its name, for example with `clone-depth`.
+- **Update Selected** fetches only the modules you check, which is faster when you added one module or when one download failed. It also accepts modules that Zephyr imports, which `west update <module>` refuses in a terminal.
+- **West Update** fetches everything in the manifest.
+
+The command `Zephyr IDE: West Update Selected Modules` offers the same choice without the panel.
 
 ![Configured Workspace Panel](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/configured_workspace_panel.png)
 

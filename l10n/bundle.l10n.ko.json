@@ -1508,6 +1508,12 @@
   "Check the modules to download or update to the revision in the manifest": "다운로드하거나 매니페스트의 리비전으로 업데이트할 모듈을 선택하세요",
   "Could not update {0}. Check the Zephyr IDE output for details.": "{0}을(를) 업데이트할 수 없습니다. 자세한 내용은 Zephyr IDE 출력을 확인하십시오.",
   "Updated {0}": "{0} 업데이트 완료",
-  "Pick the modules to download or update, instead of updating all of them.": "모든 모듈을 업데이트하는 대신 다운로드하거나 업데이트할 모듈을 선택합니다.",
-  "Update Modules…": "모듈 업데이트…"
+  "{0} · Not downloaded": "{0} · 다운로드되지 않음",
+  "{0} · Checked out: {1}": "{0} · 체크아웃됨: {1}",
+  "Reading the modules…": "모듈을 읽는 중…",
+  "{0} modules, {1} not downloaded.": "모듈 {0}개, 다운로드되지 않음 {1}개.",
+  "A check mark means that a module is at the revision in the manifest.": "확인 표시는 모듈이 매니페스트의 리비전과 일치함을 의미합니다.",
+  "Download the selected modules, or bring them to the revision in the manifest.": "선택한 모듈을 다운로드하거나 매니페스트의 리비전으로 맞춥니다.",
+  "Update Selected ({0})": "선택 항목 업데이트({0})",
+  "West can't list the modules. If Zephyr isn't downloaded yet, run West Update.": "west가 모듈을 나열할 수 없습니다. Zephyr가 아직 다운로드되지 않았다면 West Update를 실행하세요."
 }
