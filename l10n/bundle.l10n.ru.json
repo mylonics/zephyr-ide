@@ -1551,5 +1551,6 @@
   "What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again.": "Что делать, если сборка завершилась ошибкой из-за отсутствия модулей west. При загрузке они при необходимости добавляются в name-allowlist в west.yml, и сборка запускается снова.",
   "Ask": "Спрашивать",
   "Download without asking": "Загружать без запроса",
-  "Don't look for missing modules": "Не искать недостающие модули"
+  "Don't look for missing modules": "Не искать недостающие модули",
+  "Tab indents. Press Esc first to move on with Tab.": "Tab добавляет отступ. Чтобы перейти дальше клавишей Tab, сначала нажмите Esc."
 }

@@ -22,7 +22,7 @@ import * as vscode from "vscode";
 import * as yaml from "js-yaml";
 import { addProject, checkWestManifest, manifestProjects, removeProject, setModules, setRevision } from "../panels/workspace_panel/west-manifest";
 import { importableModules } from "../setup_utilities/west-module-picker";
-import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from "../panels/workspace_panel/west-yml-draft";
+import { indentLines, isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from "../panels/workspace_panel/west-yml-draft";
 import { WorkspacePanel } from "../panels/workspace_panel/WorkspacePanel";
 
 suite("west.yml editor", () => {
@@ -60,6 +60,29 @@ suite("west.yml editor", () => {
       const back = onContent(failed, "a\n");
       assert.strictEqual(back.error, undefined);
       assert.strictEqual(back.text, "a\nmine\n");
+    });
+  });
+
+  suite("indentation", () => {
+    const text = "a:\n  - b\n\n    c\nd\n";
+    const apply = (from: string, to: string, remove = false) => {
+      const change = indentLines(text, text.indexOf(from), text.indexOf(to), remove);
+      return text.slice(0, change.from) + change.lines + text.slice(change.to);
+    };
+
+    test("Tab indents every selected line and keeps the text", () => {
+      assert.strictEqual(apply("- b", "c\n"), "a:\n    - b\n\n      c\nd\n");
+      assert.strictEqual(apply("a:", "  - b"), "  a:\n  - b\n\n    c\nd\n", "the line after the selection stays");
+    });
+
+    test("Shift+Tab removes one level", () => {
+      assert.strictEqual(apply("- b", "d", true), "a:\n- b\n\n  c\nd\n");
+      assert.strictEqual(apply("d", "d", true), text);
+    });
+
+    test("works at the edges of the file", () => {
+      assert.deepStrictEqual(indentLines("\na", 0, 0, false), { from: 0, to: 0, lines: "" });
+      assert.deepStrictEqual(indentLines("  a", 3, 3, true), { from: 0, to: 3, lines: "a" });
     });
   });
 
