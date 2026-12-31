@@ -38,7 +38,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # For pull_request events github.ref resolves to refs/pull/NNN/merge,
           # a virtual ref that disappears once the PR is merged.  Using the
@@ -48,7 +48,7 @@ jobs:
           ref: ${{ inputs.branch || github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: "22.x"
           cache: "npm"

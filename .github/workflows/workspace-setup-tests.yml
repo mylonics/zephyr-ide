@@ -129,12 +129,12 @@ jobs:
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch || github.ref }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: "22.x"
           cache: "npm"
@@ -147,7 +147,7 @@ jobs:
       # (running in parallel) won't see it until their own run, but every
       # subsequent workflow run on this platform hits a warm cache.
       - name: Cache Zephyr SDK toolchains
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.zephyr_ide/toolchains
           key: zephyr-sdk-${{ runner.os }}-${{ env.ZEPHYR_IDE_TEST_SDK_VERSION }}
@@ -220,7 +220,7 @@ jobs:
       # existing in the raw job log.
       - name: Upload test result artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: workspace-test-results-${{ matrix.platform }}-${{ matrix.test_type }}
           path: test-results/
