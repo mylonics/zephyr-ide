@@ -304,6 +304,65 @@ function withoutInterfaceConfig(file: string): string[] {
   }
 }
 
+/** One step of the OpenOCD setup: a Tcl command, and the config file it loads, if any. */
+interface OpenOcdStep {
+  command: string;
+  file?: string;
+}
+
+const loadConfigFile = (file: string): OpenOcdStep => ({ command: `script {${file}}`, file });
+
+/** Probes that name their transports differently (hla_swd) and pick one themselves. */
+const OWN_TRANSPORT_PROBE = /^interface\/(stlink|nulink|ti-icdi)/;
+
+/**
+ * Order the OpenOCD setup of a board like Zephyr's openocd runner does: config
+ * files first, then the `--cmd-pre-init` commands.
+ *
+ * When the user chose a probe, it replaces the one that the board sets up.
+ */
+function orderOpenOcdSteps(boardFiles: string[], boardCommands: string[], userFiles: string[]): OpenOcdStep[] {
+  const steps = [
+    ...boardFiles.map(loadConfigFile),
+    ...boardCommands.map(command => ({ command, file: command.match(/^source\s+\[find\s+([^\]\s]+\.cfg)\]$/i)?.[1] })),
+  ];
+  const probe = userFiles.filter(file => file.startsWith("interface/"));
+  const other = userFiles.filter(file => !probe.includes(file));
+  const withoutBoardProbe = (step: OpenOcdStep): OpenOcdStep[] => {
+    if (!step.file) {
+      return step.command.startsWith("transport select") && OWN_TRANSPORT_PROBE.test(probe[0]) ? [] : [step];
+    }
+    const files = withoutInterfaceConfig(step.file);
+    return files.includes(step.file) ? [step] : files.map(loadConfigFile);
+  };
+  return [
+    ...probe.map(loadConfigFile),
+    ...(probe.length > 0 ? steps.flatMap(withoutBoardProbe) : steps),
+    ...other.map(loadConfigFile),
+  ];
+}
+
+/**
+ * Spread the steps over the fields that cortex-debug has for them, in order:
+ * commands before the config files, the config files, and commands after them.
+ *
+ * `configFiles` gets the last files that directly follow each other.
+ * cortex-debug needs at least one, and it sets up thread awareness right after
+ * them, so the target must exist by then.
+ */
+function toCortexDebugOpenOcdFields(steps: OpenOcdStep[]) {
+  let end = steps.length;
+  while (end > 0 && !steps[end - 1].file) { end--; }
+  let start = end;
+  while (start > 0 && steps[start - 1].file) { start--; }
+  const commands = (part: OpenOcdStep[]) => part.length > 0 ? part.map(step => step.command) : undefined;
+  return {
+    openOCDPreConfigLaunchCommands: commands(steps.slice(0, start)),
+    configFiles: end > start ? steps.slice(start, end).map(step => step.file!) : undefined,
+    openOCDLaunchCommands: commands(steps.slice(end)),
+  };
+}
+
 /**
  * Build a cortex-debug `vscode.DebugConfiguration` from a parsed runners.yaml.
  * Returns undefined when the runner cannot be mapped to a cortex-debug
@@ -375,6 +434,7 @@ export function buildCortexDebugConfig(
     case "openocd": {
       const configFilesFromRunners: string[] = [];
       const configFilesFromUser: string[] = [];
+      const boardCommands: string[] = [];
       const searchDir: string[] = [];
       let enableRtt = false;
       let rttPort: number | undefined;
@@ -407,19 +467,10 @@ export function buildCortexDebugConfig(
           } else if (a.startsWith("--openocd-search=")) {
             searchDir.push(a.slice("--openocd-search=".length));
           } else if (a === "--cmd-pre-init") {
-            // Zephyr boards often load cfg files via:
-            //   --cmd-pre-init "source [find interface/jlink.cfg]"
-            // Extract those cfg paths so they become cortex-debug configFiles.
             const next = args[i + 1];
-            if (next) {
-              const m = next.match(/^source\s+\[find\s+([^\]\s]+\.cfg)\]$/i);
-              if (m) { dest.push(m[1]); }
-              i++;
-            }
+            if (next) { boardCommands.push(next); i++; }
           } else if (a.startsWith("--cmd-pre-init=")) {
-            const val = a.slice("--cmd-pre-init=".length);
-            const m = val.match(/^source\s+\[find\s+([^\]\s]+\.cfg)\]$/i);
-            if (m) { dest.push(m[1]); }
+            boardCommands.push(a.slice("--cmd-pre-init=".length));
           } else if (a === "--enable-rtt") {
             enableRtt = true;
           } else if (a === "--rtt-port") {
@@ -444,30 +495,24 @@ export function buildCortexDebugConfig(
       parseSingleArgList(userArgsList, configFilesFromUser);
 
       // Like `west debug`, use the board's support/openocd.cfg when
-      // runners.yaml names no config file.
-      if (configFilesFromRunners.length === 0 && runnersYaml.boardDir) {
-        const boardConfig = [
-          path.join(runnersYaml.boardDir, "support", "openocd.cfg"),
-          path.join(runnersYaml.boardDir, "openocd.cfg"),
-        ].find(file => fs.existsSync(file));
-        if (boardConfig) { configFilesFromRunners.push(boardConfig); }
+      // runners.yaml names no config file, and let config files load others
+      // from the support folder.
+      if (runnersYaml.boardDir) {
+        const supportDir = path.join(runnersYaml.boardDir, "support");
+        if (configFilesFromRunners.length === 0) {
+          const boardConfig = [supportDir, runnersYaml.boardDir]
+            .map(dir => path.join(dir, "openocd.cfg"))
+            .find(file => fs.existsSync(file));
+          if (boardConfig) { configFilesFromRunners.push(boardConfig); }
+        }
+        if (fs.existsSync(supportDir)) { searchDir.push(supportDir); }
       }
 
-      // When the user picked a probe (e.g. interface/stlink.cfg), the board's
-      // own interface must not be loaded as well.
-      const effectiveFromRunners = configFilesFromUser.some(f => f.startsWith("interface/"))
-        ? configFilesFromRunners.flatMap(withoutInterfaceConfig)
-        : configFilesFromRunners;
-
-      // Final merged configFiles: OpenOCD requires interface/ files before
-      // target/ files or the transport won't be selected. Sort accordingly,
-      // preserving relative order within each group.
-      const allConfigFiles = [...effectiveFromRunners, ...configFilesFromUser];
-      const configFiles = [
-        ...allConfigFiles.filter(f => f.startsWith("interface/")),
-        ...allConfigFiles.filter(f => !f.startsWith("interface/")),
-      ];
-      if (configFiles.length) { cfg.configFiles = configFiles; }
+      const setup = toCortexDebugOpenOcdFields(
+        orderOpenOcdSteps(configFilesFromRunners, boardCommands, configFilesFromUser));
+      for (const [key, value] of Object.entries(setup)) {
+        if (value) { cfg[key] = value; }
+      }
       // Merge args-derived and runners.yaml-derived search directories,
       // deduping while preserving first-seen order.
       const mergedSearch = [

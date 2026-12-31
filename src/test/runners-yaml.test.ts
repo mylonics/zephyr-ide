@@ -484,6 +484,56 @@ domains:
                 ["interface/stlink.cfg", "target/other.cfg"],
             );
         });
+
+        test("runs the board's setup commands in the order that Zephyr does", () => {
+            // What boards/common/openocd-nrf5.board.cmake writes.
+            const nrf52 = [
+                "--cmd-pre-init", "set WORKAREASIZE 0x4000",
+                "--cmd-pre-init", "source [find interface/jlink.cfg]",
+                "--cmd-pre-init", "transport select swd",
+                "--cmd-pre-init=source [find target/nrf52.cfg]",
+            ];
+            const setupOf = (args: string[], userArgs?: string[], boardDir?: string) => {
+                const cfg = buildCortexDebugConfig({ runners: ["openocd"], args: { openocd: args }, boardDir }, "openocd", { userArgs })!;
+                return [cfg.openOCDPreConfigLaunchCommands, cfg.configFiles, cfg.openOCDLaunchCommands];
+            };
+            assert.deepStrictEqual(setupOf(nrf52), [
+                ["set WORKAREASIZE 0x4000", "source [find interface/jlink.cfg]", "transport select swd"],
+                ["target/nrf52.cfg"],
+                undefined,
+            ]);
+            // The chosen probe comes first. ST-Link picks its own transport.
+            assert.deepStrictEqual(setupOf(nrf52, ["--openocd-config", "interface/cmsis-dap.cfg"]), [
+                ["script {interface/cmsis-dap.cfg}", "set WORKAREASIZE 0x4000", "transport select swd"],
+                ["target/nrf52.cfg"],
+                undefined,
+            ]);
+            assert.deepStrictEqual(setupOf(nrf52, ["--openocd-config", "interface/stlink.cfg"]), [
+                ["script {interface/stlink.cfg}", "set WORKAREASIZE 0x4000"],
+                ["target/nrf52.cfg"],
+                undefined,
+            ]);
+
+            // Raspberry Pi Pico 2: support/openocd.cfg defines the last command.
+            const support = path.join(dir, "support", "openocd.cfg");
+            writeFile(support, "proc set_adapter_speed_if_not_set { speed } {}\n");
+            assert.deepStrictEqual(setupOf([
+                "--cmd-pre-init", "source [find interface/cmsis-dap.cfg]",
+                "--cmd-pre-init", "source [find target/rp2350.cfg]",
+                "--cmd-pre-init", "set_adapter_speed_if_not_set 5000",
+            ], undefined, dir), [
+                undefined,
+                [support, "interface/cmsis-dap.cfg", "target/rp2350.cfg"],
+                ["set_adapter_speed_if_not_set 5000"],
+            ]);
+        });
+
+        test("lets config files load others from the board's support folder", () => {
+            const cfg = buildCortexDebugConfig({
+                runners: ["openocd"], args: { openocd: [] }, boardDir: dir, openocdSearch: ["/share/openocd"],
+            }, "openocd");
+            assert.deepStrictEqual(cfg?.searchDir, [path.join(dir, "support"), "/share/openocd"]);
+        });
     });
 
     test("buildCortexDebugConfig: BMP defaults interface to swd when no args", () => {
