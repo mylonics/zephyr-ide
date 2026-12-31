@@ -62,6 +62,8 @@ interface PanelData {
   /** "local" = BuildState override wins; "workspace" = JSON value; "none" = no profile set. */
   activeProfileScope?: "local" | "workspace" | "none";
   activeBuildLabel?: string;
+  /** From the active build's runners.yaml: its defaults, and the known runners it doesn't list. */
+  activeBuildRunners?: { flash?: string; debug?: string; unlisted: string[] };
   /** profile name -> list of "<project> / <build>" strings using it */
   usageByName?: Record<string, string[]>;
   /** Mirror of `zephyr-ide.separateBuildDebugProfile` setting. */
@@ -748,11 +750,21 @@ export class RunnerProfileApp extends ZephyrLitElement {
         ? this._renderArgEditor(scope, originalName, slot, bind, bind.runner)
         : nothing}
           ${bind.kind === "auto"
-        ? html`<span class="scope-section-hint">${panelText("Uses runners.yaml defaults.")}</span>`
-        : nothing}
+        ? html`<span class="scope-section-hint">${d.activeBuildRunners?.flash
+          ? panelParts(panelText("Uses {0}, the default flash runner of the active build."), html`<code>${d.activeBuildRunners.flash}</code>`)
+          : panelText("Uses runners.yaml defaults.")}</span>`
+        : this._renderUnlistedWarning(originalName, bind)}
         </div>
       </div>
     `;
+  }
+
+  /** The active profile picks a runner that the active build's board doesn't support. */
+  private _renderUnlistedWarning(profileName: string, bind: ProfileBind) {
+    const d = this._data!;
+    return d.activeProfileName === profileName && bind.runner && d.activeBuildRunners?.unlisted.includes(bind.runner)
+      ? html`<span class="no-launch-warning">${panelText("The active build does not list {0} in runners.yaml, so it may not work with this board.", bind.runner)}</span>`
+      : nothing;
   }
 
   private _renderSlotField(label: string, value: string | undefined, onChange: (e: Event) => void, options: unknown) {
@@ -820,17 +832,19 @@ export class RunnerProfileApp extends ZephyrLitElement {
         : nothing}
           ${bind.kind === "auto" && slot === "buildDebug"
         ? html`<span class="scope-section-hint">${panelParts(panelText("Falls back to the {0} slot."), html`<strong>${panelText("Debug")}</strong>`)}</span>`
-        : bind.kind === "auto" && slot === "debug" && !d.separateBuildDebugProfile
-          ? html`<span class="scope-section-hint">${panelText("Uses runners.yaml defaults. Drives both Debug and Build & Debug.")}</span>`
-          : bind.kind === "auto"
-            ? html`<span class="scope-section-hint">${panelText("Uses runners.yaml defaults.")}</span>`
-            : bind.kind === "launch" && launchConfigNames.length === 0 && !missingLaunch
-              ? html`<span class="no-launch-warning">${panelText("No launch.json configs detected.")}</span>`
-              : bind.kind === "cortex-debug"
-                ? html`<span class="scope-section-hint">${panelText("elf, gdb, and target auto-resolved from runners.yaml. RTT and probe selections are structured fields applied on top.")}</span>`
-                : bind.kind === "west-debug"
-                  ? html`<span class="scope-section-hint">${panelParts(panelText("Always uses the {0} bridge — connects cortex-debug as external GDB server."), html`<code>west debugserver</code>`)}</span>`
-                  : nothing}
+        : bind.kind === "auto"
+          ? html`<span class="scope-section-hint">${d.activeBuildRunners?.debug
+            ? panelParts(panelText("Uses {0}, the default debug runner of the active build."), html`<code>${d.activeBuildRunners.debug}</code>`)
+            : panelText("Uses runners.yaml defaults.")}
+            ${slot === "debug" && !d.separateBuildDebugProfile ? panelText("Also used by Build & Debug.") : nothing}</span>`
+          : bind.kind === "launch" && launchConfigNames.length === 0 && !missingLaunch
+            ? html`<span class="no-launch-warning">${panelText("No launch.json configs detected.")}</span>`
+            : bind.kind === "cortex-debug"
+              ? html`<span class="scope-section-hint">${panelText("elf, gdb, and target auto-resolved from runners.yaml. RTT and probe selections are structured fields applied on top.")}</span>`
+              : bind.kind === "west-debug"
+                ? html`<span class="scope-section-hint">${panelParts(panelText("Always uses the {0} bridge — connects cortex-debug as external GDB server."), html`<code>west debugserver</code>`)}</span>`
+                : nothing}
+          ${this._renderUnlistedWarning(originalName, bind)}
         </div>
       </div>
     `;
