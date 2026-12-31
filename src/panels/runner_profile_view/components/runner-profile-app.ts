@@ -587,6 +587,12 @@ export class RunnerProfileApp extends ZephyrLitElement {
                       title="${panelText("Reset to workspace default (discard local override)")}"
                       @click=${() => this._onResetActiveProfileToWorkspace()}></vscode-button>`
             : nothing}
+                <vscode-button secondary icon="json"
+                  title="${panelText("See what Debug and Attach start for this build, without starting it")}"
+                  @click=${() => this.vscodeApi.postMessage({ command: "showDebugConfig" })}
+                  ?disabled=${!d.activeBuildLabel}>
+                  ${panelText("Show debug configuration")}
+                </vscode-button>
               </div>`
         : nothing}
 

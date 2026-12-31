@@ -1463,5 +1463,18 @@
   "Variables": "Variables",
   "{0} set": "{0} définies",
   "Host/Vendor Tools": "Outils hôtes et fournisseur",
-  "Add/Modify/Delete": "Ajouter/Modifier/Supprimer"
+  "Add/Modify/Delete": "Ajouter/Modifier/Supprimer",
+  "Set by: local bind on this build": "Défini par : liaison locale de ce build",
+  "Set by: runner profile \"{0}\"": "Défini par : profil de runner « {0} »",
+  "Set by: nothing, so the board's defaults are used": "Défini par : rien, les valeurs par défaut de la carte sont donc utilisées",
+  "Build: {0}": "Build : {0}",
+  "Debugger: {0}": "Débogueur : {0}",
+  "launch.json has no configuration named \"{0}\".": "launch.json ne contient aucune configuration nommée « {0} ».",
+  "This launch.json configuration is started as it is:": "Cette configuration launch.json est démarrée telle quelle :",
+  "Zephyr IDE first starts this GDB server and waits for its port:": "Zephyr IDE démarre d'abord ce serveur GDB et attend son port :",
+  "Then it starts this debug session:": "Puis il démarre cette session de débogage :",
+  "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE démarre la session de débogage ci-dessous. Vous pouvez aussi la copier dans launch.json.",
+  "Show the configuration of which action?": "Afficher la configuration de quelle action ?",
+  "See what Debug and Attach start for this build, without starting it": "Voir ce que Déboguer et Attacher démarrent pour ce build, sans rien démarrer",
+  "Show debug configuration": "Afficher la configuration de débogage"
 }

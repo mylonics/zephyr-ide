@@ -1463,5 +1463,18 @@
   "Variables": "变量",
   "{0} set": "已设置 {0} 个",
   "Host/Vendor Tools": "主机/厂商工具",
-  "Add/Modify/Delete": "添加/编辑/删除"
+  "Add/Modify/Delete": "添加/编辑/删除",
+  "Set by: local bind on this build": "设置来源：此构建的本机绑定",
+  "Set by: runner profile \"{0}\"": "设置来源：运行器配置“{0}”",
+  "Set by: nothing, so the board's defaults are used": "设置来源：无，使用开发板的默认值",
+  "Build: {0}": "构建：{0}",
+  "Debugger: {0}": "调试器：{0}",
+  "launch.json has no configuration named \"{0}\".": "launch.json 中没有名为“{0}”的配置。",
+  "This launch.json configuration is started as it is:": "此 launch.json 配置将按原样启动：",
+  "Zephyr IDE first starts this GDB server and waits for its port:": "Zephyr IDE 会先启动此 GDB 服务器并等待其端口：",
+  "Then it starts this debug session:": "然后启动此调试会话：",
+  "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE 将启动以下调试会话。你也可以将其复制到 launch.json。",
+  "Show the configuration of which action?": "显示哪个操作的配置？",
+  "See what Debug and Attach start for this build, without starting it": "查看“调试”和“附加调试”会为此构建启动什么，而不实际启动",
+  "Show debug configuration": "显示调试配置"
 }

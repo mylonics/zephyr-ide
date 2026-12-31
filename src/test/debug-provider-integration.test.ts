@@ -47,6 +47,8 @@ import {
     ZEPHYR_IDE_CORTEX_DEBUG_TYPE,
     ZEPHYR_IDE_WEST_DEBUG_TYPE,
 } from "../zephyr_utilities/debug-provider";
+import { describeDebugConfiguration } from "../zephyr_utilities/debug-config-preview";
+import { resolveActiveProjectBuild } from "../project_utilities/project";
 import type { WorkspaceConfig } from "../setup_utilities/types";
 
 const CORTEX_DEBUG_EXTENSION_ID = "marus25.cortex-debug";
@@ -646,5 +648,60 @@ suite("Debug Provider Integration Test Suite", () => {
         } finally {
             fixture.cleanup();
         }
+    });
+
+    suite("Show Debug Configuration", () => {
+        /** Returns the comment lines and the parsed JSON of the shown document. */
+        async function describe(wsConfig: WorkspaceConfig, mode: "debug" | "attach") {
+            const cortex = new ZephyrIdeCortexDebugConfigurationProvider(() => wsConfig, makeFakeContext());
+            const west = new ZephyrIdeWestDebugConfigurationProvider(() => wsConfig, makeFakeContext());
+            for (const provider of [cortex, west]) {
+                (provider as any).spawnAndAttachDebugServer = () => assert.fail("a preview must not start a GDB server");
+            }
+            const text = await describeDebugConfiguration(wsConfig, resolveActiveProjectBuild(wsConfig)!, mode, {
+                [ZEPHYR_IDE_CORTEX_DEBUG_TYPE]: cortex,
+                [ZEPHYR_IDE_WEST_DEBUG_TYPE]: west,
+            });
+            assert.ok(text);
+            const lines = text.split("\n");
+            return {
+                comments: lines.filter(l => l.startsWith("//")).join("\n"),
+                config: JSON.parse(lines.filter(l => !l.startsWith("//")).join("\n")),
+            };
+        }
+
+        test("without a profile -> the same configuration that Debug starts", async () => {
+            const fixture = setupRealWorkspace({ runnersYamlContents: NRF_RUNNERS_YAML });
+            try {
+                const { comments, config } = await describe(fixture.wsConfig, "debug");
+                const provider = new ZephyrIdeCortexDebugConfigurationProvider(() => fixture.wsConfig, makeFakeContext());
+                assert.deepStrictEqual(config, JSON.parse(JSON.stringify(await provider.resolveDebugConfiguration(
+                    vscode.workspace.workspaceFolders?.[0],
+                    { name: "Zephyr IDE: Debug", type: ZEPHYR_IDE_CORTEX_DEBUG_TYPE, request: "launch" } as vscode.DebugConfiguration,
+                ))));
+                assert.strictEqual(config.servertype, "jlink");
+                assert.match(comments, /blinky \/ build/);
+                assert.match(comments, /the board's defaults/);
+
+                assert.strictEqual((await describe(fixture.wsConfig, "attach")).config.request, "attach");
+            } finally {
+                fixture.cleanup();
+            }
+        });
+
+        test("west debugserver -> lists the server command instead of running it", async () => {
+            const fixture = setupRealWorkspace({ runnersYamlContents: NRF_RUNNERS_YAML });
+            try {
+                fixture.wsConfig.activeSetupState = { setupPath: fixture.rootPath } as any;
+                fixture.wsConfig.projectStates["blinky"].buildStates!["build"] = { localBinds: { debug: "west-debug:nrfjprog" } } as any;
+                const { comments, config } = await describe(fixture.wsConfig, "debug");
+                assert.match(comments, /west debugserver --runner nrfjprog --build-dir .*blinky[\\/]build$/m);
+                assert.match(comments, /local bind/);
+                assert.strictEqual(config.servertype, "external");
+                assert.strictEqual(config.gdbTarget, "localhost:<port>");
+            } finally {
+                fixture.cleanup();
+            }
+        });
     });
 });

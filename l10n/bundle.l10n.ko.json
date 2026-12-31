@@ -1463,5 +1463,18 @@
   "Variables": "변수",
   "{0} set": "{0}개 설정됨",
   "Host/Vendor Tools": "호스트/공급업체 도구",
-  "Add/Modify/Delete": "추가/수정/삭제"
+  "Add/Modify/Delete": "추가/수정/삭제",
+  "Set by: local bind on this build": "설정 위치: 이 빌드의 로컬 바인딩",
+  "Set by: runner profile \"{0}\"": "설정 위치: 러너 프로필 \"{0}\"",
+  "Set by: nothing, so the board's defaults are used": "설정 위치: 없음(보드의 기본값 사용)",
+  "Build: {0}": "빌드: {0}",
+  "Debugger: {0}": "디버거: {0}",
+  "launch.json has no configuration named \"{0}\".": "launch.json에 \"{0}\"(이)라는 구성이 없습니다.",
+  "This launch.json configuration is started as it is:": "이 launch.json 구성이 그대로 시작됩니다.",
+  "Zephyr IDE first starts this GDB server and waits for its port:": "Zephyr IDE가 먼저 이 GDB 서버를 시작하고 포트를 기다립니다.",
+  "Then it starts this debug session:": "그런 다음 이 디버그 세션을 시작합니다.",
+  "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE가 아래 디버그 세션을 시작합니다. launch.json에 복사할 수도 있습니다.",
+  "Show the configuration of which action?": "어떤 작업의 구성을 표시할까요?",
+  "See what Debug and Attach start for this build, without starting it": "이 빌드에서 디버그 및 연결이 무엇을 시작하는지 시작하지 않고 봅니다",
+  "Show debug configuration": "디버그 구성 표시"
 }

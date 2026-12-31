@@ -1463,5 +1463,18 @@
   "Variables": "変数",
   "{0} set": "{0} 個設定済み",
   "Host/Vendor Tools": "ホスト/ベンダー ツール",
-  "Add/Modify/Delete": "追加/変更/削除"
+  "Add/Modify/Delete": "追加/変更/削除",
+  "Set by: local bind on this build": "設定元: このビルドのローカル バインド",
+  "Set by: runner profile \"{0}\"": "設定元: ランナー プロファイル \"{0}\"",
+  "Set by: nothing, so the board's defaults are used": "設定元: なし (ボードの既定値を使用)",
+  "Build: {0}": "ビルド: {0}",
+  "Debugger: {0}": "デバッガー: {0}",
+  "launch.json has no configuration named \"{0}\".": "launch.json に \"{0}\" という名前の構成はありません。",
+  "This launch.json configuration is started as it is:": "この launch.json の構成がそのまま起動されます:",
+  "Zephyr IDE first starts this GDB server and waits for its port:": "Zephyr IDE は最初にこの GDB サーバーを起動し、ポートを待ちます:",
+  "Then it starts this debug session:": "次に、このデバッグ セッションを起動します:",
+  "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE は以下のデバッグ セッションを起動します。launch.json にコピーすることもできます。",
+  "Show the configuration of which action?": "どの操作の構成を表示しますか?",
+  "See what Debug and Attach start for this build, without starting it": "このビルドの [デバッグ] と [アタッチ] で起動される内容を、起動せずに表示します",
+  "Show debug configuration": "デバッグ構成を表示"
 }

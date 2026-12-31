@@ -117,6 +117,7 @@ Runner profiles are documented in more detail in [Configuration Settings](config
 - `Zephyr IDE: Build and Flash` - Build first, then flash
 - `Zephyr IDE: Debug` - Start a debug session
 - `Zephyr IDE: Debug Attach` - Attach to a running debug-capable target
+- `Zephyr IDE: Show Debug Configuration` (`zephyr-ide.show-debug-config`) - Show what Debug or Debug Attach starts for the active build, without starting it
 - `Zephyr IDE: Build and Debug` - Build first, then debug
 - `Zephyr IDE: Set Active Sysbuild Image` (`zephyr-ide.set-sysbuild-image`) - Choose which sysbuild image/domain Flash, Debug, and Debug Attach target
 

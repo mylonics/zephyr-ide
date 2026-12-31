@@ -76,7 +76,7 @@ import {
   resolveCanonicalRunner,
   RunnersYaml,
 } from "./runners-yaml";
-import { startWestDebugServer, disposeOnSessionEnd } from "./debug-server-bridge";
+import { startWestDebugServer, disposeOnSessionEnd, westDebugServerArgs } from "./debug-server-bridge";
 import { resolveActiveProjectBuild, askUserForProject, askUserForBuild, getBuildFolder, getProjectFolder, ResolvedProjectBuild } from "../project_utilities/project";
 import { resolveRunnerArgs, RunnerVarContext } from "../project_utilities/runner_profiles";
 import { DebugMode, EffectiveDebugBind, resolveEffectiveDebugBind } from "../project_utilities/debug-bind-resolution";
@@ -191,6 +191,38 @@ interface ZephyrIdeDebugConfig extends vscode.DebugConfiguration {
 }
 
 type ProviderMode = "cortex" | "west";
+
+/** What a Debug action would start; see `previewDebugConfiguration`. */
+export interface DebugPreview {
+  config: vscode.DebugConfiguration;
+  /** The GDB server command that Zephyr IDE would run first, if any. */
+  serverCommand?: string[];
+}
+
+/** The `zephyr-ide-*` configuration for a bind that is not a launch.json entry. */
+export function createDebugConfiguration(effective: EffectiveDebugBind, mode: DebugMode): vscode.DebugConfiguration {
+  const { bind } = effective;
+  const runner = bind.kind === "cortex-debug" || bind.kind === "west-debug" ? bind.runner : undefined;
+  // "Auto" in a profile leaves the choice to west; without a profile the
+  // cortex provider picks the runner.
+  const useWest = bind.kind === "west-debug" || (bind.kind === "auto" && effective.source === "profile");
+  const baseName = mode === "attach" ? "Zephyr IDE: Attach" : "Zephyr IDE: Debug";
+  return {
+    type: useWest ? ZEPHYR_IDE_WEST_DEBUG_TYPE : ZEPHYR_IDE_CORTEX_DEBUG_TYPE,
+    name: runner ? `${baseName} (${runner})` : baseName,
+    request: mode === "attach" ? "attach" : "launch",
+    ...(runner ? { runner } : {}),
+    // Tells the debug provider to look up the profile's `buildDebug` slot too.
+    ...(effective.usedBuildDebugSlot ? { zephyrIdeBuildDebug: true } : {}),
+  };
+}
+
+/** The workspace folder at the Zephyr workspace root (case-insensitive on Windows). */
+export function getDebugWorkspaceFolder(wsConfig: WorkspaceConfig): vscode.WorkspaceFolder | undefined {
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  const normalize = (p: string) => process.platform === "win32" ? p.toLowerCase() : p;
+  return folders.find(f => normalize(f.uri.fsPath) === normalize(wsConfig.rootPath)) ?? folders[0];
+}
 
 /** Inputs shared by the cortex and west debug paths for one session. */
 interface SessionContext {
@@ -813,13 +845,35 @@ export class ZephyrIdeDebugConfigurationProvider
     folder: vscode.WorkspaceFolder | undefined,
     debugConfig: vscode.DebugConfiguration,
   ): Promise<vscode.DebugConfiguration | undefined> {
+    return this.resolve(folder, debugConfig);
+  }
+
+  /**
+   * What `resolveDebugConfiguration` returns, without starting a GDB server or
+   * showing tips. Errors are still shown to the user.
+   */
+  async previewDebugConfiguration(
+    folder: vscode.WorkspaceFolder | undefined,
+    debugConfig: vscode.DebugConfiguration,
+  ): Promise<DebugPreview | undefined> {
+    const preview: Omit<DebugPreview, "config"> = {};
+    const config = await this.resolve(folder, debugConfig, preview);
+    return config && { config, ...preview };
+  }
+
+  /** `preview`, when given, receives what would be started besides the session. */
+  private async resolve(
+    folder: vscode.WorkspaceFolder | undefined,
+    debugConfig: vscode.DebugConfiguration,
+    preview?: Omit<DebugPreview, "config">,
+  ): Promise<vscode.DebugConfiguration | undefined> {
     const cfg = debugConfig as ZephyrIdeDebugConfig;
     const ctx = await this.resolveSessionContext(cfg);
     if (!ctx) { return undefined; }
     const bindPlan = planBind(ctx.effective, ctx.varCtx);
 
     if (this.mode === "west") {
-      return this.buildWestDebugSession(folder, cfg, ctx, bindPlan);
+      return this.buildWestDebugSession(folder, cfg, ctx, bindPlan, preview);
     }
 
     if (cfg.useWestDebugServer === true) {
@@ -969,6 +1023,19 @@ export class ZephyrIdeDebugConfigurationProvider
       return undefined;
     }
 
+    // The cortex provider handles cortex-debug / bmp-debug only.
+    // Runners requiring west debugserver are handled by zephyr-ide-west.
+    if (plan.forceWestBridge || runnerNeedsBridge(runner)) {
+      notifyError(
+        "Debug",
+        `Runner "${runner}" requires the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
+        `Use the west debug provider for this configuration.`
+      );
+      return undefined;
+    }
+
+    if (preview) { return cortexCfg; }
+
     // First-time BMP debug: recommend bmp-debug (Zephyr-aware cortex-debug
     // fork) for RTOS thread awareness. Only fires once (gated by globalState),
     // only for debug sessions (this provider isn't used for flash), and only
@@ -992,18 +1059,6 @@ export class ZephyrIdeDebugConfigurationProvider
           void vscode.env.openExternal(vscode.Uri.parse(BMP_DEBUG_OPEN_VSX_URL));
         }
       });
-    }
-
-    // The cortex provider handles cortex-debug / bmp-debug only.
-    // Runners requiring west debugserver are handled by zephyr-ide-west.
-    if (plan.forceWestBridge || runnerNeedsBridge(runner)) {
-      notifyError(
-        "Debug",
-        `Runner "${runner}" requires the ${ZEPHYR_IDE_WEST_DEBUG_TYPE} debugger type. ` +
-        `Use the west debug provider for this configuration.`
-      );
-      delete (cortexCfg as any).__zephyrIdeBridgeArgs;
-      return undefined;
     }
 
     outputInfo("Debug", `Launching ${cortexCfg.type} session with runner "${runner}"\n${JSON.stringify(cortexCfg, null, 2)}`);
@@ -1252,6 +1307,7 @@ export class ZephyrIdeDebugConfigurationProvider
     cfg: ZephyrIdeDebugConfig,
     ctx: SessionContext,
     bindPlan: BindPlan,
+    preview?: Omit<DebugPreview, "config">,
   ): Promise<vscode.DebugConfiguration | undefined> {
     const { wsConfig, resolved, buildDir, runnersYaml, runnersYamlPath } = ctx;
     const bind = bindPlan.forceWestBridge ? planForRunner(bindPlan, cfg.runner) : undefined;
@@ -1445,6 +1501,9 @@ export class ZephyrIdeDebugConfigurationProvider
     const userSuppliedTarget = typeof (cfg as any).gdbTarget === "string" && (cfg as any).gdbTarget.length > 0;
     if (userSuppliedTarget) {
       westDebugCfg.gdbTarget = (cfg as any).gdbTarget;
+    } else if (preview) {
+      preview.serverCommand = ["west", ...westDebugServerArgs(requestedRunner, buildDir, westArgs)];
+      westDebugCfg.gdbTarget = "localhost:<port>";
     } else {
       const spawnOk = await this.spawnAndAttachDebugServer(
         {
@@ -1483,6 +1542,7 @@ export class ZephyrIdeDebugConfigurationProvider
       }
     }
 
+    if (preview) { return westDebugCfg as vscode.DebugConfiguration; }
     outputInfo("Debug",
       `Launching external session via west debugserver (runner "${requestedRunner}")\n` +
       `${JSON.stringify(westDebugCfg, null, 2)}`);

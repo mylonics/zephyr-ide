@@ -1463,5 +1463,18 @@
   "Variables": "Variablen",
   "{0} set": "{0} festgelegt",
   "Host/Vendor Tools": "Host-/Anbietertools",
-  "Add/Modify/Delete": "Hinzufügen/Ändern/Löschen"
+  "Add/Modify/Delete": "Hinzufügen/Ändern/Löschen",
+  "Set by: local bind on this build": "Festgelegt durch: lokale Bindung dieses Builds",
+  "Set by: runner profile \"{0}\"": "Festgelegt durch: Runner-Profil \"{0}\"",
+  "Set by: nothing, so the board's defaults are used": "Festgelegt durch: nichts, daher gelten die Standardwerte des Boards",
+  "Build: {0}": "Build: {0}",
+  "Debugger: {0}": "Debugger: {0}",
+  "launch.json has no configuration named \"{0}\".": "launch.json enthält keine Konfiguration namens \"{0}\".",
+  "This launch.json configuration is started as it is:": "Diese launch.json-Konfiguration wird unverändert gestartet:",
+  "Zephyr IDE first starts this GDB server and waits for its port:": "Zephyr IDE startet zuerst diesen GDB-Server und wartet auf seinen Port:",
+  "Then it starts this debug session:": "Danach startet es diese Debugsitzung:",
+  "Zephyr IDE starts the debug session below. You can also copy it to launch.json.": "Zephyr IDE startet die folgende Debugsitzung. Sie können sie auch in launch.json kopieren.",
+  "Show the configuration of which action?": "Konfiguration welcher Aktion anzeigen?",
+  "See what Debug and Attach start for this build, without starting it": "Anzeigen, was „Debuggen“ und „Anfügen“ für diesen Build starten, ohne es zu starten",
+  "Show debug configuration": "Debugkonfiguration anzeigen"
 }

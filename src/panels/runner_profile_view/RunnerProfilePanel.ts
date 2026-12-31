@@ -245,6 +245,10 @@ export class RunnerProfilePanel {
         await this.pushState();
         return;
 
+      case "showDebugConfig":
+        await vscode.commands.executeCommand("zephyr-ide.show-debug-config");
+        return;
+
       case "openBuildDebugSetting":
         await vscode.commands.executeCommand("workbench.action.openSettings", "@id:zephyr-ide.separateBuildDebugProfile");
         return;
