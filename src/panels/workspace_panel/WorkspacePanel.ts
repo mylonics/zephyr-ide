@@ -25,7 +25,7 @@ import { generateNonce } from "../webview_shared/nonce";
 import { onSetupProgress, getActiveSetupProgress } from "../../setup_utilities/setup-progress";
 import { pickWestModules } from "../../setup_utilities/west-module-picker";
 import { onDidUpdateModules } from "../../setup_utilities/west-operations";
-import { listWestProjects, readWestCheckouts } from "../../setup_utilities/modules";
+import { listWestProjects, readRemoteRevision, readWestCheckouts, type RemoteRevision } from "../../setup_utilities/modules";
 import { parseWestConfigManifestPath, findWestTopDir } from "../../setup_utilities/west-config-parser";
 import { detectExistingWorkspace, adoptExistingWorkspace, formatDetectedWorkspace } from "../../setup_utilities/auto-setup";
 import { configureExistingVenvEnvironment, getVenvPath } from "../../setup_utilities/workspace-config";
@@ -63,6 +63,8 @@ export class WorkspacePanel {
    */
   private _uiMode?: 'new-current' | 'new-external';
   private _modulesRequest = 0;
+  /** What servers said about branches and tags, by URL and revision. Empty until the user asks for a check. */
+  private readonly _remoteRevisions = new Map<string, RemoteRevision>();
   private _westYmlWatcher?: { filePath: string; watcher: vscode.FileSystemWatcher };
   private _externalDir?: string;
 
@@ -155,7 +157,8 @@ export class WorkspacePanel {
           data: event,
         });
       }),
-      onDidUpdateModules(() => void this.loadModules()),
+      // What the servers said before may be older than what west just fetched.
+      onDidUpdateModules(() => void this.loadModules(this._remoteRevisions.size > 0)),
     );
 
     this.updateContent(wsConfig, globalConfig);
@@ -290,6 +293,9 @@ export class WorkspacePanel {
         return;
       case "reloadModules":
         void this.loadModules();
+        return;
+      case "checkModules":
+        void this.loadModules(true);
         return;
       case "reloadWestYml":
         void this.loadWestYmlContent();
@@ -538,14 +544,24 @@ export class WorkspacePanel {
     this._westYmlWatcher = { filePath, watcher };
   }
 
-  /** Send the modules of the west manifest and their state on disk to the webview. */
-  private async loadModules() {
+  /**
+   * Send the modules of the west manifest and their state on disk to the webview.
+   * @param askServers Also find out where branches and tags point to now.
+   */
+  private async loadModules(askServers = false) {
     const target = this.getTargetSetupState();
     // West runs in the environment of the active workspace.
     if (!target || target.setupPath !== this.currentWsConfig?.activeSetupState?.setupPath) { return; }
     const request = ++this._modulesRequest;
     const projects = await listWestProjects(target.setupState, false);
     const data: WestModulesData = { modules: projects && await readWestCheckouts(target.setupPath, projects) };
+    if (askServers) { this._remoteRevisions.clear(); }
+    await Promise.all(data.modules?.filter(module => module.head && module.matches === undefined).map(async module => {
+      const key = `${module.url} ${module.revision}`;
+      if (askServers) { this._remoteRevisions.set(key, await readRemoteRevision(module.url, module.revision)); }
+      module.remote = this._remoteRevisions.get(key);
+      if (module.remote?.commit) { module.matches = module.remote.commit === module.head; }
+    }) ?? []);
     if (request === this._modulesRequest) {
       void this._panel.webview.postMessage({ command: "westModules", data });
     }

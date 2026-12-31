@@ -118,18 +118,19 @@ export interface WestProject {
   name: string;
   /** Checkout folder, relative to the west workspace. */
   path: string;
+  url: string;
   revision: string;
   downloaded: boolean;
 }
 
-const WEST_PROJECT_FORMAT = "{name}|{cloned}|{revision}|{path}";
+const WEST_PROJECT_FORMAT = "{name}|{cloned}|{revision}|{url}|{path}";
 
 /** Read the output of `west list` in {@link WEST_PROJECT_FORMAT}. */
 export function parseWestProjects(lines: string[]): WestProject[] {
   return lines.map(line => line.trim().split("|"))
     // West lists the manifest repository under the reserved name "manifest". Warnings have no columns.
     .filter(([name, cloned]) => name !== "manifest" && VALID_MODULE_NAME.test(name) && /^(not-)?cloned$/.test(cloned ?? ""))
-    .map(([name, cloned, revision, ...rest]) => ({ name, path: rest.join("|"), revision, downloaded: cloned === "cloned" }));
+    .map(([name, cloned, revision, url, ...rest]) => ({ name, path: rest.join("|"), url, revision, downloaded: cloned === "cloned" }));
 }
 
 /**
@@ -149,8 +150,17 @@ export async function listWestProjects(setupState: SetupState, notify = true): P
 export interface WestModule extends WestProject {
   /** The checked out commit. Missing when the module isn't downloaded or git can't tell. */
   head?: string;
-  /** Whether `head` is the revision in the manifest. Unknown for a branch, or for a tag that wasn't fetched. */
+  /** Whether `head` is the revision in the manifest. For a branch, or a tag that wasn't fetched, only the server knows. */
   matches?: boolean;
+  /** What the server said about the revision, once it was asked. */
+  remote?: RemoteRevision;
+}
+
+export interface RemoteRevision {
+  /** The commit that the branch or tag points to. */
+  commit?: string;
+  /** The server was reached, but has no such branch or tag. */
+  missing?: boolean;
 }
 
 /** Find out which commit each project has checked out, and whether the manifest asks for it. */
@@ -170,6 +180,32 @@ async function wantedCommit(folder: string, revision: string): Promise<string | 
   return await resolveCommit(folder, `refs/tags/${revision}`)
     // West also accepts shortened commit hashes.
     ?? (/^[0-9a-f]{7,}$/i.test(revision) ? resolveCommit(folder, revision) : undefined);
+}
+
+/** Ask the server which commit a branch or tag points to. Never asks for a password. */
+export async function readRemoteRevision(url: string, revision: string): Promise<RemoteRevision> {
+  const tag = `refs/tags/${revision}`;
+  try {
+    const { stdout } = await promisify(execFile)("git", ["ls-remote", "--", url, tag, `${tag}^{}`, `refs/heads/${revision}`, revision], {
+      timeout: 20000,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        /* eslint-disable @typescript-eslint/naming-convention */
+        GIT_TERMINAL_PROMPT: "0",
+        GCM_INTERACTIVE: "never",
+        GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
+        /* eslint-enable @typescript-eslint/naming-convention */
+      },
+    });
+    const commits = new Map(stdout.split(/\r?\n/).map(line => line.split("\t")).map(([commit, ref]) => [ref, commit]));
+    // Git's own order. "^{}" is the commit of an annotated tag.
+    const ref = [`${tag}^{}`, tag, `refs/heads/${revision}`, revision].find(name => commits.has(name));
+    return ref ? { commit: commits.get(ref) } : { missing: true };
+  } catch (error) {
+    outputWarning("Modules", `Could not ask ${url} for ${revision}: ${error instanceof Error ? error.message : String(error)}`);
+    return {};
+  }
 }
 
 async function readHead(folder: string): Promise<string | undefined> {
