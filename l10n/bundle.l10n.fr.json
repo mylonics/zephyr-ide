@@ -1537,5 +1537,7 @@
   "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "Saisissez une URL Git valide (par exemple https://github.com/user/repo.git ou git@github.com:user/repo.git)",
   "Add Project…": "Ajouter un projet…",
   "Could not search GitHub: {0}": "Impossible de rechercher sur GitHub : {0}",
-  "Enter a Git address, or search GitHub. Links to a branch, tag or commit on GitHub work too.": "Saisissez une adresse Git ou recherchez sur GitHub. Les liens vers une branche, un tag ou un commit sur GitHub fonctionnent aussi."
+  "Enter a Git address or owner/name, or search GitHub for Zephyr repositories": "Saisissez une adresse Git ou propriétaire/nom, ou recherchez des dépôts Zephyr sur GitHub",
+  "No Zephyr repository found for {0}. You can also enter owner/name or a Git address.": "Aucun dépôt Zephyr trouvé pour {0}. Vous pouvez aussi saisir propriétaire/nom ou une adresse Git.",
+  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "Dossier dans l'espace de travail west. La compilation de Zephyr n'utilisera pas {0} d'elle-même, car zephyr/module.yml est absent."
 }

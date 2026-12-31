@@ -1537,5 +1537,7 @@
   "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "有効な Git URL を入力してください (例: https://github.com/user/repo.git または git@github.com:user/repo.git)",
   "Add Project…": "プロジェクトを追加…",
   "Could not search GitHub: {0}": "GitHub を検索できませんでした: {0}",
-  "Enter a Git address, or search GitHub. Links to a branch, tag or commit on GitHub work too.": "Git アドレスを入力するか、GitHub を検索してください。GitHub のブランチ、タグ、コミットへのリンクも使用できます。"
+  "Enter a Git address or owner/name, or search GitHub for Zephyr repositories": "Git アドレスまたは owner/name を入力するか、GitHub で Zephyr のリポジトリを検索",
+  "No Zephyr repository found for {0}. You can also enter owner/name or a Git address.": "{0} に一致する Zephyr のリポジトリは見つかりませんでした。owner/name または Git アドレスも入力できます。",
+  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "west ワークスペース内のフォルダー。{0} には zephyr/module.yml がないため、Zephyr のビルドでは自動的に使用されません。"
 }

@@ -1537,5 +1537,7 @@
   "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "请输入有效的 Git URL（例如 https://github.com/user/repo.git 或 git@github.com:user/repo.git）",
   "Add Project…": "添加项目…",
   "Could not search GitHub: {0}": "无法搜索 GitHub：{0}",
-  "Enter a Git address, or search GitHub. Links to a branch, tag or commit on GitHub work too.": "输入 Git 地址，或搜索 GitHub。也可以使用指向 GitHub 分支、标签或提交的链接。"
+  "Enter a Git address or owner/name, or search GitHub for Zephyr repositories": "输入 Git 地址或 owner/name，或在 GitHub 上搜索 Zephyr 仓库",
+  "No Zephyr repository found for {0}. You can also enter owner/name or a Git address.": "未找到与 {0} 匹配的 Zephyr 仓库。也可以输入 owner/name 或 Git 地址。",
+  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "west 工作区中的文件夹。{0} 没有 zephyr/module.yml，因此 Zephyr 构建不会自动使用它。"
 }

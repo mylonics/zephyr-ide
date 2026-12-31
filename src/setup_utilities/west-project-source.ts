@@ -19,7 +19,7 @@ import * as path from "upath";
 import { promisify } from "util";
 import * as vscode from "vscode";
 import { validateGitUrl } from "../utilities/utils";
-import { GitHubRepository, listZephyrRepositories, searchRepositories } from "./github-repositories";
+import { GitHubRepository, isLabeledModule, isZephyrModule, listZephyrRepositories, searchRepositories } from "./github-repositories";
 import { UNATTENDED_GIT_ENV } from "./modules";
 
 /** A project to add to a west.yml. */
@@ -108,12 +108,17 @@ export function repositoryItems(typed: string, found: FoundRepositories, listedN
     }).filter(({ address: { name } }) => !listedNames.includes(name));
     return items.length ? [{ label, kind: vscode.QuickPickItemKind.Separator }, ...items] : [];
   };
-  const zephyr = found.zephyr?.filter(({ full_name }) => words.every(word => full_name.split("/")[1].toLowerCase().includes(word)));
+  const zephyr = found.zephyr?.filter(repository => words.length
+    ? words.every(word => repository.full_name.split("/")[1].toLowerCase().includes(word))
+    : isLabeledModule(repository));
   const known = new Set(zephyr?.map(repository => repository.full_name));
   const items = [
-    ...group("zephyrproject-rtos", zephyr?.sort((a, b) => b.stargazers_count - a.stargazers_count)),
+    ...group("zephyrproject-rtos", zephyr?.sort((a, b) => Number(isLabeledModule(b)) - Number(isLabeledModule(a)) || b.stargazers_count - a.stargazers_count)),
     ...group("GitHub", words.length ? found.github?.filter(repository => !known.has(repository.full_name)) : []),
   ];
+  if (found.github && !items.length) {
+    items.push({ label: `$(info) ${vscode.l10n.t("No Zephyr repository found for {0}. You can also enter owner/name or a Git address.", typed.trim())}`, alwaysShow: true });
+  }
   if (found.error) { items.push({ label: `$(warning) ${vscode.l10n.t("Could not search GitHub: {0}", found.error)}`, alwaysShow: true }); }
   return items;
 }
@@ -144,7 +149,7 @@ function pickRepository(title: string, listedNames: string[]): Promise<Repositor
     // Not in the public API yet. Without it, VS Code sorts by name while the user types, and drops the groups.
     (picker as { sortByLabel?: boolean }).sortByLabel = false;
     picker.title = title;
-    picker.placeholder = vscode.l10n.t("Enter a Git address, or search GitHub. Links to a branch, tag or commit on GitHub work too.");
+    picker.placeholder = vscode.l10n.t("Enter a Git address or owner/name, or search GitHub for Zephyr repositories");
     picker.ignoreFocusOut = true;
     picker.busy = true;
     picker.onDidChangeValue(typed => {
@@ -198,13 +203,18 @@ export async function askForWestProject(
   });
   if (!revision) { return undefined; }
 
+  const isModule = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t("Contacting {0}…", address.url) },
+    () => Promise.race([isZephyrModule(address.url, revision.trim()), new Promise<undefined>(resolve => setTimeout(resolve, 5000, undefined))]));
+
   // A replacement goes where the build already looks for the module.
   const replaced = imported.find(project => project.name === address.name);
   const usedPaths = [...listed, ...imported].filter(project => project !== replaced).map(project => project.path);
   const folder = await vscode.window.showInputBox({
     title,
-    prompt: replaced ? vscode.l10n.t("Folder in the west workspace. This project replaces the {0} that another project imports.", address.name)
-      : vscode.l10n.t("Folder in the west workspace"),
+    prompt: isModule === false ? vscode.l10n.t("Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.", address.name)
+      : replaced ? vscode.l10n.t("Folder in the west workspace. This project replaces the {0} that another project imports.", address.name)
+        : vscode.l10n.t("Folder in the west workspace"),
     value: replaced?.path ?? defaultProjectPath(address.name),
     ignoreFocusOut: true,
     validateInput: value => checkProjectPath(value.trim(), usedPaths),
