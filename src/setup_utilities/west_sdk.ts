@@ -19,7 +19,6 @@ import * as vscode from "vscode";
 import * as path from "upath";
 import * as nativePath from "path";
 import * as fs from "fs-extra";
-import * as https from "https";
 import * as os from "os";
 import * as cp from "child_process";
 
@@ -32,7 +31,7 @@ import { sdkVersions, toolchainTargets } from "../defines";
 import { SetupProgressTracker } from "./setup-progress";
 import { MultiStepInput, InputStep } from "../utilities/multistepQuickPick";
 import { compareVersions } from "compare-versions";
-import { downloadFile, computeSha256 } from "../utilities/download";
+import { downloadFile, computeSha256, httpsGet } from "../utilities/download";
 import { ensure7zr } from "./managed_tools";
 
 /** Event emitter for SDK install progress, mirroring the workspace setup progress pattern. */
@@ -109,37 +108,6 @@ function getSdkArchiveName(version: string, osname: string, arch: string): strin
     }
     return `zephyr-sdk-${version}_${osname}-${arch}_minimal${ext}`;
 }
-
-// ---------------------------------------------------------------------------
-// HTTP helpers
-// ---------------------------------------------------------------------------
-
-function httpsGet(url: string, headers: Record<string, string> = {}): Promise<{ statusCode: number; body: string }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const options = {
-            hostname: parsed.hostname,
-            path: parsed.pathname + parsed.search,
-            headers: { "User-Agent": "zephyr-ide-vscode", ...headers },
-        };
-
-        const req = https.get(options, (res) => {
-            if (res.statusCode === 301 || res.statusCode === 302 || res.statusCode === 307 || res.statusCode === 308) {
-                const location = res.headers.location;
-                if (location) {
-                    httpsGet(location, headers).then(resolve, reject);
-                    return;
-                }
-            }
-            let body = "";
-            res.on("data", (chunk: Buffer) => body += chunk.toString());
-            res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
-            res.on("error", reject);
-        });
-        req.on("error", reject);
-    });
-}
-
 
 // ---------------------------------------------------------------------------
 // GitHub releases

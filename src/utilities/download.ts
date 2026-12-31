@@ -19,6 +19,8 @@ import * as fs from "fs-extra";
 import * as https from "https";
 import * as http from "http";
 import * as crypto from "crypto";
+import { pipeline } from "stream";
+import { createGunzip } from "zlib";
 
 /**
  * Download `url` to `destPath`, following redirects. Auth headers are only
@@ -72,6 +74,33 @@ export function downloadFile(
             req.on("error", reject);
         };
         follow(url);
+    });
+}
+
+/** Fetch text, following redirects. As in `downloadFile`, auth headers stay with the first host. */
+export function httpsGet(url: string, headers: Record<string, string> = {}): Promise<{ statusCode: number; body: string }> {
+    return new Promise((resolve, reject) => {
+        const parsed = new URL(url);
+        const get = parsed.protocol === "https:" ? https.get : http.get;
+        const req = get(parsed, { headers: { "User-Agent": "zephyr-ide-vscode", "Accept-Encoding": "gzip", ...headers }, timeout: 20000 }, (res) => {
+            const { location } = res.headers;
+            if (location && [301, 302, 307, 308].includes(res.statusCode ?? 0)) {
+                res.resume();
+                const target = new URL(location, parsed);
+                httpsGet(target.href, target.origin === parsed.origin ? headers : {}).then(resolve, reject);
+                return;
+            }
+            const text = res.headers["content-encoding"] === "gzip"
+                ? pipeline(res, createGunzip(), error => { if (error) { reject(error); } })
+                : res;
+            let body = "";
+            text.setEncoding("utf8");
+            text.on("data", (chunk: string) => body += chunk);
+            text.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
+            text.on("error", reject);
+        });
+        req.on("timeout", () => req.destroy(new Error(`No answer from ${parsed.host}`)));
+        req.on("error", reject);
     });
 }
 

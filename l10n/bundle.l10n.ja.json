@@ -1525,8 +1525,6 @@
   "Enter a folder inside the west workspace, such as modules/lib/name.": "west ワークスペース内のフォルダーを入力してください (例: modules/lib/name)。",
   "{0} is already used by another project.": "{0} は別のプロジェクトで既に使用されています。",
   "Add Project to west.yml": "west.yml にプロジェクトを追加",
-  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Git リポジトリのアドレス。GitHub のブランチ、タグ、コミットへのリンクも使用できます。",
-  "Enter a Git address, or owner/name for a repository on GitHub.": "Git アドレスを入力してください。GitHub のリポジトリは owner/name でも指定できます。",
   "west.yml already has a project named {0}.": "west.yml には {0} という名前のプロジェクトが既にあります。",
   "Contacting {0}…": "{0} に接続しています…",
   "Branch, tag or commit of {0}": "{0} のブランチ、タグ、またはコミット",
@@ -1537,5 +1535,9 @@
   "Please enter a valid Git URL": "有効な Git URL を入力してください",
   "Please enter a valid Git URL (supported protocols: http, https, ssh, git)": "有効な Git URL を入力してください (対応プロトコル: http、https、ssh、git)",
   "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "有効な Git URL を入力してください (例: https://github.com/user/repo.git または git@github.com:user/repo.git)",
-  "Add Project…": "プロジェクトを追加…"
+  "Add Project…": "プロジェクトを追加…",
+  "Could not search GitHub: {0}": "GitHub を検索できませんでした: {0}",
+  "Enter a Git address or owner/name, or search GitHub for Zephyr repositories": "Git アドレスまたは owner/name を入力するか、GitHub で Zephyr のリポジトリを検索",
+  "No Zephyr repository found for {0}. You can also enter owner/name or a Git address.": "{0} に一致する Zephyr のリポジトリは見つかりませんでした。owner/name または Git アドレスも入力できます。",
+  "Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.": "west ワークスペース内のフォルダー。{0} には zephyr/module.yml がないため、Zephyr のビルドでは自動的に使用されません。"
 }
