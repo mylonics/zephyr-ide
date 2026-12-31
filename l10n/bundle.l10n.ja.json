@@ -420,7 +420,6 @@
   "Failed to switch workspace: {0}": "ワークスペースを切り替えられませんでした: {0}",
   "Failed: {0}": "失敗しました: {0}",
   "Falling back to read-only table view.": "読み取り専用のテーブル ビューに切り替えます。",
-  "Fetch Selected (": "選択項目を取得 (",
   "Fetch and update Zephyr modules and dependencies defined in the west manifest.": "west マニフェストで定義されている Zephyr モジュールと依存関係を取得して更新します。",
   "Fetched:": "取得済み:",
   "File": "ファイル",
@@ -1443,5 +1442,14 @@
   "Uses {0}, the default flash runner of the active build.": "アクティブなビルドの既定の書き込みランナー {0} を使用します。",
   "The active build does not list {0} in runners.yaml, so it may not work with this board.": "アクティブなビルドの runners.yaml に {0} がないため、このボードでは動作しない可能性があります。",
   "Uses {0}, the default debug runner of the active build.": "アクティブなビルドの既定のデバッグ ランナー {0} を使用します。",
-  "Also used by Build & Debug.": "ビルドしてデバッグでも使用されます。"
+  "Also used by Build & Debug.": "ビルドしてデバッグでも使用されます。",
+  "Filter modules…": "モジュールをフィルター…",
+  "Select all": "すべて選択",
+  "Clear selection": "選択を解除",
+  "No modules match “{0}”.": "「{0}」に一致するモジュールはありません。",
+  "Fetched": "取得済み",
+  "{0} of {1} files fetched": "{1} 個中 {0} 個のファイルを取得済み",
+  "1 file": "1 個のファイル",
+  "{0} files": "{0} 個のファイル",
+  "Fetch Selected ({0})": "選択項目を取得 ({0})"
 }

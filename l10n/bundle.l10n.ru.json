@@ -420,7 +420,6 @@
   "Failed to switch workspace: {0}": "Не удалось переключить рабочую область: {0}",
   "Failed: {0}": "Ошибка: {0}",
   "Falling back to read-only table view.": "Используется резервное табличное представление только для чтения.",
-  "Fetch Selected (": "Получить выбранные (",
   "Fetch and update Zephyr modules and dependencies defined in the west manifest.": "Получить и обновить модули и зависимости Zephyr, определенные в манифесте west.",
   "Fetched:": "Получено:",
   "File": "Файл",
@@ -1443,5 +1442,14 @@
   "Uses {0}, the default flash runner of the active build.": "Использует {0} — раннер прошивки по умолчанию для активной сборки.",
   "The active build does not list {0} in runners.yaml, so it may not work with this board.": "В runners.yaml активной сборки нет {0}, поэтому он может не работать с этой платой.",
   "Uses {0}, the default debug runner of the active build.": "Использует {0} — раннер отладки по умолчанию для активной сборки.",
-  "Also used by Build & Debug.": "Также используется для «Сборка и отладка»."
+  "Also used by Build & Debug.": "Также используется для «Сборка и отладка».",
+  "Filter modules…": "Фильтр модулей…",
+  "Select all": "Выбрать все",
+  "Clear selection": "Снять выделение",
+  "No modules match “{0}”.": "Нет модулей, соответствующих «{0}».",
+  "Fetched": "Получено",
+  "{0} of {1} files fetched": "Получено файлов: {0} из {1}",
+  "1 file": "1 файл",
+  "{0} files": "Файлов: {0}",
+  "Fetch Selected ({0})": "Получить выбранные ({0})"
 }

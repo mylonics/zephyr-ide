@@ -321,12 +321,12 @@ export async function installZephyrIdeToolchains(
 export interface BlobModuleInfo {
     moduleName: string;
     isFetched: boolean;
-    /** The module path (populated from `west blobs list` when available). */
-    path?: string;
+    fileCount: number;
+    fetchedCount: number;
 }
 
 /**
- * Group the `{module}\t{status}\t{path}` lines of `west blobs list` by module.
+ * Group the `{module}\t{status}` lines of `west blobs list` by module.
  *
  * The status is A (present), M (hash mismatch, so outdated) or D (not present).
  * A module counts as fetched once all of its blobs are present.
@@ -334,15 +334,14 @@ export interface BlobModuleInfo {
 export function parseBlobList(stdout: string): BlobModuleInfo[] {
     const modules = new Map<string, BlobModuleInfo>();
     for (const line of stdout.split(/\r?\n/)) {
-        const [moduleName, status, blobPath] = line.trim().split("\t");
+        const [moduleName, status] = line.trim().split("\t");
         // West may print warnings among the blobs; those have no status column.
         if (!moduleName || !/^[AMD]$/.test(status ?? "")) { continue; }
-        const info = modules.get(moduleName);
-        if (!info) {
-            modules.set(moduleName, { moduleName, isFetched: status === "A", path: blobPath || undefined });
-        } else if (status !== "A") {
-            info.isFetched = false;
-        }
+        const info = modules.get(moduleName) ?? { moduleName, isFetched: false, fileCount: 0, fetchedCount: 0 };
+        info.fileCount++;
+        if (status === "A") { info.fetchedCount++; }
+        info.isFetched = info.fetchedCount === info.fileCount;
+        modules.set(moduleName, info);
     }
     return [...modules.values()];
 }
@@ -360,7 +359,7 @@ export async function listModulesWithBlobs(wsConfig: WorkspaceConfig, _context: 
 
     try {
         const res = await executeShellCommandInPythonEnv(
-            `west blobs list -f "{module}\t{status}\t{path}"`,
+            `west blobs list -f "{module}\t{status}"`,
             setupState.setupPath,
             setupState,
             false,

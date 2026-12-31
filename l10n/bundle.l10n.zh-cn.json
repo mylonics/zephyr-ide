@@ -420,7 +420,6 @@
   "Failed to switch workspace: {0}": "切换工作区失败：{0}",
   "Failed: {0}": "失败：{0}",
   "Falling back to read-only table view.": "已切换到只读表格视图。",
-  "Fetch Selected (": "获取选中项（",
   "Fetch and update Zephyr modules and dependencies defined in the west manifest.": "获取并更新 west 清单中声明的 Zephyr 模块和依赖。",
   "Fetched:": "已获取：",
   "File": "文件",
@@ -1443,5 +1442,14 @@
   "Uses {0}, the default flash runner of the active build.": "使用 {0}，即当前构建的默认烧录运行器。",
   "The active build does not list {0} in runners.yaml, so it may not work with this board.": "当前构建的 runners.yaml 中没有 {0}，因此可能不适用于此开发板。",
   "Uses {0}, the default debug runner of the active build.": "使用 {0}，即当前构建的默认调试运行器。",
-  "Also used by Build & Debug.": "也用于“构建并调试”。"
+  "Also used by Build & Debug.": "也用于“构建并调试”。",
+  "Filter modules…": "筛选模块…",
+  "Select all": "全选",
+  "Clear selection": "清除选择",
+  "No modules match “{0}”.": "没有与“{0}”匹配的模块。",
+  "Fetched": "已获取",
+  "{0} of {1} files fetched": "已获取 {0}/{1} 个文件",
+  "1 file": "1 个文件",
+  "{0} files": "{0} 个文件",
+  "Fetch Selected ({0})": "获取选中项（{0}）"
 }

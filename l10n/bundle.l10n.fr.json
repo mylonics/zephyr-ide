@@ -420,7 +420,6 @@
   "Failed to switch workspace: {0}": "Impossible de changer d'espace de travail : {0}",
   "Failed: {0}": "Échec : {0}",
   "Falling back to read-only table view.": "Retour à la vue tableau en lecture seule.",
-  "Fetch Selected (": "Récupérer la sélection (",
   "Fetch and update Zephyr modules and dependencies defined in the west manifest.": "Récupérer et mettre à jour les modules Zephyr et les dépendances définis dans le manifeste west.",
   "Fetched:": "Récupérés :",
   "File": "Fichier",
@@ -1443,5 +1442,14 @@
   "Uses {0}, the default flash runner of the active build.": "Utilise {0}, le runner de flashage par défaut du build actif.",
   "The active build does not list {0} in runners.yaml, so it may not work with this board.": "Le build actif ne répertorie pas {0} dans runners.yaml : il risque de ne pas fonctionner avec cette carte.",
   "Uses {0}, the default debug runner of the active build.": "Utilise {0}, le runner de débogage par défaut du build actif.",
-  "Also used by Build & Debug.": "Également utilisé par Générer et déboguer."
+  "Also used by Build & Debug.": "Également utilisé par Générer et déboguer.",
+  "Filter modules…": "Filtrer les modules…",
+  "Select all": "Tout sélectionner",
+  "Clear selection": "Effacer la sélection",
+  "No modules match “{0}”.": "Aucun module ne correspond à « {0} ».",
+  "Fetched": "Récupéré",
+  "{0} of {1} files fetched": "{0} fichiers sur {1} récupérés",
+  "1 file": "1 fichier",
+  "{0} files": "{0} fichiers",
+  "Fetch Selected ({0})": "Récupérer la sélection ({0})"
 }
