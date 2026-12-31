@@ -1551,5 +1551,6 @@
   "What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again.": "当构建因缺少 west 模块而失败时的处理方式。下载时会在必要时将它们添加到 west.yml 的 name-allowlist 中，然后重新构建。",
   "Ask": "询问",
   "Download without asking": "不询问直接下载",
-  "Don't look for missing modules": "不查找缺少的模块"
+  "Don't look for missing modules": "不查找缺少的模块",
+  "Tab indents. Press Esc first to move on with Tab.": "Tab 键用于缩进。如需用 Tab 键移到下一项，请先按 Esc 键。"
 }

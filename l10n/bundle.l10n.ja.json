@@ -1551,5 +1551,6 @@
   "What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again.": "west モジュールの不足によりビルドが失敗したときの動作。ダウンロードする場合は、必要に応じて west.yml の name-allowlist に追加し、もう一度ビルドします。",
   "Ask": "確認する",
   "Download without asking": "確認せずにダウンロードする",
-  "Don't look for missing modules": "不足しているモジュールを検索しない"
+  "Don't look for missing modules": "不足しているモジュールを検索しない",
+  "Tab indents. Press Esc first to move on with Tab.": "Tab キーはインデントに使われます。Tab キーで次に移動するには、先に Esc キーを押してください。"
 }

@@ -52,3 +52,14 @@ export function reload(draft: WestYmlDraft): WestYmlDraft {
 export function keepEdits(draft: WestYmlDraft): WestYmlDraft {
   return { saved: draft.onDisk ?? draft.saved, text: draft.text };
 }
+
+/** Add or remove one level of indentation on the selected lines. `from` and `to` are the text that `lines` replaces. */
+export function indentLines(text: string, start: number, end: number, remove: boolean): { from: number; to: number; lines: string } {
+  const from = text.slice(0, start).lastIndexOf("\n") + 1;
+  // A selection that ends at the start of a line doesn't include that line.
+  const last = end > start && text[end - 1] === "\n" ? end - 1 : end;
+  const next = text.indexOf("\n", last);
+  const to = next < 0 ? text.length : next;
+  const lines = text.slice(from, to).split("\n").map(line => remove ? line.replace(/^ {1,2}/, "") : line && `  ${line}`);
+  return { from, to, lines: lines.join("\n") };
+}

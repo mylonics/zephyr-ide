@@ -1551,5 +1551,6 @@
   "What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again.": "west 모듈이 없어 빌드가 실패했을 때의 동작입니다. 다운로드하면 필요한 경우 west.yml의 name-allowlist에 추가하고 다시 빌드합니다.",
   "Ask": "묻기",
   "Download without asking": "묻지 않고 다운로드",
-  "Don't look for missing modules": "누락된 모듈을 찾지 않음"
+  "Don't look for missing modules": "누락된 모듈을 찾지 않음",
+  "Tab indents. Press Esc first to move on with Tab.": "Tab 키는 들여쓰기를 합니다. Tab 키로 다음 항목으로 이동하려면 먼저 Esc 키를 누르세요."
 }

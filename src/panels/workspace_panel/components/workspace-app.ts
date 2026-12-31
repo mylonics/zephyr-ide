@@ -30,7 +30,7 @@ import type {
 import type { WestModule } from '../../../setup_utilities/modules';
 import { shortRevision } from '../../../utilities/west-revision';
 import { renderModuleList } from '../../webview_shared/module-list';
-import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from '../west-yml-draft';
+import { indentLines, isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from '../west-yml-draft';
 import { addProject, checkWestManifest, manifestProjects, removeProject, setModules, setRevision, type ManifestProject } from '../west-manifest';
 
 @customElement('workspace-app')
@@ -39,6 +39,8 @@ export class WorkspaceApp extends ZephyrLitElement {
   @state() private _westYml: WestYmlDraft = { text: '' };
   /** The last edit on the Projects tab could not be written to the text. */
   @state() private _westYmlEditFailed = false;
+  /** After Esc, Tab leaves the text editor instead of indenting. */
+  private _tabMovesFocus = false;
   @state() private _modules?: WestModulesData;
   @state() private _moduleFilter = '';
   @state() private _selectedModules: Set<string> = new Set();
@@ -459,7 +461,9 @@ export class WorkspaceApp extends ZephyrLitElement {
                 ?readonly=${readOnly || !!error}
                 .value=${live(text)}
                 @input=${this._onWestYmlInput}
+                aria-describedby="west-yml-tab-hint"
                 @keydown=${this._onTextareaKeydown}></textarea>
+              <p class="description" id="west-yml-tab-hint">${panelText("Tab indents. Press Esc first to move on with Tab.")}</p>
             </vscode-tab-panel>
           </vscode-tabs>
           ${issues.length ? html`
@@ -649,14 +653,27 @@ export class WorkspaceApp extends ZephyrLitElement {
   // ── Tab handling in textarea ──────────────────────────────
 
   private _onTextareaKeydown(e: KeyboardEvent) {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const ta = e.target as HTMLTextAreaElement;
-      const start = ta.selectionStart;
-      const end = ta.selectionEnd;
-      ta.value = ta.value.substring(0, start) + '  ' + ta.value.substring(end);
-      ta.selectionStart = ta.selectionEnd = start + 2;
-      this._westYml = { ...this._westYml, text: ta.value };
+    const editor = e.target as HTMLTextAreaElement;
+    if (e.key !== 'Tab' || editor.readOnly || this._tabMovesFocus) {
+      if (e.key !== 'Shift') { this._tabMovesFocus = e.key === 'Escape'; }
+      return;
+    }
+    e.preventDefault();
+    const { selectionStart: start, selectionEnd: end, value } = editor;
+    // Unlike setting the value, these commands can be undone. They also fire the input event.
+    if (start === end && !e.shiftKey) {
+      document.execCommand('insertText', false, '  ');
+      return;
+    }
+    const { from, to, lines } = indentLines(value, start, end, e.shiftKey);
+    if (lines === value.slice(from, to)) { return; }
+    editor.setSelectionRange(from, to);
+    document.execCommand(lines ? 'insertText' : 'delete', false, lines);
+    if (start === end) {
+      const caret = Math.max(from, start + lines.length - (to - from));
+      editor.setSelectionRange(caret, caret);
+    } else {
+      editor.setSelectionRange(from, from + lines.length);
     }
   }
 

@@ -1551,5 +1551,6 @@
   "What to do when a build fails because west modules are missing. Downloading adds them to the name-allowlist in west.yml if necessary, and builds again.": "Qué hacer cuando una compilación falla porque faltan módulos de west. Al descargarlos, se añaden a la name-allowlist de west.yml si es necesario y se vuelve a compilar.",
   "Ask": "Preguntar",
   "Download without asking": "Descargar sin preguntar",
-  "Don't look for missing modules": "No buscar módulos que faltan"
+  "Don't look for missing modules": "No buscar módulos que faltan",
+  "Tab indents. Press Esc first to move on with Tab.": "Tab aplica sangría. Pulse Esc primero para avanzar con Tab."
 }
