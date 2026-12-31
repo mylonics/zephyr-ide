@@ -19,6 +19,7 @@ import * as fs from "fs-extra";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
+import { checkWestManifest } from "../panels/workspace_panel/west-manifest";
 import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from "../panels/workspace_panel/west-yml-draft";
 import { WorkspacePanel } from "../panels/workspace_panel/WorkspacePanel";
 
@@ -60,6 +61,35 @@ suite("west.yml editor", () => {
     });
   });
 
+  suite("checks", () => {
+    const manifest = (...projects: string[]) => ["manifest:", "  remotes:", "    - name: up", "      url-base: https://example.com", "  projects:", ...projects, ""].join("\n");
+    const issues = (text: string) => checkWestManifest(text).map(({ message, line }) => [line, message]);
+
+    test("valid manifests have no issues", () => {
+      for (const text of [
+        "manifest:\n  projects:\n  self:\n    path: app\n",
+        "manifest:\n  defaults:\n    remote: up\n  remotes:\n    - name: up\n      url-base: https://example.com\n  projects:\n    - name: a\n",
+        manifest("    - name: a # comment", "      remote: up", "      import: true", "    - name: 'b'", "      url: https://example.com/b"),
+      ]) { assert.deepStrictEqual(issues(text), [], text); }
+    });
+
+    test("syntax errors carry the line number", () => {
+      const [issue] = checkWestManifest(manifest("    - name: a", "     remote: up"));
+      assert.strictEqual(issue.line, 7);
+    });
+
+    test("reports what west would reject", () => {
+      assert.deepStrictEqual(issues("projects: []\n"), [[undefined, 'The file needs a top-level "manifest:" section.']]);
+      assert.deepStrictEqual(issues("manifest:\n  projects:\n    name: a\n"), [[2, '"projects" must be a list.']]);
+      assert.deepStrictEqual(issues(manifest("    - remote: up")), [[5, 'Every entry in "projects" needs a name.']]);
+      assert.deepStrictEqual(issues(manifest("    - name: a")), [[6, 'Project "a" needs a url or a remote.']]);
+      assert.deepStrictEqual(issues(manifest("    - name: a", "      remote: upp")), [[7, 'Remote "upp" is not listed under "remotes".']]);
+      assert.deepStrictEqual(issues(manifest("    - name: a", "      remote: up", "      url: https://example.com/a")), [[6, 'Project "a" has both a url and a remote. Use one of them.']]);
+      assert.deepStrictEqual(issues(manifest("    - name: a", "      remote: up", "    - name: a", "      remote: up")), [[8, 'Project "a" is listed twice.']]);
+      assert.deepStrictEqual(issues("manifest:\n  defaults:\n    remote: gone\n"), [[3, 'Remote "gone" is not listed under "remotes".']]);
+    });
+  });
+
   suite("panel", () => {
     let root: string;
     let manifest: string;
@@ -98,14 +128,14 @@ suite("west.yml editor", () => {
     });
 
     test("saves edits based on the current file, then runs west update", async () => {
-      await panel.saveAndUpdateWestYml("manifest:\n  projects: [mine]\n", "manifest:\n  projects: []\n");
+      await panel.saveWestYml("manifest:\n  projects: [mine]\n", "manifest:\n  projects: []\n", true);
       assert.strictEqual(await fs.readFile(manifest, "utf8"), "manifest:\n  projects: [mine]\n");
       assert.deepStrictEqual(commands, ["zephyr-ide.west-update"]);
     });
 
     test("does not overwrite a file that changed after it was loaded", async () => {
       await fs.writeFile(manifest, "manifest:\n  projects: [theirs]\n");
-      await panel.saveAndUpdateWestYml("manifest:\n  projects: [mine]\n", "manifest:\n  projects: []\n");
+      await panel.saveWestYml("manifest:\n  projects: [mine]\n", "manifest:\n  projects: []\n", true);
       assert.strictEqual(await fs.readFile(manifest, "utf8"), "manifest:\n  projects: [theirs]\n");
       assert.deepStrictEqual(commands, []);
       assert.strictEqual(posted.at(-1)?.content, "manifest:\n  projects: [theirs]\n");
@@ -115,8 +145,9 @@ suite("west.yml editor", () => {
       await fs.writeFile(manifest, "manifest:\r\n  projects: []\r\n");
       await panel.loadWestYmlContent();
       assert.strictEqual(posted[0].content, "manifest:\n  projects: []\n");
-      await panel.saveAndUpdateWestYml("manifest:\n  projects: [mine]\n", posted[0].content);
+      await panel.saveWestYml("manifest:\n  projects: [mine]\n", posted[0].content, false);
       assert.strictEqual(await fs.readFile(manifest, "utf8"), "manifest:\r\n  projects: [mine]\r\n");
+      assert.deepStrictEqual(commands, [], "Save on its own does not run west update");
     });
   });
 });

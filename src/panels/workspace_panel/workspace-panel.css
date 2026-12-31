@@ -233,6 +233,21 @@
     box-shadow: var(--zephyr-webview-focus-ring);
 }
 
+.west-yml-issues {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.west-yml-issues li {
+    margin: 4px 0;
+}
+
+.west-yml-issues .codicon {
+    color: var(--vscode-errorForeground);
+    vertical-align: text-bottom;
+}
+
 .editor-actions {
     margin-top: 10px;
     display: flex;

@@ -274,8 +274,8 @@ export class WorkspacePanel {
       case "openWestYml":
         this.openWestYml();
         return;
-      case "saveAndUpdateWestYml":
-        void this.saveAndUpdateWestYml(String(message.content ?? ""), message.base);
+      case "saveWestYml":
+        void this.saveWestYml(String(message.content ?? ""), message.base, message.update === true);
         return;
       case "reloadWestYml":
         void this.loadWestYmlContent();
@@ -522,7 +522,7 @@ export class WorkspacePanel {
   }
 
   /** @param base The file content the edits started from. */
-  private async saveAndUpdateWestYml(content: string, base: unknown) {
+  private async saveWestYml(content: string, base: unknown, update: boolean) {
     try {
       const westYmlFilePath = this.getWestYmlPath();
       const onDisk = westYmlFilePath ? await fs.readFile(westYmlFilePath, "utf8") : undefined;
@@ -534,8 +534,12 @@ export class WorkspacePanel {
       // Text areas always use LF. Keep the line endings the file had.
       await fs.writeFile(westYmlFilePath, onDisk.includes("\r\n") ? content.replace(/\n/g, "\r\n") : content, "utf8");
       await this.loadWestYmlContent();
-      void vscode.window.showInformationMessage(vscode.l10n.t("west.yml saved successfully to: {0}", westYmlFilePath));
-      await vscode.commands.executeCommand("zephyr-ide.west-update");
+      if (update) {
+        void vscode.window.showInformationMessage(vscode.l10n.t("west.yml saved successfully to: {0}", westYmlFilePath));
+        await vscode.commands.executeCommand("zephyr-ide.west-update");
+      } else {
+        void vscode.window.showInformationMessage(vscode.l10n.t("west.yml saved. Run West Update to fetch the changes."));
+      }
     } catch (error) {
       notifyError("West Config", vscode.l10n.t("Failed to save west.yml: {0}", String(error)));
     }

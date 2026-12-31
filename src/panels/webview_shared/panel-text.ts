@@ -1,4 +1,6 @@
-const data = document.getElementById("zephyr-ide-messages")?.textContent;
+// Unit tests load this without a document and get the English text.
+const page = (globalThis as { document?: { getElementById(id: string): { textContent: string | null } | null } }).document;
+const data = page?.getElementById("zephyr-ide-messages")?.textContent;
 const messages: Record<string, string> = data ? JSON.parse(data) : {};
 
 /** Use the message bundle already selected by the extension host for this window. */
