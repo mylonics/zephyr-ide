@@ -21,6 +21,7 @@
   "zephyr-ide.run-zephyr-ide-commands.title": "Zephyr IDE: zephyr-ide.json에서 명령 실행",
   "zephyr-ide.west-init.title": "Zephyr IDE: West Init",
   "zephyr-ide.west-update.title": "Zephyr IDE: West Update",
+  "zephyr-ide.west-update-modules.title": "Zephyr IDE: 선택한 모듈 West Update",
   "zephyr-ide.create-new-west-workspace.title": "Zephyr IDE: 새 West 작업 영역 만들기",
   "zephyr-ide.refresh-west-workspaces.title": "Zephyr IDE: West 작업 영역 새로 고침",
   "zephyr-ide.reset-workspace.title": "Zephyr IDE: 작업 영역 다시 설정",

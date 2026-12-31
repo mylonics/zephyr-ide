@@ -132,6 +132,7 @@ export type WorkspacePanelCommand =
   | 'setupWestEnvironment'
   | 'westInit'
   | 'westUpdate'
+  | 'westUpdateModules'
   | 'westConfig'
   | 'workspaceSetupFromGit'
   | 'workspaceSetupFromWestGit'

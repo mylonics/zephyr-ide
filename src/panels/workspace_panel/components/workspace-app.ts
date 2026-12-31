@@ -507,6 +507,11 @@ export class WorkspaceApp extends ZephyrLitElement {
             <vscode-icon slot="start-icon" name="sync"></vscode-icon>
             ${panelText("West Update")}
           </vscode-button>
+          <vscode-button secondary @click=${() => this._send('westUpdateModules')}
+            title="${panelText("Pick the modules to download or update, instead of updating all of them.")}">
+            <vscode-icon slot="start-icon" name="list-selection"></vscode-icon>
+            ${panelText("Update Modules…")}
+          </vscode-button>
           <vscode-button secondary @click=${() => this._send('rerunWestSetup')}
             title="${panelText("Clear python-env and west-update state, then re-run setup. Keeps the workspace initialized.")}">
             <vscode-icon slot="start-icon" name="debug-restart"></vscode-icon>

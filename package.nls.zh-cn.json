@@ -21,6 +21,7 @@
   "zephyr-ide.run-zephyr-ide-commands.title": "Zephyr IDE: 运行 zephyr-ide.json 中的命令",
   "zephyr-ide.west-init.title": "Zephyr IDE: 初始化 west 工作区",
   "zephyr-ide.west-update.title": "Zephyr IDE: 更新 west 工作区",
+  "zephyr-ide.west-update-modules.title": "Zephyr IDE: 更新所选 west 模块",
   "zephyr-ide.create-new-west-workspace.title": "Zephyr IDE: 新建 west 工作区",
   "zephyr-ide.refresh-west-workspaces.title": "Zephyr IDE: 刷新 west 工作区列表",
   "zephyr-ide.reset-workspace.title": "Zephyr IDE: 重置工作区",

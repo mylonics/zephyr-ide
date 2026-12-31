@@ -871,12 +871,12 @@ async function executeTask(task: vscode.Task) {
   return taskDone;
 }
 
-export async function executeTaskHelperInPythonEnv(setupState: SetupState | undefined, taskName: string, cmd: string, cwd: string | undefined, overrideTempOnWindows: boolean = false, logFile?: string) {
+export async function executeTaskHelperInPythonEnv(setupState: SetupState | undefined, taskName: string, cmd: string, cwd: string | undefined, overrideTempOnWindows: boolean = false, logFile?: string, extraEnv?: { [key: string]: string }) {
   // VS Code's environmentVariableCollection doesn't reliably propagate to task
   // shells in all environments (macOS, WSL, Windows CI/headless).  Inject the
   // required env vars directly into the task shell options instead.
   if (!setupState) {
-    return await executeTaskHelper(taskName, cmd, cwd, undefined, logFile);
+    return await executeTaskHelper(taskName, cmd, cwd, extraEnv, logFile);
   }
 
   const win = isWindows();
@@ -884,7 +884,7 @@ export async function executeTaskHelperInPythonEnv(setupState: SetupState | unde
   const pathKey = win ? "Path" : "PATH";
   const existingPath = process.env["PATH"] || process.env["Path"] || "";
 
-  const env: { [key: string]: string } = {};
+  const env: { [key: string]: string } = { ...extraEnv };
 
   const venvBin = await getPythonVenvBinaryFolder(setupState);
   if (venvBin) {

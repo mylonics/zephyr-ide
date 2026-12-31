@@ -21,6 +21,7 @@
   "zephyr-ide.run-zephyr-ide-commands.title": "Zephyr IDE: zephyr-ide.json のコマンドを実行",
   "zephyr-ide.west-init.title": "Zephyr IDE: West Init",
   "zephyr-ide.west-update.title": "Zephyr IDE: West Update",
+  "zephyr-ide.west-update-modules.title": "Zephyr IDE: 選択したモジュールの West Update",
   "zephyr-ide.create-new-west-workspace.title": "Zephyr IDE: 新しい West ワークスペースを作成",
   "zephyr-ide.refresh-west-workspaces.title": "Zephyr IDE: West ワークスペースを最新の情報に更新",
   "zephyr-ide.reset-workspace.title": "Zephyr IDE: ワークスペースをリセット",

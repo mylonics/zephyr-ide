@@ -1501,5 +1501,13 @@
   "The build needs {0} and an SWO speed that your probe supports, for example {1}.": "Для сборки нужны {0} и скорость SWO, которую поддерживает ваш пробник, например {1}.",
   "Start the GDB server yourself, and add its address as an option.": "Запустите сервер GDB самостоятельно и добавьте его адрес как параметр.",
   "Correct the options first": "Сначала исправьте параметры",
-  "The ELF file, GDB and target come from the build.": "Файл ELF, GDB и целевое устройство берутся из сборки."
+  "The ELF file, GDB and target come from the build.": "Файл ELF, GDB и целевое устройство берутся из сборки.",
+  "Not downloaded": "Не загружены",
+  "Downloaded": "Загружены",
+  "Update Modules": "Обновление модулей",
+  "Check the modules to download or update to the revision in the manifest": "Отметьте модули, которые нужно загрузить или обновить до ревизии из манифеста",
+  "Could not update {0}. Check the Zephyr IDE output for details.": "Не удалось обновить {0}. Подробности см. в выходных данных Zephyr IDE.",
+  "Updated {0}": "Обновлено: {0}",
+  "Pick the modules to download or update, instead of updating all of them.": "Выберите модули для загрузки или обновления вместо обновления всех модулей.",
+  "Update Modules…": "Обновить модули…"
 }

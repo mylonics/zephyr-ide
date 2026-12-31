@@ -1501,5 +1501,13 @@
   "The build needs {0} and an SWO speed that your probe supports, for example {1}.": "La compilación necesita {0} y una velocidad SWO que admita su sonda, por ejemplo {1}.",
   "Start the GDB server yourself, and add its address as an option.": "Inicie usted mismo el servidor GDB y añada su dirección como opción.",
   "Correct the options first": "Corrija primero las opciones",
-  "The ELF file, GDB and target come from the build.": "El archivo ELF, GDB y el destino provienen de la compilación."
+  "The ELF file, GDB and target come from the build.": "El archivo ELF, GDB y el destino provienen de la compilación.",
+  "Not downloaded": "No descargados",
+  "Downloaded": "Descargados",
+  "Update Modules": "Actualizar módulos",
+  "Check the modules to download or update to the revision in the manifest": "Marque los módulos que se deben descargar o actualizar a la revisión del manifiesto",
+  "Could not update {0}. Check the Zephyr IDE output for details.": "No se pudo actualizar {0}. Consulte la salida de Zephyr IDE para obtener más detalles.",
+  "Updated {0}": "{0}: actualización completada",
+  "Pick the modules to download or update, instead of updating all of them.": "Elija los módulos que desea descargar o actualizar, en lugar de actualizarlos todos.",
+  "Update Modules…": "Actualizar módulos…"
 }

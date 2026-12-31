@@ -235,6 +235,7 @@ export class WorkspacePanel {
     setupWestEnvironment: "zephyr-ide.setup-west-environment",
     westInit: "zephyr-ide.west-init",
     westUpdate: "zephyr-ide.west-update",
+    westUpdateModules: "zephyr-ide.west-update-modules",
     westConfig: "zephyr-ide.west-config",
     workspaceSetupFromGit: "zephyr-ide.workspace-setup-from-git",
     workspaceSetupFromWestGit: "zephyr-ide.workspace-setup-from-west-git",
