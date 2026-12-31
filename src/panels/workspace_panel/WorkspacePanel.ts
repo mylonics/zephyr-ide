@@ -36,6 +36,8 @@ import {
 } from "../../setup_utilities/workspace-setup";
 import type { WorkspacePanelData, ActivationBannerData, WorkspaceInfoData, WorkspaceReadiness, WorkspacePanelMode } from "./workspace-panel-data";
 
+const toLf = (text: string) => text.replace(/\r\n/g, "\n");
+
 export class WorkspacePanel {
   /** All open panels, keyed by workspace path (or "__default__" when not specified). */
   private static _panels: Map<string, WorkspacePanel> = new Map();
@@ -57,6 +59,7 @@ export class WorkspacePanel {
    * - 'new-external' → user picked an external directory (_externalDir set).
    */
   private _uiMode?: 'new-current' | 'new-external';
+  private _westYmlWatcher?: { filePath: string; watcher: vscode.FileSystemWatcher };
   private _externalDir?: string;
 
   /** For backward-compat: returns the first open panel, if any */
@@ -173,7 +176,6 @@ export class WorkspacePanel {
     this.currentGlobalConfig = globalConfig;
 
     const target = this.getTargetSetupState();
-    const workspaceInitialized = isActiveWorkspaceInitialized(wsConfig) && target !== undefined;
 
     // Update panel title
     if (target) {
@@ -199,7 +201,7 @@ export class WorkspacePanel {
     });
 
     // Load west.yml content asynchronously if workspace is initialized
-    if (workspaceInitialized) {
+    if (isWorkspaceInitialized(target?.setupState)) {
       void this.loadWestYmlContent();
     }
   }
@@ -212,6 +214,7 @@ export class WorkspacePanel {
       }
     }
     this._panel.dispose();
+    this._westYmlWatcher?.watcher.dispose();
     while (this._disposables.length) {
       const x = this._disposables.pop();
       if (x) { x.dispose(); }
@@ -255,9 +258,7 @@ export class WorkspacePanel {
             command: "updateContent",
             data: this.generatePanelData(this.currentWsConfig),
           });
-          const target = this.getTargetSetupState();
-          const workspaceInitialized = isActiveWorkspaceInitialized(this.currentWsConfig) && target !== undefined;
-          if (workspaceInitialized) {
+          if (isWorkspaceInitialized(this.getTargetSetupState()?.setupState)) {
             void this.loadWestYmlContent();
           }
           // Replay active progress if any
@@ -274,7 +275,10 @@ export class WorkspacePanel {
         this.openWestYml();
         return;
       case "saveAndUpdateWestYml":
-        this.saveAndUpdateWestYml(message.content);
+        void this.saveAndUpdateWestYml(String(message.content ?? ""), message.base);
+        return;
+      case "reloadWestYml":
+        void this.loadWestYmlContent();
         return;
       case "activateWorkspace":
         this.activateWorkspace(message.path);
@@ -484,57 +488,52 @@ export class WorkspacePanel {
     }
   }
 
+  /** Send west.yml, or the reason it can't be read, to the webview. */
   private async loadWestYmlContent() {
+    const post = (data: { content: string } | { error: string }) =>
+      void this._panel.webview.postMessage({ command: "westYmlContent", ...data });
+    const westYmlFilePath = this.getWestYmlPath();
+    if (!westYmlFilePath) {
+      const configPath = path.join(this.getTargetSetupState()?.setupPath ?? "", ".west", "config");
+      post({ error: vscode.l10n.t("west.yml was not found. Its location comes from manifest.path in {0}. Run West Init or a workspace setup command to create it.", configPath) });
+      return;
+    }
+    this.watchWestYml(westYmlFilePath);
     try {
-      const westYmlFilePath = this.getWestYmlPath();
-      if (!westYmlFilePath) {
-        const target = this.getTargetSetupState();
-        const setupPath = target?.setupPath || "unknown";
-        this._panel.webview.postMessage({
-          command: "westYmlContent",
-          content:
-            `# west.yml file not found\n` +
-            `# \n` +
-            `# Location is determined by reading manifest.path from:\n` +
-            `# ${path.join(setupPath, ".west", "config")}\n` +
-            `# \n` +
-            `# The file may not have been created yet.\n` +
-            `# Try running 'West Init' or one of the workspace setup commands.`
-        });
-        return;
-      }
-
-      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(westYmlFilePath));
-      this._panel.webview.postMessage({
-        command: "westYmlContent",
-        content: doc.getText(),
-      });
+      post({ content: toLf(await fs.readFile(westYmlFilePath, "utf8")) });
     } catch (error) {
       outputError("Workspace Panel", `Error loading west.yml: ${String(error)}`);
-      const message = error instanceof Error ? error.message : String(error);
-      this._panel.webview.postMessage({
-        command: "westYmlContent",
-        content:
-          `# Failed to load west.yml\n` +
-          `# ${message}\n` +
-          `# \n` +
-          `# Verify that west has been initialized and the manifest file exists.`
-      });
+      post({ error: vscode.l10n.t("Failed to load west.yml: {0}", error instanceof Error ? error.message : String(error)) });
     }
   }
 
-  private async saveAndUpdateWestYml(content: string) {
+  /** Follow changes made outside the panel: another editor, git checkout, ... */
+  private watchWestYml(filePath: string) {
+    if (this._westYmlWatcher?.filePath === filePath) { return; }
+    this._westYmlWatcher?.watcher.dispose();
+    const watcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(vscode.Uri.file(path.dirname(filePath)), path.basename(filePath)),
+    );
+    const load = () => void this.loadWestYmlContent();
+    watcher.onDidChange(load);
+    watcher.onDidCreate(load);
+    watcher.onDidDelete(load);
+    this._westYmlWatcher = { filePath, watcher };
+  }
+
+  /** @param base The file content the edits started from. */
+  private async saveAndUpdateWestYml(content: string, base: unknown) {
     try {
       const westYmlFilePath = this.getWestYmlPath();
-      if (!westYmlFilePath) {
-        notifyError("West Config",
-          "west.yml file not found. Cannot save changes.\n\n" +
-          "Make sure west is initialized first."
-        );
+      const onDisk = westYmlFilePath ? await fs.readFile(westYmlFilePath, "utf8") : undefined;
+      if (!westYmlFilePath || onDisk === undefined || toLf(onDisk) !== base) {
+        // The file is gone or changed under the user: show that instead of overwriting it.
+        await this.loadWestYmlContent();
         return;
       }
-      const encoder = new TextEncoder();
-      await vscode.workspace.fs.writeFile(vscode.Uri.file(westYmlFilePath), encoder.encode(content));
+      // Text areas always use LF. Keep the line endings the file had.
+      await fs.writeFile(westYmlFilePath, onDisk.includes("\r\n") ? content.replace(/\n/g, "\r\n") : content, "utf8");
+      await this.loadWestYmlContent();
       void vscode.window.showInformationMessage(vscode.l10n.t("west.yml saved successfully to: {0}", westYmlFilePath));
       await vscode.commands.executeCommand("zephyr-ide.west-update");
     } catch (error) {

@@ -1407,5 +1407,10 @@
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "Salvo na configuração zephyr-ide.json deste build. Cada build grava stdout e stderr em um arquivo com carimbo de data/hora, mantendo a saída no terminal. O diretório padrão é logs, relativo à raiz do workspace; caminhos absolutos são suportados. Mantenha os logs fora do diretório de build para que builds do zero não os excluam.",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} e {1} são configurações por build em {2}, e não preferências da extensão nos escopos Usuário ou Workspace. Selecione um build no painel de build do projeto e expanda Registro em Log da Saída do Build para editá-las.",
   "Configure Build Logging": "Configurar Registro em Log do Build",
-  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "O ambiente Python em {0} está corrompido: a instalação do Python {1} não existe mais. Reinicialize o ambiente para recriá-lo."
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "O ambiente Python em {0} está corrompido: a instalação do Python {1} não existe mais. Reinicialize o ambiente para recriá-lo.",
+  "west.yml was not found. Its location comes from manifest.path in {0}. Run West Init or a workspace setup command to create it.": "O west.yml não foi encontrado. O local vem de manifest.path em {0}. Execute West Init ou um comando de configuração do workspace para criá-lo.",
+  "Failed to load west.yml: {0}": "Falha ao carregar o west.yml: {0}",
+  "west.yml changed on disk while you have unsaved edits here.": "O west.yml mudou no disco enquanto você tem edições não salvas aqui.",
+  "Reload from disk": "Recarregar do disco",
+  "Keep my edits": "Manter minhas edições"
 }

@@ -1407,5 +1407,10 @@
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "이 빌드의 zephyr-ide.json 구성에 저장됩니다. 각 빌드는 터미널 출력을 유지하면서 stdout과 stderr를 타임스탬프가 지정된 파일에 기록합니다. 디렉터리의 기본값은 작업 영역 루트 기준 logs이며 절대 경로도 지원됩니다. Pristine 빌드에서 로그가 삭제되지 않도록 로그를 빌드 디렉터리 외부에 두십시오.",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} 및 {1}은(는) 사용자 또는 작업 영역 확장 기본 설정이 아니라 {2}의 빌드별 설정입니다. 편집하려면 프로젝트 빌드 패널에서 빌드를 선택하고 빌드 출력 로깅 섹션을 펼치십시오.",
   "Configure Build Logging": "빌드 로깅 구성",
-  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "{0}의 Python 환경이 손상되었습니다. 해당 Python 설치 {1}이(가) 더 이상 존재하지 않습니다. 환경을 다시 초기화하여 다시 만드십시오."
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "{0}의 Python 환경이 손상되었습니다. 해당 Python 설치 {1}이(가) 더 이상 존재하지 않습니다. 환경을 다시 초기화하여 다시 만드십시오.",
+  "west.yml was not found. Its location comes from manifest.path in {0}. Run West Init or a workspace setup command to create it.": "west.yml을 찾을 수 없습니다. 위치는 {0}의 manifest.path에서 가져옵니다. West Init 또는 작업 영역 설정 명령을 실행하여 만드세요.",
+  "Failed to load west.yml: {0}": "west.yml을 로드하지 못했습니다: {0}",
+  "west.yml changed on disk while you have unsaved edits here.": "여기에 저장하지 않은 편집 내용이 있는 동안 디스크의 west.yml이 변경되었습니다.",
+  "Reload from disk": "디스크에서 다시 로드",
+  "Keep my edits": "내 편집 내용 유지"
 }

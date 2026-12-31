@@ -1407,5 +1407,10 @@
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "保存在此构建的 zephyr-ide.json 配置中。每次构建都会将 stdout 和 stderr 写入带时间戳的文件，同时保留终端输出。目录默认为 logs，相对于工作区根目录；也支持绝对路径。请将日志保存在构建目录之外，以免全新构建（pristine）时删除日志。",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} 和 {1} 是 {2} 中的单个构建设置，而不是用户或工作区扩展首选项。请在“项目构建”面板中选择一个构建，并展开“构建输出日志”进行编辑。",
   "Configure Build Logging": "配置构建日志",
-  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "位于 {0} 的 Python 环境已损坏：其 Python 安装 {1} 已不存在。请重新初始化该环境以重新创建。"
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "位于 {0} 的 Python 环境已损坏：其 Python 安装 {1} 已不存在。请重新初始化该环境以重新创建。",
+  "west.yml was not found. Its location comes from manifest.path in {0}. Run West Init or a workspace setup command to create it.": "未找到 west.yml。其位置来自 {0} 中的 manifest.path。请运行 West Init 或工作区设置命令来创建它。",
+  "Failed to load west.yml: {0}": "加载 west.yml 失败：{0}",
+  "west.yml changed on disk while you have unsaved edits here.": "west.yml 已在磁盘上被修改，而你在此处有未保存的编辑。",
+  "Reload from disk": "从磁盘重新加载",
+  "Keep my edits": "保留我的编辑"
 }
