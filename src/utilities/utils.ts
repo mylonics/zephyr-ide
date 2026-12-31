@@ -24,6 +24,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as yaml from 'js-yaml';
 import { LoggedTaskTerminal } from "./build-log";
+import { windows7ZipDirectory } from "./windows-7zip";
 
 import { SetupState, WorkspaceConfig } from "../setup_utilities/types";
 import { getToolchainDir, resolveToolchainDirPath } from "../setup_utilities/workspace-config";
@@ -1038,14 +1039,10 @@ export async function executeShellCommand(cmd: string, cwd: string, display_erro
     // 7z.exe work immediately.  The directory may be missing from PATH when
     // refreshWindowsPath() rebuilds it from the registry before the
     // post-install step has persisted the entry, or in CI environments.
-    const sevenZipDir = "C:\\Program Files\\7-Zip";
-    const hasSevenZip = consolidatedPath.split(";").some(
-      entry => entry.toLowerCase() === sevenZipDir.toLowerCase()
-    );
-    if (!hasSevenZip && fs.existsSync(sevenZipDir)) {
+    envObj["Path"] = consolidatedPath;
+    const sevenZipDir = windows7ZipDirectory(envObj as NodeJS.ProcessEnv);
+    if (sevenZipDir && !consolidatedPath.toLowerCase().split(";").includes(sevenZipDir.toLowerCase())) {
       envObj["Path"] = `${sevenZipDir};${consolidatedPath}`;
-    } else {
-      envObj["Path"] = consolidatedPath;
     }
   }
 
