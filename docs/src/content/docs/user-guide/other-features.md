@@ -83,7 +83,7 @@ The Zephyr Menu Config or GUI Config may be run from the active project panel. B
 
 ## Automatic Project Targeting
 
-When you open a file, the extension can automatically switch the active project to the one that owns the file. This is enabled by default and controlled with the `zephyr-ide.automaticProjectSelection` setting, or via:
+When you open a file, the extension can automatically switch the active project to the one that owns the file. This is enabled by default and controlled with the `zephyr-ide.automaticProjectSelection` setting, the lock button in the Active Project view header (an open lock means the project follows the editor, a closed lock means it stays put), or the commands:
 
 - `Zephyr IDE: Enable Automatic Active Project Targeting`
 - `Zephyr IDE: Disable Automatic Active Project Targeting`
