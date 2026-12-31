@@ -168,6 +168,7 @@ export class SettingsApp extends ZephyrLitElement {
           "zephyr-ide.westNarrowUpdate",
           "zephyr-ide.westKeepDescendants",
           "zephyr-ide.westZephyrExport",
+          "zephyr-ide.missingModules",
         ].includes(s.key)),
       },
       {
