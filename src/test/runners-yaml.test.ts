@@ -428,6 +428,32 @@ domains:
         assert.strictEqual(cfg.serverpath, "/usr/bin/openocd");
     });
 
+    test("buildCortexDebugConfig: the board's tool options reach the GDB server", () => {
+        const serverArgs = (runner: string, args: string[]) =>
+            buildCortexDebugConfig({ runners: [runner], args: { [runner]: args } } as any, runner)!.serverArgs;
+
+        // Like west, options for J-Link are split into separate arguments.
+        assert.deepStrictEqual(
+            serverArgs("jlink", ["--device=MIMXRT1189xxx8_M7", "--speed=4000", "--no-reset", "--tool-opt=-jlinkscriptfile /b/cm7.jlinkscript", "--tool-opt=-ir"]),
+            ["-speed", "4000", "-jlinkscriptfile", "/b/cm7.jlinkscript", "-ir"],
+        );
+        assert.deepStrictEqual(
+            serverArgs("jlink", ["--tool-opt=-jlinkscriptfile '/my boards/cm7.jlinkscript'"]),
+            ["-jlinkscriptfile", "/my boards/cm7.jlinkscript"],
+        );
+        // Options for pyOCD are not.
+        assert.deepStrictEqual(serverArgs("pyocd", ["--tool-opt=--pack=/my boards/a.pack"]), ["--pack=/my boards/a.pack"]);
+    });
+
+    test("buildCortexDebugConfig: pyocd gdbserver doesn't get options for pyocd flash", () => {
+        const cfg = buildCortexDebugConfig({
+            runners: ["pyocd"],
+            args: { pyocd: ["--target=stm32f429xi", "--flash-opt=-O reset_type=hw", "--flash-opt", "-e=chip", "--frequency=4000000"] },
+        } as any, "pyocd")!;
+        assert.strictEqual(cfg.targetId, "stm32f429xi");
+        assert.deepStrictEqual(cfg.serverArgs, ["--frequency=4000000"]);
+    });
+
     test("buildCortexDebugConfig: RTT is set up for the servers that support it", () => {
         const withRtt = (runner: string): any =>
             buildCortexDebugConfig({ runners: [runner], args: {} } as any, runner, { userArgs: ["--enable-rtt"] });
