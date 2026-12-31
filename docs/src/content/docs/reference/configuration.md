@@ -280,7 +280,7 @@ In the debug and attach slots, `auto`, `cortex-debug` and `west-debug` also acce
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `flash` | `{ extraArgs?: string[] }` | No | Appended only if slot resolves to `runner` kind. |
+| `flash` | `{ extraArgs?: string[] }` | No | Appended if the slot's kind is `west-flash` or `west-debug`. |
 | `buildDebug` | `{ extraArgs?: string[] }` | No | Same rule. |
 | `debug` | `{ extraArgs?: string[] }` | No | Same rule. |
 | `attach` | `{ extraArgs?: string[] }` | No | Same rule. |
