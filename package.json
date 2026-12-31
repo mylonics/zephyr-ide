@@ -230,23 +230,17 @@
           "description": "%settings.zephyr-ide.projectViewKconfigButton.description%"
         },
         "zephyr-ide.westNarrowUpdate": {
-          "type": [
-            "boolean"
-          ],
+          "type": "boolean",
           "default": false,
           "description": "%settings.zephyr-ide.westNarrowUpdate.description%"
         },
         "zephyr-ide.westKeepDescendants": {
-          "type": [
-            "boolean"
-          ],
+          "type": "boolean",
           "default": false,
           "description": "%settings.zephyr-ide.westKeepDescendants.description%"
         },
         "zephyr-ide.westZephyrExport": {
-          "type": [
-            "boolean"
-          ],
+          "type": "boolean",
           "default": false,
           "description": "%settings.zephyr-ide.westZephyrExport.description%"
         },
@@ -256,9 +250,7 @@
           "description": "%settings.zephyr-ide.checkEnvironmentOnStartup.description%"
         },
         "zephyr-ide.suppressWorkspaceWarning": {
-          "type": [
-            "boolean"
-          ],
+          "type": "boolean",
           "default": false,
           "description": "%settings.zephyr-ide.suppressWorkspaceWarning.description%"
         },
@@ -307,9 +299,7 @@
           "description": "%settings.zephyr-ide.venvFolder.description%"
         },
         "zephyr-ide.disableZephyrBaseInjection": {
-          "type": [
-            "boolean"
-          ],
+          "type": "boolean",
           "default": false,
           "description": "%settings.zephyr-ide.disableZephyrBaseInjection.description%"
         },
@@ -322,23 +312,17 @@
           "description": "%settings.zephyr-ide.zephyrBaseOverride.description%"
         },
         "zephyr-ide.automaticProjectSelection": {
-          "type": [
-            "boolean"
-          ],
+          "type": "boolean",
           "default": true,
           "description": "%settings.zephyr-ide.automaticProjectSelection.description%"
         },
         "zephyr-ide.separateBuildDebugProfile": {
-          "type": [
-            "boolean"
-          ],
+          "type": "boolean",
           "default": false,
           "description": "%settings.zephyr-ide.separateBuildDebugProfile.description%"
         },
         "zephyr-ide.useClangd": {
-          "type": [
-            "boolean"
-          ],
+          "type": "boolean",
           "default": false,
           "description": "%settings.zephyr-ide.useClangd.description%"
         },
@@ -414,9 +398,7 @@
           "description": "%settings.zephyr-ide.scaCustomVariant.description%"
         },
         "zephyr-ide.projectVariableDefaults": {
-          "type": [
-            "array"
-          ],
+          "type": "array",
           "default": [],
           "items": {
             "type": "string"
@@ -424,9 +406,7 @@
           "description": "%settings.zephyr-ide.projectVariableDefaults.description%"
         },
         "zephyr-ide.buildVariableDefaults": {
-          "type": [
-            "array"
-          ],
+          "type": "array",
           "default": [],
           "items": {
             "type": "string"
@@ -470,9 +450,7 @@
           "description": "%settings.zephyr-ide.toolchain_directory.description%"
         },
         "zephyr-ide.suppress-workspace-warning": {
-          "type": [
-            "boolean"
-          ],
+          "type": "boolean",
           "default": false,
           "deprecationMessage": "%settings.zephyr-ide.suppress-workspace-warning.deprecationMessage%",
           "description": "%settings.zephyr-ide.suppress-workspace-warning.description%"
@@ -487,9 +465,7 @@
           "description": "%settings.zephyr-ide.venv-folder.description%"
         },
         "zephyr-ide.project_variable_defaults": {
-          "type": [
-            "array"
-          ],
+          "type": "array",
           "default": [],
           "items": {
             "type": "string"
@@ -498,9 +474,7 @@
           "description": "%settings.zephyr-ide.project_variable_defaults.description%"
         },
         "zephyr-ide.build_variable_defaults": {
-          "type": [
-            "array"
-          ],
+          "type": "array",
           "default": [],
           "items": {
             "type": "string"
