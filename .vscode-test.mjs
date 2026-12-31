@@ -39,11 +39,15 @@ const integrationTestFileNames = [
 ];
 
 const outTestDir = join(__dirname, 'out', 'test');
+// CI sets TEST_EXTENSION_DIR to test the package. It has to contain the tests too: VS Code gives
+// each extension its own `vscode` object, and the tests replace the dialogs in it.
+const integrationDir = process.env.TEST_EXTENSION_DIR ?? '.';
+
 // `files` entries are glob patterns, not filesystem paths — the `glob`
 // package treats backslash as an escape character, so path.join's
 // platform-native separator silently matches zero files on Windows. Always
 // use forward slashes here regardless of OS.
-const integrationTestFiles = integrationTestFileNames.map((f) => `out/test/${f}`);
+const integrationTestFiles = integrationTestFileNames.map((f) => `${integrationDir}/out/test/${f}`);
 const unitTestFiles = existsSync(outTestDir)
 	? readdirSync(outTestDir)
 		.filter((f) => f.endsWith('.test.js') && !integrationTestFileNames.includes(f))
@@ -83,6 +87,7 @@ export default defineConfig([
 	},
 	{
 		label: 'integration',
+		extensionDevelopmentPath: join(__dirname, integrationDir),
 		files: integrationTestFiles,
 		workspaceFolder: testWorkspace,
 		mocha: {

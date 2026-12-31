@@ -216,8 +216,11 @@ jobs:
       - name: Compile TypeScript
         run: npm run test-compile
 
-      - name: Bundle Extension (dist)
-        run: npm run esbuild
+      - name: Unpack VSIX
+        shell: bash
+        run: |
+          python3 -m zipfile -e vsix/*.vsix unpacked
+          cp -R out unpacked/extension/
 
       # Single test run that installs host tools + runs workspace setup sequentially
       # in the same process. This solves the Windows PATH propagation issue by
@@ -229,7 +232,8 @@ jobs:
         env:
           NODE_ENV: test
           ZEPHYR_BASE: ${{ matrix.zephyr_base }}
-          VSIX_PATH: ./vsix/${{ needs.build-vsix.outputs.vsix_name }}
+          # Test the package that users get, not the checked out sources.
+          TEST_EXTENSION_DIR: unpacked/extension
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SKIP_COMPILE: true
         timeout-minutes: 30
