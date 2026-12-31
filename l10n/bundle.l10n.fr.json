@@ -1508,6 +1508,12 @@
   "Check the modules to download or update to the revision in the manifest": "Cochez les modules à télécharger ou à mettre à jour vers la révision du manifeste",
   "Could not update {0}. Check the Zephyr IDE output for details.": "Impossible de mettre à jour {0}. Consultez la sortie Zephyr IDE pour plus de détails.",
   "Updated {0}": "{0} : mise à jour terminée",
-  "Pick the modules to download or update, instead of updating all of them.": "Choisissez les modules à télécharger ou à mettre à jour, au lieu de tous les mettre à jour.",
-  "Update Modules…": "Mettre à jour des modules…"
+  "{0} · Not downloaded": "{0} · Non téléchargé",
+  "{0} · Checked out: {1}": "{0} · Version locale : {1}",
+  "Reading the modules…": "Lecture des modules…",
+  "{0} modules, {1} not downloaded.": "{0} modules, dont {1} non téléchargés.",
+  "A check mark means that a module is at the revision in the manifest.": "Une coche indique que le module est à la révision du manifeste.",
+  "Download the selected modules, or bring them to the revision in the manifest.": "Télécharge les modules sélectionnés ou les amène à la révision du manifeste.",
+  "Update Selected ({0})": "Mettre à jour la sélection ({0})",
+  "West can't list the modules. If Zephyr isn't downloaded yet, run West Update.": "West ne peut pas lister les modules. Si Zephyr n'est pas encore téléchargé, exécutez West Update."
 }

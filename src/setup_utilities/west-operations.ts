@@ -22,7 +22,7 @@ import * as path from "upath";
 import * as yaml from "js-yaml";
 import { output, executeTaskHelperInPythonEnv, executeTaskHelper, executeShellCommandInPythonEnv, reloadEnvironmentVariables, getPythonVenvBinaryFolder, getPlatformNameAsync, discoverRunnersAsync } from "../utilities/utils";
 import { outputInfo, outputWarning, outputCommandFailure, notifyError, notifyWarningWithActions } from "../utilities/output";
-import { listWestProjects, scanAndSetZephyrDirAndVersion } from "./modules";
+import { listWestProjects, scanAndSetZephyrDirAndVersion, VALID_MODULE_NAME } from "./modules";
 import { initializeDtsExt } from "./dts_interface";
 import { westSelector, WestLocation } from "./west_selector";
 import { WorkspaceConfig, GlobalConfig, SetupState } from "./types";
@@ -256,6 +256,10 @@ export async function westInit(context: vscode.ExtensionContext, wsConfig: Works
   return westInitRes;
 }
 
+const _onDidUpdateModules = new vscode.EventEmitter<void>();
+/** Fires when a west update has ended, whether or not it succeeded. */
+export const onDidUpdateModules = _onDidUpdateModules.event;
+
 /** The `west update` command with the options from the user's settings. */
 function westUpdateCommand(): string {
   const configuration = vscode.workspace.getConfiguration('zephyr-ide');
@@ -288,6 +292,7 @@ export async function westUpdate(context: vscode.ExtensionContext, wsConfig: Wor
 
   const cmd = westUpdateCommand();
   const westUpdateRes = await executeTaskHelperInPythonEnv(setupState, "Zephyr IDE: West Update", cmd, setupState.setupPath, true);
+  _onDidUpdateModules.fire();
 
   if (!westUpdateRes) {
     notifyError("West Update", vscode.l10n.t("West Update Failed. Check the Zephyr IDE output for details."), { command: cmd });
@@ -371,16 +376,22 @@ async function updateWestProjects(setupState: SetupState, names: string[]): Prom
     }
   } finally {
     await fs.remove(copyDir);
+    _onDidUpdateModules.fire();
   }
 }
 
-/** Let the user pick projects of the west manifest and update only those. */
-export async function westUpdateSelected(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig) {
+/**
+ * Update some projects of the west manifest.
+ * @param names The projects. The user picks them when this is left out.
+ */
+export async function westUpdateSelected(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, names?: string[]) {
   const setupState = await getSetupStateOrNotify(context, wsConfig, "West Update");
   if (!setupState) { return; }
-  const projects = await listWestProjects(setupState);
-  const names = projects && await pickWestProjects(projects);
-  if (!names?.length) { return; }
+  if (!names) {
+    const projects = await listWestProjects(setupState);
+    names = projects && await pickWestProjects(projects);
+  }
+  if (!names?.length || !names.every(name => VALID_MODULE_NAME.test(name))) { return; }
 
   try {
     if (!await updateWestProjects(setupState, names)) {

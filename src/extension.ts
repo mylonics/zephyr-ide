@@ -1230,9 +1230,9 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.west-update-modules", async () => {
+    vscode.commands.registerCommand("zephyr-ide.west-update-modules", async (names?: string[]) => {
       try {
-        await westUpdateSelected(context, wsConfig, globalConfig);
+        await westUpdateSelected(context, wsConfig, globalConfig, Array.isArray(names) ? names : undefined);
       } finally {
         extensionSetupView.updateWebView(wsConfig, globalConfig);
         void vscode.commands.executeCommand("zephyr-ide.update-web-view");

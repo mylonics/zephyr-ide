@@ -1508,6 +1508,12 @@
   "Check the modules to download or update to the revision in the manifest": "勾选要下载或更新到清单所指定修订版本的模块",
   "Could not update {0}. Check the Zephyr IDE output for details.": "无法更新 {0}，请查看 Zephyr IDE 输出。",
   "Updated {0}": "已更新 {0}",
-  "Pick the modules to download or update, instead of updating all of them.": "选择要下载或更新的模块，而不是更新全部模块。",
-  "Update Modules…": "更新模块…"
+  "{0} · Not downloaded": "{0} · 未下载",
+  "{0} · Checked out: {1}": "{0} · 已检出：{1}",
+  "Reading the modules…": "正在读取模块…",
+  "{0} modules, {1} not downloaded.": "共 {0} 个模块，{1} 个未下载。",
+  "A check mark means that a module is at the revision in the manifest.": "对勾表示模块与清单中的修订版本一致。",
+  "Download the selected modules, or bring them to the revision in the manifest.": "下载所选模块，或将其切换到清单中的修订版本。",
+  "Update Selected ({0})": "更新所选（{0}）",
+  "West can't list the modules. If Zephyr isn't downloaded yet, run West Update.": "west 无法列出模块。如果尚未下载 Zephyr，请更新 west 工作区。"
 }

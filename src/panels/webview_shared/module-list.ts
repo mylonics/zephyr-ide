@@ -26,7 +26,7 @@ import { panelText } from "./panel-text";
 export interface ModuleListItem {
   name: string;
   detail: string;
-  /** Nothing left to do for this module, so it gets a check mark instead of a checkbox. */
+  /** Nothing left to do for this module. It gets a check mark instead of a checkbox and is listed last. */
   done?: boolean;
 }
 
@@ -45,7 +45,7 @@ export function renderModuleList(options: ModuleListOptions) {
   const query = filter.trim().toLowerCase();
   const shown = options.items
     .filter(item => item.name.toLowerCase().includes(query))
-    .sort((a, b) => a.name.localeCompare(b.name, "en"));
+    .sort((a, b) => Number(a.done ?? false) - Number(b.done ?? false) || a.name.localeCompare(b.name, "en"));
   const selectable = shown.filter(item => !item.done);
 
   const toggle = (name: string) => {

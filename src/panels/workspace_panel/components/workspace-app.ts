@@ -25,7 +25,11 @@ import type {
   SetupProgressData,
   SetupProgressStep,
   WorkspacePanelCommand,
+  WestModulesData,
 } from '../workspace-panel-data';
+import type { WestModule } from '../../../setup_utilities/modules';
+import { shortRevision } from '../../../utilities/west-revision';
+import { renderModuleList } from '../../webview_shared/module-list';
 import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from '../west-yml-draft';
 import { checkWestManifest, manifestProjects, setModules, setRevision, type ManifestProject } from '../west-manifest';
 
@@ -35,10 +39,17 @@ export class WorkspaceApp extends ZephyrLitElement {
   @state() private _westYml: WestYmlDraft = { text: '' };
   /** The last edit on the Projects tab could not be written to the text. */
   @state() private _westYmlEditFailed = false;
+  @state() private _modules?: WestModulesData;
+  @state() private _moduleFilter = '';
+  @state() private _selectedModules: Set<string> = new Set();
+  @state() private _readingModules = false;
+  @state() private _updatingModules = false;
   @state() private _progressData?: SetupProgressData;
   @state() private _workspaceSetupActive = false;
   @state() private _statusAnnouncement = '';
 
+  /** The west workspace that `_modules` belongs to. */
+  private _modulesPath?: string;
   private _dismissTimer: ReturnType<typeof setTimeout> | null = null;
 
   connectedCallback() {
@@ -64,6 +75,15 @@ export class WorkspaceApp extends ZephyrLitElement {
           this._progressData.type === 'failed') {
           this._workspaceSetupActive = false;
         }
+        this._loadModules(this._data);
+        break;
+      case 'westModules':
+        this._readingModules = false;
+        this._modules = msg.data as WestModulesData;
+        this._selectedModules = new Set(this._modules.modules?.filter(module => this._selectedModules.has(module.name) && !module.matches).map(module => module.name));
+        break;
+      case 'westModulesUpdated':
+        this._updatingModules = false;
         break;
       case 'westYmlContent':
         this._westYml = typeof msg.content === 'string'
@@ -122,6 +142,36 @@ export class WorkspaceApp extends ZephyrLitElement {
 
   private _activateWorkspace(path: string) {
     this._send('activateWorkspace', { path });
+  }
+
+  // ── Modules ───────────────────────────────────────────────
+
+  /** Listing the modules runs west, so ask only when another workspace is shown. */
+  private _loadModules(data: WorkspacePanelData) {
+    const westPath = data.isNonActive ? undefined : data.workspaceInfo?.westWorkspacePath;
+    if (westPath === this._modulesPath) { return; }
+    this._modulesPath = westPath;
+    this._modules = undefined;
+    this._selectedModules = new Set();
+    if (westPath) { this._readModules(); }
+  }
+
+  private _readModules() {
+    this._readingModules = true;
+    this._send('reloadModules');
+  }
+
+  private _updateModules() {
+    this._updatingModules = true;
+    this._send('updateModules', { names: [...this._selectedModules] });
+  }
+
+  private _moduleDetail(module: WestModule): string {
+    const revision = shortRevision(module.revision);
+    if (!module.downloaded) { return panelText("{0} · Not downloaded", revision); }
+    return module.head && !module.matches
+      ? panelText("{0} · Checked out: {1}", revision, shortRevision(module.head))
+      : revision;
   }
 
   // ── Keyboard ──────────────────────────────────────────────
@@ -359,7 +409,9 @@ export class WorkspaceApp extends ZephyrLitElement {
           ${this._renderWestYmlEditor(disabled)}
         </div>
 
-        ${!d.isNonActive ? this._renderWorkspaceManagement() : nothing}
+        ${!d.isNonActive ? html`
+          <div class="section-container">${this._renderModules()}</div>
+          ${this._renderWorkspaceManagement()}` : nothing}
       </div>`;
   }
 
@@ -494,6 +546,45 @@ export class WorkspaceApp extends ZephyrLitElement {
     this._westYml = { ...this._westYml, text: (e.target as HTMLTextAreaElement).value };
   }
 
+  private _renderModules() {
+    const modules = this._modules?.modules;
+    const missing = modules?.filter(module => !module.downloaded).length ?? 0;
+    return html`
+      <div class="editor-header">
+        <h3>${panelText("Modules")}</h3>
+        <vscode-button secondary ?disabled=${this._readingModules || this._updatingModules} @click=${() => this._readModules()}>
+          <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
+          ${panelText("Refresh")}
+        </vscode-button>
+      </div>
+      <p class="description">
+        ${this._readingModules ? panelText("Reading the modules…")
+          : !modules ? panelText("West can't list the modules. If Zephyr isn't downloaded yet, run West Update.")
+          : html`${panelText("{0} modules, {1} not downloaded.", modules.length, missing)}
+              ${panelText("A check mark means that a module is at the revision in the manifest.")}`}
+      </p>
+      ${modules ? renderModuleList({
+        items: modules.map(module => ({ name: module.name, detail: this._moduleDetail(module), done: module.matches })),
+        filter: this._moduleFilter,
+        selected: this._selectedModules,
+        disabled: this._updatingModules,
+        onFilter: filter => { this._moduleFilter = filter; },
+        onSelect: selected => { this._selectedModules = selected; },
+      }) : nothing}
+      <div class="editor-actions">
+        <vscode-button ?disabled=${this._updatingModules || !this._selectedModules.size} @click=${() => this._updateModules()}
+          title="${panelText("Download the selected modules, or bring them to the revision in the manifest.")}">
+          <vscode-icon slot="start-icon" name="cloud-download"></vscode-icon>
+          ${panelText("Update Selected ({0})", this._selectedModules.size)}
+        </vscode-button>
+        <vscode-button secondary ?disabled=${this._updatingModules} @click=${() => this._send('westUpdate')}
+          title="${panelText("Run 'west update' to pull manifest dependencies.")}">
+          <vscode-icon slot="start-icon" name="sync"></vscode-icon>
+          ${panelText("West Update")}
+        </vscode-button>
+      </div>`;
+  }
+
   private _renderWorkspaceManagement() {
     return html`
       <div class="action-section">
@@ -502,16 +593,6 @@ export class WorkspaceApp extends ZephyrLitElement {
           ${panelText("Scope each action carefully — they affect how this workspace is tracked.")}
         </p>
         <div class="button-group">
-          <vscode-button secondary @click=${() => this._send('westUpdate')}
-            title="${panelText("Run 'west update' to pull manifest dependencies.")}">
-            <vscode-icon slot="start-icon" name="sync"></vscode-icon>
-            ${panelText("West Update")}
-          </vscode-button>
-          <vscode-button secondary @click=${() => this._send('westUpdateModules')}
-            title="${panelText("Pick the modules to download or update, instead of updating all of them.")}">
-            <vscode-icon slot="start-icon" name="list-selection"></vscode-icon>
-            ${panelText("Update Modules…")}
-          </vscode-button>
           <vscode-button secondary @click=${() => this._send('rerunWestSetup')}
             title="${panelText("Clear python-env and west-update state, then re-run setup. Keeps the workspace initialized.")}">
             <vscode-icon slot="start-icon" name="debug-restart"></vscode-icon>

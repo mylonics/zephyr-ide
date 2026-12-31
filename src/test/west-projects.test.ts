@@ -15,9 +15,13 @@ limitations under the License.
 */
 
 import * as assert from "assert";
+import { execFileSync } from "child_process";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import * as vscode from "vscode";
 
-import { parseWestProjects } from "../setup_utilities/modules";
+import { parseWestProjects, readWestCheckouts } from "../setup_utilities/modules";
 import { pickWestProjects } from "../setup_utilities/west-module-picker";
 
 suite("West projects", () => {
@@ -57,6 +61,39 @@ suite("West projects", () => {
             ]);
         } finally {
             (vscode.window as any).showQuickPick = original;
+        }
+    });
+
+    test("compares the checked out commit with the manifest", async function () {
+        this.timeout(20000);
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "zide-west-modules-"));
+        const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false", ...args], { cwd: path.join(root, "mod"), encoding: "utf8" }).trim();
+        try {
+            fs.mkdirSync(path.join(root, "mod"));
+            git("init", "-q");
+            git("commit", "-q", "--allow-empty", "-m", "first");
+            git("tag", "-a", "v1", "-m", "v1");
+            const first = git("rev-parse", "HEAD");
+            git("commit", "-q", "--allow-empty", "-m", "second");
+            const second = git("rev-parse", "HEAD");
+            const read = async (revision: string, downloaded = true) => {
+                const [{ head, matches }] = await readWestCheckouts(root, [{ name: "mod", path: "mod", revision, downloaded }]);
+                return { head, matches };
+            };
+
+            // On a branch, as after `git checkout -b`.
+            assert.deepStrictEqual(await read(second), { head: second, matches: true });
+            // West leaves a detached HEAD.
+            git("checkout", "-q", "--detach", first);
+            assert.deepStrictEqual(await read(first.toUpperCase()), { head: first, matches: true });
+            assert.deepStrictEqual(await read(second), { head: first, matches: false });
+            assert.deepStrictEqual(await read("v1"), { head: first, matches: true });
+            assert.deepStrictEqual(await read(first.slice(0, 8)), { head: first, matches: true });
+            // Only the server knows where these point to.
+            assert.deepStrictEqual(await read("main"), { head: first, matches: undefined });
+            assert.deepStrictEqual(await read(second, false), { head: undefined, matches: undefined });
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
         }
     });
 });
