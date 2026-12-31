@@ -37,6 +37,11 @@ export interface BoardConfig {
   revision?: string;
 }
 
+/** The board as shown to the user, with its revision when it has one. */
+export function formatBoard({ board, revision }: BoardConfig): string {
+  return revision ? `${board}@${revision}` : board;
+}
+
 // Config for the extension
 export interface BuildConfig {
   name: string;
@@ -66,7 +71,6 @@ export interface BuildConfig {
 
 // Config for the extension
 export interface BuildState {
-  viewOpen?: boolean;
   gdbPath?: string; // Cached GDB path from CMakeCache.txt (CMAKE_GDB)
   elfName?: string; // Cached kernel ELF name from CMakeCache.txt (BYPRODUCT_KERNEL_ELF_NAME)
   toolchainPath?: string; // Cached toolchain path from build_info.yml (toolchain.path), or derived from CMAKE_GDB when that isn't present

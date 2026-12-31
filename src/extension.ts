@@ -20,11 +20,8 @@ import * as path from "upath";
 import * as fs from "fs";
 import { findWestTopDir } from "./setup_utilities/west-config-parser";
 
-import { ActiveProjectView } from "./tree_views/ActiveProjectView";
-import { ProjectTreeView } from "./tree_views/ProjectTreeView";
-import { ExtensionSetupView } from "./tree_views/ExtensionSetupView";
-import { WestWorkspaceView } from "./tree_views/WestWorkspaceView";
-import { ProjectConfigView } from "./tree_views/ProjectConfigView";
+import { ActiveProjectItem } from "./tree_views/ActiveProjectView";
+import { registerSidebar } from "./tree_views/sidebar";
 import { SetupPanel } from "./panels/setup_panel/SetupPanel";
 import { HostToolInstallView } from "./panels/host_tool_install_view/HostToolInstallView";
 import { ProjectBuildPanel } from "./panels/project_build_view/ProjectBuildPanel";
@@ -65,7 +62,7 @@ import {
   getEffectiveZephyrBase,
   syncActiveRunnerDiscoveryKey,
 } from "./utilities/utils";
-import { notifyError, confirmAction, confirmDeactivateWorkspace, confirmRemoveFromRegistry, notifyWarningWithActions, outputInfo, outputError, outputLine, outputCommandFailure, getDebugOutput, clearDebugOutput } from "./utilities/output";
+import { notifyError, confirmAction, notifyWarningWithActions, outputInfo, outputError, outputLine, outputCommandFailure, getDebugOutput, clearDebugOutput } from "./utilities/output";
 import * as project from "./project_utilities/project";
 import {
   buildHelper,
@@ -144,6 +141,8 @@ import {
   WorkspaceSetupCommandOptions,
   workspaceSetupStandard,
   manageWorkspaces,
+  removeWorkspaceFromRegistry,
+  deactivateWorkspace,
   westConfig,
   selectExistingWestWorkspace,
 } from "./setup_utilities/workspace-setup";
@@ -157,6 +156,8 @@ import {
 } from "./setup_utilities/dts_interface";
 import {
   setActiveProject,
+  ensureActiveProject,
+  findProjectOfFile,
   resolveActiveProjectBuild,
   resolveActiveProfile,
   resolveActiveBuildBind,
@@ -252,38 +253,6 @@ function isZephyrRelatedFolder(wsConfig: WorkspaceConfig): boolean {
   }
 }
 
-/** Register a webview view provider with retained context. */
-function registerWebviewView(
-  context: vscode.ExtensionContext,
-  viewId: string,
-  provider: vscode.WebviewViewProvider
-) {
-  context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider(viewId, provider,
-      { webviewOptions: { retainContextWhenHidden: true } })
-  );
-}
-
-/** Register a native TreeDataProvider view and wire up expand/collapse handlers if present. */
-function registerTreeView<T>(
-  context: vscode.ExtensionContext,
-  viewId: string,
-  provider: vscode.TreeDataProvider<T> & { treeView?: vscode.TreeView<T>; handleExpand?(e: T): void; handleCollapse?(e: T): void },
-): vscode.TreeView<T> {
-  const tv = vscode.window.createTreeView(viewId, { treeDataProvider: provider });
-  context.subscriptions.push(tv);
-  if ('treeView' in provider) {
-    provider.treeView = tv;
-  }
-  if (provider.handleExpand) {
-    context.subscriptions.push(tv.onDidExpandElement(e => provider.handleExpand!(e.element)));
-  }
-  if (provider.handleCollapse) {
-    context.subscriptions.push(tv.onDidCollapseElement(e => provider.handleCollapse!(e.element)));
-  }
-  return tv;
-}
-
 /** Register a command that fires update-web-view after its action completes. */
 function registerCommandWithRefresh(
   context: vscode.ExtensionContext,
@@ -299,32 +268,12 @@ function registerCommandWithRefresh(
   );
 }
 
-/** Create a left-aligned status bar item, register it, and show it. */
-/**
- * Resolve the bind slot from an ActiveProjectView item context value.
- * Handles both plain contexts (e.g. "activeProject.flash") and dynamic
- * contexts with flag suffixes (e.g. "activeProject.flash.withBuildFlash").
- * Attach is checked before debug to avoid prefix-match ambiguity.
- */
-function resolveLocalBindSlot(contextValue: string): "flash" | "debug" | "attach" | undefined {
-  const matchesPrefix = (base: string) => contextValue === base || contextValue.startsWith(base + ".");
-  if (matchesPrefix("activeProject.flash") || matchesPrefix("activeProject.buildFlash")) {
-    return "flash";
-  }
-  if (matchesPrefix("activeProject.debugAttach")) {
-    return "attach";
-  }
-  if (matchesPrefix("activeProject.debug") || matchesPrefix("activeProject.buildDebug")) {
-    return "debug";
-  }
-  return undefined;
-}
-
 /** Status bar text for the active project: just the icon when there is none. */
 function activeProjectStatusText(wsConfig: WorkspaceConfig): string {
   return wsConfig.activeProject ? `$(folder) ${wsConfig.activeProject}` : "$(folder)";
 }
 
+/** Create a left-aligned status bar item, register it, and show it. */
 function createStatusBarButton(
   context: vscode.ExtensionContext,
   command: string,
@@ -340,7 +289,6 @@ function createStatusBarButton(
   return item;
 }
 
-/** Register a workspace-setup command that calls markWorkspaceSetupComplete on success. */
 /**
  * Register a workspace setup command. When the command is executed with an
  * options object (see `WorkspaceSetupCommandOptions`), the setup runs without
@@ -669,33 +617,7 @@ export async function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(zephyrIdeJsonWatcher.onDidCreate(reloadFromFile));
   }
 
-  const activeProjectView = new ActiveProjectView(
-    context.extensionPath,
-    context,
-    wsConfig
-  );
-  const projectTreeView = new ProjectTreeView(
-    context.extensionPath,
-    context,
-    wsConfig
-  );
-  const projectConfigView = new ProjectConfigView(
-    context.extensionPath,
-    context,
-    wsConfig
-  );
-  const extensionSetupView = new ExtensionSetupView(
-    context.extensionPath,
-    context,
-    wsConfig,
-    globalConfig
-  );
-  const westWorkspaceView = new WestWorkspaceView(
-    context.extensionPath,
-    context,
-    wsConfig,
-    globalConfig
-  );
+  const sidebar = registerSidebar(context, wsConfig, globalConfig);
 
   /** Update status bar buttons to reflect the currently active project/build/runner. */
   function refreshStatusBar(updateProject = false) {
@@ -807,220 +729,6 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // -- Register native TreeViews --
-  const activeProjectTreeView = registerTreeView(context, "zephyrIdeActiveProject", activeProjectView);
-  registerTreeView(context, "zephyrIdeProjects", projectTreeView);
-  registerTreeView(context, "zephyrIdeProjectStatus", projectConfigView);
-  registerTreeView(context, "zephyrIdeExtensionSetup", extensionSetupView);
-  registerTreeView(context, "zephyrIdeWestWorkspaces", westWorkspaceView);
-
-  // -- ActiveProjectView inline action commands --
-  context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.active-view.kconfig", async () => {
-      const buttonMode = vscode.workspace.getConfiguration().get<string>("zephyr-ide.activeViewKconfigButton") ?? "dashboard";
-      if (buttonMode === "gui-config") {
-        void buildMenuConfig(context, wsConfig, MenuConfig.GuiConfig);
-      } else if (buttonMode === "menu-config") {
-        void buildMenuConfig(context, wsConfig, MenuConfig.MenuConfig);
-      } else if (buttonMode === "kconfig-dashboard") {
-        // Navigate to Kconfig page of the dashboard.
-        const resolved = resolveActiveProjectBuild(wsConfig);
-        if (!resolved) { return; }
-        await vscode.commands.executeCommand("zephyr-ide.run-dashboard");
-        DashboardPanel.getPanel(resolved.projectName, resolved.buildName)?.navigateTo("kconfig");
-      } else {
-        // Default ("dashboard"): open dashboard to the main summary page.
-        await vscode.commands.executeCommand("zephyr-ide.run-dashboard");
-      }
-    }),
-    vscode.commands.registerCommand("zephyr-ide.active-view.build-pristine", async () => {
-      await vscode.commands.executeCommand("zephyr-ide.build-pristine");
-    }),
-    vscode.commands.registerCommand("zephyr-ide.active-view.build-flash", async () => {
-      await vscode.commands.executeCommand("zephyr-ide.build-flash");
-    }),
-    vscode.commands.registerCommand("zephyr-ide.active-view.build-debug", async () => {
-      await vscode.commands.executeCommand("zephyr-ide.build-debug");
-    }),
-    vscode.commands.registerCommand("zephyr-ide.active-view.open-project-details", () => {
-      ProjectBuildPanel.createOrShow(
-        context.extensionPath,
-        context,
-        wsConfig,
-        globalConfig,
-        wsConfig.activeProject,
-      );
-    }),
-    vscode.commands.registerCommand("zephyr-ide.active-view.set-runner-binding", async (item: any) => {
-      const slot = resolveLocalBindSlot(item?.contextValue ?? "");
-      const pick = await showQuickPick({
-        title: vscode.l10n.t("Set Runner Binding"),
-        placeholder: vscode.l10n.t("Select what to set"),
-        items: [
-          {
-            label: vscode.l10n.t("$(target) Set Local Bind…"),
-            detail: vscode.l10n.t("Pick a runner for just this action's slot, without switching profiles. Stored per-developer, never committed."),
-            run: () => project.setLocalBind(context, wsConfig, slot),
-          },
-          {
-            label: vscode.l10n.t("$(save) Set Runner Profile (Workspace)…"),
-            detail: vscode.l10n.t("Pick a Runner Profile (bundles flash, debug, and attach) and commit it into .vscode/zephyr-ide.json — shared with the team."),
-            run: () => project.setWorkspaceActiveProfile(context, wsConfig),
-          },
-          {
-            label: vscode.l10n.t("$(edit) Set Runner Profile (Local)…"),
-            detail: vscode.l10n.t("Pick a Runner Profile (bundles flash, debug, and attach) as a per-developer override — never written to .vscode/zephyr-ide.json."),
-            run: () => project.setActiveProfile(context, wsConfig),
-          },
-        ],
-      });
-      await pick?.run();
-    }),
-    vscode.commands.registerCommand("zephyr-ide.active-view.clean-test-dirs", () => {
-      const resolved = resolveActiveProject(wsConfig, { caller: "Clean Test Dirs" });
-      if (resolved) {
-        deleteTestDirs(wsConfig, resolved.project);
-      }
-    }),
-  );
-
-  // -- WestWorkspaceView inline action commands --
-  context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.west-workspace.activate", (item: any) => {
-      westWorkspaceView.handleActivate(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.west-workspace.deselect", () => {
-      westWorkspaceView.handleDeselect();
-    }),
-    vscode.commands.registerCommand("zephyr-ide.west-workspace.delete", (item: any) => {
-      westWorkspaceView.handleDelete(item);
-    }),
-  );
-
-  // -- ProjectConfigView inline action + click commands --
-  context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.config-view.open-board-dtc", (item: any) => {
-      projectConfigView.handleOpenBoardDtc(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.config-view.open-board-dir", (item: any) => {
-      projectConfigView.handleOpenBoardDir(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.config-view.open-main", (item: any) => {
-      projectConfigView.handleOpenMain(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.config-view.open-cmake", (item: any) => {
-      projectConfigView.handleOpenCmake(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.config-view.modify-build-args", (item: any) => {
-      projectConfigView.handleModifyBuildArgs(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.config-view.modify-test-args", (item: any) => {
-      projectConfigView.handleModifyTestArgs(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.config-view.add-file", (item: any) => {
-      projectConfigView.handleAddFile(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.config-view.delete-file", (item: any) => {
-      projectConfigView.handleDeleteFile(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.config-view.open-project-details", () => {
-      ProjectBuildPanel.createOrShow(
-        context.extensionPath,
-        context,
-        wsConfig,
-        globalConfig,
-        wsConfig.activeProject,
-      );
-    }),
-  );
-
-  // -- ProjectTreeView inline action commands --
-  context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.tree-view.select", (item: any) => {
-      projectTreeView.handleSelect(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.open-project-details", (item: any) => {
-      const projectName = item?.data?.project;
-      ProjectBuildPanel.createOrShow(
-        context.extensionPath,
-        context,
-        wsConfig,
-        globalConfig,
-        projectName,
-      );
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.add-build", (item: any) => {
-      projectTreeView.handleSharedCommand("addBuild", item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.add-test", (item: any) => {
-      projectTreeView.handleAddTest(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.delete-project", (item: any) => {
-      projectTreeView.handleSharedCommand("deleteProject", item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.build", (item: any) => {
-      projectTreeView.handleSharedCommand("build", item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.build-pristine", (item: any) => {
-      projectTreeView.handleSharedCommand("buildPristine", item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.config", async (item: any) => {
-      const buttonMode = vscode.workspace.getConfiguration().get<string>("zephyr-ide.projectViewKconfigButton") ?? "kconfig-dashboard";
-      if (buttonMode === "gui-config") {
-        projectTreeView.handleSharedCommand("guiConfig", item);
-      } else if (buttonMode === "menu-config") {
-        projectTreeView.handleSharedCommand("menuConfig", item);
-      } else {
-        // Default ("kconfig-dashboard"): set this build active, open dashboard, navigate to Kconfig.
-        const projectName: string = item?.data?.project;
-        const buildName: string = item?.data?.build;
-        if (!projectName || !buildName) { return; }
-        await project.setActive(context, wsConfig, projectName, buildName);
-        await vscode.commands.executeCommand("zephyr-ide.run-dashboard");
-        DashboardPanel.getPanel(projectName, buildName)?.navigateTo("kconfig");
-      }
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.delete-build", (item: any) => {
-      projectTreeView.handleSharedCommand("deleteBuild", item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.test", (item: any) => {
-      projectTreeView.handleTest(item);
-    }),
-    vscode.commands.registerCommand("zephyr-ide.tree-view.delete-test", (item: any) => {
-      projectTreeView.handleDeleteTest(item);
-    }),
-    // Default action for the profile row: commits straight into
-    // .vscode/zephyr-ide.json (workspace default) so the binding is shared
-    // with the team by default, rather than silently going to a per-developer
-    // local override that never leaves this machine.
-    vscode.commands.registerCommand("zephyr-ide.tree-view.set-workspace-build-profile", async (item: any) => {
-      const projectName: string | undefined = item?.data?.project;
-      const buildName: string | undefined = item?.data?.build;
-      await project.setWorkspaceActiveProfile(context, wsConfig, undefined, { projectName, buildName });
-    }),
-    // Secondary action: pick a profile as a per-developer local override
-    // (never written to .vscode/zephyr-ide.json).
-    vscode.commands.registerCommand("zephyr-ide.tree-view.set-build-profile", async (item: any) => {
-      const projectName: string | undefined = item?.data?.project;
-      const buildName: string | undefined = item?.data?.build;
-      await project.setActiveProfile(context, wsConfig, undefined, { projectName, buildName });
-    }),
-    // Only shown when a local override is active: promote it into
-    // .vscode/zephyr-ide.json (no picker — commits the current local value).
-    vscode.commands.registerCommand("zephyr-ide.tree-view.save-build-profile-to-workspace", async (item: any) => {
-      const projectName: string | undefined = item?.data?.project;
-      const buildName: string | undefined = item?.data?.build;
-      await project.saveActiveProfileToWorkspace(context, wsConfig, { projectName, buildName });
-    }),
-    // Only shown when a local override is active: discard it so the
-    // committed workspace value becomes effective again.
-    vscode.commands.registerCommand("zephyr-ide.tree-view.reset-build-profile", async (item: any) => {
-      const projectName: string | undefined = item?.data?.project;
-      const buildName: string | undefined = item?.data?.build;
-      await project.resetActiveProfileToWorkspace(context, wsConfig, { projectName, buildName });
-    }),
-  );
-
   registerCommandWithRefresh(context, "zephyr-ide.set-active-profile",
     () => project.setActiveProfile(context, wsConfig));
 
@@ -1089,23 +797,15 @@ export async function activate(context: vscode.ExtensionContext) {
   }
 
   context.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor((handleChange) => {
-      if (getAutomaticProjectSelection() && handleChange) {
-        const filePath = path.relative(
-          wsConfig.rootPath,
-          handleChange.document.uri.fsPath
-        );
-
-        for (const key in wsConfig.projects) {
-          if (filePath.includes(wsConfig.projects[key].relPath)) {
-            if (wsConfig.activeProject !== key) {
-              void setActiveProject(context, wsConfig, key)
-                .then(() => refreshStatusBar(true))
-                .catch(err => outputError("Extension", `Failed to set active project: ${err}`));
-            }
-            void vscode.commands.executeCommand("zephyr-ide.update-web-view");
-          }
-        }
+    vscode.window.onDidChangeActiveTextEditor(async editor => {
+      if (!editor || !getAutomaticProjectSelection()) { return; }
+      const projectName = findProjectOfFile(wsConfig, editor.document.uri.fsPath);
+      if (!projectName || projectName === wsConfig.activeProject) { return; }
+      try {
+        await setActiveProject(context, wsConfig, projectName);
+        await vscode.commands.executeCommand("zephyr-ide.update-web-view");
+      } catch (err) {
+        outputError("Extension", `Failed to set active project: ${err}`);
       }
     })
   );
@@ -1124,7 +824,7 @@ export async function activate(context: vscode.ExtensionContext) {
             true
           );
         }
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
+        sidebar.refresh();
         return res;
       }
     )
@@ -1134,7 +834,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("zephyr-ide.setup-west-environment", async () => {
       if (wsConfig.activeSetupState) {
         await setupWestEnvironment(context, wsConfig, globalConfig);
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
+        sidebar.refresh();
       } else {
         notifyError("West Environment", vscode.l10n.t("No active workspace. Set up a workspace first."));
       }
@@ -1202,7 +902,7 @@ export async function activate(context: vscode.ExtensionContext) {
         wsConfig.activeSetupState.pythonEnvironmentSetup
       ) {
         await westInit(context, wsConfig, globalConfig);
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
+        sidebar.refresh();
       } else {
         notifyError("West Init",
           vscode.l10n.t("Run `Zephyr IDE: Set Up West Environment` first.")
@@ -1216,7 +916,6 @@ export async function activate(context: vscode.ExtensionContext) {
       try {
         await westUpdateWithRequirements(context, wsConfig, globalConfig);
       } finally {
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
         void vscode.commands.executeCommand("zephyr-ide.update-web-view");
       }
     })
@@ -1227,7 +926,6 @@ export async function activate(context: vscode.ExtensionContext) {
       try {
         await westUpdateSelected(context, wsConfig, globalConfig, Array.isArray(names) ? names : undefined);
       } finally {
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
         void vscode.commands.executeCommand("zephyr-ide.update-web-view");
       }
     })
@@ -1253,11 +951,7 @@ export async function activate(context: vscode.ExtensionContext) {
   // and readiness flags are preserved; the folder simply no longer points at
   // any workspace, so the Initial Setup options re-appear.
   context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.deactivate-workspace", async () => {
-      if (!await confirmDeactivateWorkspace()) { return; }
-      await clearSetupState(context, wsConfig);
-      void vscode.commands.executeCommand("zephyr-ide.update-web-view");
-    })
+    vscode.commands.registerCommand("zephyr-ide.deactivate-workspace", () => deactivateWorkspace(context, wsConfig))
   );
 
   // Re-run west setup: clear readiness flags only (python env, west update)
@@ -1281,13 +975,7 @@ export async function activate(context: vscode.ExtensionContext) {
         void vscode.window.showInformationMessage(vscode.l10n.t("No active workspace to unregister."));
         return;
       }
-      if (!await confirmRemoveFromRegistry(activePath)) { return; }
-      if (globalConfig.setupStateDictionary && globalConfig.setupStateDictionary[activePath]) {
-        delete globalConfig.setupStateDictionary[activePath];
-        await setGlobalState(context, globalConfig);
-      }
-      await clearSetupState(context, wsConfig);
-      void vscode.commands.executeCommand("zephyr-ide.update-web-view");
+      await removeWorkspaceFromRegistry(context, wsConfig, globalConfig, activePath);
     })
   );
 
@@ -1300,7 +988,6 @@ export async function activate(context: vscode.ExtensionContext) {
       wsConfig.activeProject = undefined;
       await setWorkspaceState(context, wsConfig);
       void vscode.commands.executeCommand("zephyr-ide.update-web-view");
-      extensionSetupView.updateWebView(wsConfig, globalConfig);
     })
   );
 
@@ -1310,7 +997,6 @@ export async function activate(context: vscode.ExtensionContext) {
       async () => {
         await loadProjectsFromFile(wsConfig);
         void vscode.commands.executeCommand("zephyr-ide.update-web-view");
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
       }
     )
   );
@@ -1323,7 +1009,6 @@ export async function activate(context: vscode.ExtensionContext) {
         if (result === undefined) {
           void vscode.window.showInformationMessage(vscode.l10n.t("No sample projects declared in .vscode/zephyr-ide.json"));
         } else if (result) {
-          extensionSetupView.updateWebView(wsConfig, globalConfig);
           void vscode.commands.executeCommand("zephyr-ide.update-web-view");
         }
       }
@@ -1365,7 +1050,6 @@ export async function activate(context: vscode.ExtensionContext) {
       const projectPath = await project.createNewProjectFromSample(context, wsConfig);
       if (projectPath !== undefined) {
         const result = await project.addProject(wsConfig, context, projectPath);
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
         void vscode.commands.executeCommand("zephyr-ide.update-web-view");
         return result;
       }
@@ -1375,7 +1059,6 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.add-project", async () => {
       const result = await project.addProject(wsConfig, context, undefined);
-      extensionSetupView.updateWebView(wsConfig, globalConfig);
       void vscode.commands.executeCommand("zephyr-ide.update-web-view");
       return result;
     })
@@ -1784,12 +1467,8 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(DEBUG_PREVIEW_SCHEME, debugConfigPreview),
     vscode.commands.registerCommand("zephyr-ide.show-debug-config", () => debugConfigPreview.show()),
-    vscode.commands.registerCommand("zephyr-ide.active-view.show-debug-config", (item: any) => {
-      const contextValue: string = item?.contextValue ?? "";
-      return debugConfigPreview.show(
-        contextValue.startsWith("activeProject.debugAttach") ? "attach"
-          : contextValue.startsWith("activeProject.buildDebug") ? "build-debug" : "debug");
-    }),
+    vscode.commands.registerCommand("zephyr-ide.active-view.show-debug-config", ({ data: action }: ActiveProjectItem) =>
+      debugConfigPreview.show(action === "flash" ? undefined : action)),
   );
 
   context.subscriptions.push(
@@ -1801,14 +1480,8 @@ export async function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.update-web-view", async () => {
-      activeProjectView.updateWebView(wsConfig);
-      await activeProjectView.getChildren();
-      activeProjectTreeView.title = activeProjectView.title;
-      projectTreeView.updateWebView(wsConfig);
-      projectConfigView.updateWebView(wsConfig);
-      // Ensure the setup panel stays in sync as well
-      extensionSetupView.updateWebView(wsConfig, globalConfig);
-      westWorkspaceView.updateWebView(wsConfig, globalConfig);
+      ensureActiveProject(wsConfig);
+      sidebar.refresh();
       if (SetupPanel.currentPanel) {
         SetupPanel.currentPanel.updateContent(wsConfig, globalConfig);
       }
@@ -1829,9 +1502,7 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.refresh-west-workspaces", async () => {
-      westWorkspaceView.updateWebView(wsConfig, globalConfig);
-    })
+    vscode.commands.registerCommand("zephyr-ide.refresh-west-workspaces", () => sidebar.refresh())
   );
 
   // Kick an initial refresh shortly after activation so views populate
@@ -2042,12 +1713,8 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  context.subscriptions.push(
-    vscode.commands.registerCommand("zephyr-ide.modify-build-arguments", async () => {
-      await project.modifyBuildArguments(context, wsConfig);
-    }
-    )
-  );
+  registerCommandWithRefresh(context, "zephyr-ide.modify-build-arguments",
+    () => project.modifyBuildArguments(context, wsConfig));
 
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.debug-internal-shell", async () => {
@@ -2107,7 +1774,7 @@ export async function activate(context: vscode.ExtensionContext) {
       "zephyr-ide.reset-zephyr-install-selection",
       async () => {
         await clearSetupState(context, wsConfig);
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
+        sidebar.refresh();
       }
     )
   );
@@ -2129,7 +1796,7 @@ export async function activate(context: vscode.ExtensionContext) {
           wsConfig.activeSetupState.westUpdated = true;
           await saveSetupState(context, wsConfig, globalConfig);
         }
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
+        sidebar.refresh();
       }
     )
   );
@@ -2585,7 +2252,7 @@ export async function activate(context: vscode.ExtensionContext) {
   void runAutoSetupOnActivation(context, wsConfig, globalConfig).then(
     (configured) => {
       if (configured) {
-        extensionSetupView.updateWebView(wsConfig, globalConfig);
+        sidebar.refresh();
       }
     },
     (err: unknown) => {

@@ -15,257 +15,78 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import * as vscode from 'vscode';
-import { ProjectConfig, addTest, removeTest, setActive, getEffectiveActiveProfileName } from '../project_utilities/project';
-import { BuildConfig } from '../project_utilities/build_selector';
-import { WorkspaceConfig } from '../setup_utilities/types';
-import { TwisterConfig } from '../project_utilities/twister_selector';
-import { handleSharedProjectCommand } from './projectCommandHandler';
-import { testHelper } from '../zephyr_utilities/twister';
-import { outputError } from '../utilities/output';
-import { sanitizeTreeId } from '../utilities/utils';
+import * as vscode from "vscode";
+import { getEffectiveActiveProfileName, ProjectConfig } from "../project_utilities/project";
+import { BuildConfig, formatBoard } from "../project_utilities/build_selector";
+import { WorkspaceConfig } from "../setup_utilities/types";
+import { SidebarItem, SidebarView } from "./SidebarView";
 
-export type ProjectTreeItemContext =
-  | 'projectItem'
-  | 'buildItem'
-  | 'buildProfileItem'
-  | 'testItem'
-  | 'addBuildPlaceholder';
-
-export class ProjectTreeItem extends vscode.TreeItem {
-  children: ProjectTreeItem[] = [];
-  data: { project?: string; build?: string; runner?: string; test?: string; cmd?: string } = {};
-  parent: ProjectTreeItem | undefined;
-
-  constructor(
-    label: string,
-    icon: string,
-    collapsible: boolean,
-    contextValue: ProjectTreeItemContext | string,
-    description?: string,
-  ) {
-    super(label, collapsible ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
-    this.iconPath = new vscode.ThemeIcon(icon);
-    this.contextValue = contextValue;
-    if (description) {
-      this.description = description;
-    }
-  }
+/** The project, build or test that a row stands for. */
+export interface ProjectRow {
+  project: string;
+  build?: string;
+  test?: string;
 }
 
-export class ProjectTreeView implements vscode.TreeDataProvider<ProjectTreeItem> {
-  private _onDidChangeTreeData = new vscode.EventEmitter<ProjectTreeItem | undefined | void>();
-  readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
+export type ProjectTreeItem = SidebarItem<ProjectRow>;
 
-  private rootItems: ProjectTreeItem[] = [];
-  public treeView: vscode.TreeView<ProjectTreeItem> | undefined;
-
-  constructor(public extensionPath: string, private context: vscode.ExtensionContext, private wsConfig: WorkspaceConfig) {
+/** All projects with their builds and tests. */
+export class ProjectTreeView extends SidebarView<ProjectRow> {
+  constructor(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig) {
+    super("zephyrIdeProjects", context, wsConfig);
   }
 
-  private generateBuildItem(projectName: string, build: BuildConfig): ProjectTreeItem {
-    const buildState = this.wsConfig.projectStates[projectName]?.buildStates?.[build.name];
-    const viewOpen = buildState?.viewOpen;
+  protected createItems(): ProjectTreeItem[] {
+    return Object.entries(this.wsConfig.projects).map(([name, project]) => this.projectItem(name, project));
+  }
 
-    const isActiveBuild = projectName === this.wsConfig.activeProject &&
-      this.wsConfig.projectStates[projectName]?.activeBuildConfig === build.name;
-
-    const item = new ProjectTreeItem(build.name, 'project', true, 'buildItem',
-      build.board + (build.revision ? '@' + build.revision : ""));
-    item.id = `build:${sanitizeTreeId(projectName)}:${sanitizeTreeId(build.name)}`;
-    item.data = { project: projectName, build: build.name };
-    item.collapsibleState = (viewOpen !== undefined ? viewOpen : true)
-      ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
-
-    if (isActiveBuild) {
-      item.iconPath = new vscode.ThemeIcon('project', new vscode.ThemeColor('textLink.foreground'));
-    } else {
-      item.command = { command: 'zephyr-ide.tree-view.select', title: vscode.l10n.t("Select"), arguments: [item] };
-    }
-
-    const resolvedBuild = {
-      projectName,
-      buildName: build.name,
-      project: this.wsConfig.projects[projectName],
-      build,
-    };
-    const { name: effectiveProfileName, scope: profileScope } = getEffectiveActiveProfileName(this.wsConfig, resolvedBuild);
-    const profileLabelText = effectiveProfileName
-      ? (profileScope === "local" ? `${effectiveProfileName} (local)` : effectiveProfileName)
-      : vscode.l10n.t("None");
-    // Suffix the context value when a local override is active so the
-    // package.json menu can conditionally show a "revert" icon only then.
-    const profileContext = profileScope === "local" ? 'buildProfileItem.local' : 'buildProfileItem';
-    const profileItem = new ProjectTreeItem(profileLabelText, 'chip', false, profileContext);
-    profileItem.id = `buildProfile:${sanitizeTreeId(projectName)}:${sanitizeTreeId(build.name)}`;
-    profileItem.data = { project: projectName, build: build.name };
-    // Default (click) action commits directly to the workspace file — the
-    // local override is an explicit secondary action via the $(edit) icon.
-    profileItem.command = { command: 'zephyr-ide.tree-view.set-workspace-build-profile', title: vscode.l10n.t("Set Runner Profile (Workspace)"), arguments: [profileItem] };
-    const tooltipLines = [
-      `Click to pick a profile that's committed directly into \`.vscode/zephyr-ide.json\` — shared with the team.`,
-      `Use $(edit) **Set Runner Profile (Local)** to pick a profile as a per-developer override instead — never written to \`.vscode/zephyr-ide.json\`.`,
+  private projectItem(project: string, { buildConfigs = {}, twisterConfigs = {} }: ProjectConfig): ProjectTreeItem {
+    const active = project === this.wsConfig.activeProject;
+    const state = this.wsConfig.projectStates[project];
+    const children = [
+      ...Object.entries(buildConfigs).map(([name, build]) =>
+        this.buildItem(project, name, build, active && state?.activeBuildConfig === name)),
+      ...Object.entries(twisterConfigs).map(([test, { platform }]) =>
+        this.selectableItem(test, "beaker", { project, test }, "testItem", active && state?.activeTwisterConfig === test, { description: platform })),
     ];
-    if (profileScope === "local") {
-      tooltipLines.push(`Use $(save) **Save to Workspace** to commit this local override into \`.vscode/zephyr-ide.json\`, or $(discard) **Reset to Workspace Default** to discard it and go back to the committed workspace value.`);
+    if (children.length === 0) {
+      children.push(new SidebarItem(vscode.l10n.t("Add Build"), "add", { project }, { rowCommand: "zephyr-ide.tree-view.add-build" }));
     }
-    profileItem.tooltip = new vscode.MarkdownString(tooltipLines.join("\n\n"), true);
-    profileItem.parent = item;
-    item.children.push(profileItem);
-
-    return item;
+    return this.selectableItem(project, active ? "folder-opened" : "folder", { project }, "projectItem", active, { children });
   }
 
-  private generateTestItem(projectName: string, test: TwisterConfig): ProjectTreeItem {
-    const twisterStates = this.wsConfig.projectStates[projectName]?.twisterStates;
-    if (twisterStates && twisterStates[test.name] === undefined) {
-      twisterStates[test.name] = { viewOpen: true };
+  private buildItem(project: string, name: string, build: BuildConfig, active: boolean): ProjectTreeItem {
+    return this.selectableItem(name, "project", { project, build: name }, "buildItem", active,
+      { description: formatBoard(build), children: [this.profileItem(project, name, build)] });
+  }
+
+  /** A row that becomes the active project, build or test when it is clicked. */
+  private selectableItem(label: string, icon: string, row: ProjectRow, context: string, active: boolean,
+    options: { description?: string; children?: ProjectTreeItem[] }): ProjectTreeItem {
+    return new SidebarItem(label, icon, row, {
+      ...options, context, active,
+      id: JSON.stringify(row),
+      rowCommand: active ? undefined : "zephyr-ide.tree-view.select",
+    });
+  }
+
+  private profileItem(project: string, buildName: string, build: BuildConfig): ProjectTreeItem {
+    const { name, scope } = getEffectiveActiveProfileName(this.wsConfig,
+      { projectName: project, project: this.wsConfig.projects[project], buildName, build });
+    const local = scope === "local";
+    const label = name ?? vscode.l10n.t("None");
+    const tooltip = [
+      vscode.l10n.t("Click to set the runner profile for everyone who uses this workspace."),
+      vscode.l10n.t("$(edit) sets it for you only."),
+    ];
+    if (local) {
+      tooltip.push(vscode.l10n.t("This profile is set for you only. $(save) saves it to the workspace, $(discard) returns to the workspace profile."));
     }
-
-    const item = new ProjectTreeItem(test.name, 'beaker', false, 'testItem', test.platform);
-    item.id = `test:${sanitizeTreeId(projectName)}:${sanitizeTreeId(test.name)}`;
-    item.data = { project: projectName, test: test.name };
-    if (projectName === this.wsConfig.activeProject &&
-      this.wsConfig.projectStates[projectName]?.activeTwisterConfig === test.name) {
-      item.iconPath = new vscode.ThemeIcon('beaker', new vscode.ThemeColor('textLink.foreground'));
-    } else {
-      item.command = { command: 'zephyr-ide.tree-view.select', title: vscode.l10n.t("Select"), arguments: [item] };
-    }
-    return item;
-  }
-
-  private generateProjectItem(project: ProjectConfig): ProjectTreeItem {
-    const projectState = this.wsConfig.projectStates[project.name];
-    const viewOpen = projectState?.viewOpen;
-
-    const isActive = this.wsConfig.activeProject === project.name;
-
-    const item = new ProjectTreeItem(project.name, 'folder', true, 'projectItem');
-    item.id = `project:${sanitizeTreeId(project.name)}`;
-    item.data = { project: project.name };
-    item.collapsibleState = (viewOpen !== undefined ? viewOpen : true)
-      ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
-
-    if (isActive) {
-      item.iconPath = new vscode.ThemeIcon('folder-opened', new vscode.ThemeColor('textLink.foreground'));
-    } else {
-      item.command = { command: 'zephyr-ide.tree-view.select', title: vscode.l10n.t("Select"), arguments: [item] };
-    }
-
-    for (const key in project.buildConfigs) {
-      const buildItem = this.generateBuildItem(project.name, project.buildConfigs[key]);
-      buildItem.parent = item;
-      item.children.push(buildItem);
-    }
-
-    for (const key in project.twisterConfigs) {
-      const testItem = this.generateTestItem(project.name, project.twisterConfigs[key]);
-      testItem.parent = item;
-      item.children.push(testItem);
-    }
-
-    if (item.children.length === 0) {
-      const placeholder = new ProjectTreeItem(vscode.l10n.t("Add Build"), 'add', false, 'addBuildPlaceholder');
-      placeholder.id = `placeholder:addBuild:${sanitizeTreeId(project.name)}`;
-      placeholder.data = { project: project.name, cmd: "addBuild" };
-      placeholder.command = { command: 'zephyr-ide.tree-view.add-build', title: vscode.l10n.t("Add Build"), arguments: [placeholder] };
-      placeholder.parent = item;
-      item.children.push(placeholder);
-    }
-
-    return item;
-  }
-
-  updateWebView(wsConfig: WorkspaceConfig) {
-    this.rootItems = [];
-    for (const key in wsConfig.projects) {
-      this.rootItems.push(this.generateProjectItem(wsConfig.projects[key]));
-    }
-    this._onDidChangeTreeData.fire();
-  }
-
-  getTreeItem(element: ProjectTreeItem): vscode.TreeItem {
-    return element;
-  }
-
-  getChildren(element?: ProjectTreeItem): ProjectTreeItem[] {
-    if (!element) {
-      return this.rootItems;
-    }
-    return element.children;
-  }
-
-  getParent(element: ProjectTreeItem): ProjectTreeItem | undefined {
-    return element.parent;
-  }
-
-  /** Track expand/collapse for state persistence */
-  handleExpand(element: ProjectTreeItem) {
-    this.updateOpenState(element, true);
-  }
-
-  handleCollapse(element: ProjectTreeItem) {
-    this.updateOpenState(element, false);
-  }
-
-  private updateOpenState(element: ProjectTreeItem, open: boolean) {
-    try {
-      const projectName = element.data.project;
-      if (!projectName || !this.wsConfig.projectStates[projectName]) {
-        return;
-      }
-
-      if (element.contextValue === 'projectItem') {
-        this.wsConfig.projectStates[projectName].viewOpen = open;
-      } else if (element.contextValue === 'buildItem' && element.data.build) {
-        const buildStates = this.wsConfig.projectStates[projectName].buildStates;
-        if (buildStates?.[element.data.build]) {
-          buildStates[element.data.build].viewOpen = open;
-        }
-      }
-    } catch (e: any) {
-      outputError("ProjectTreeView", e.message ?? String(e));
-    }
-  }
-
-  /** Handle clicking a tree item — sets the active project/build/runner/test */
-  handleSelect(item: ProjectTreeItem) {
-    const p = item.data.project;
-    if (!p) {
-      return;
-    }
-
-    // Skip the full setActive round-trip if nothing actually changes
-    const state = this.wsConfig.projectStates[p];
-    const alreadyActiveProject = this.wsConfig.activeProject === p;
-    const alreadyActiveBuild = !item.data.build || state?.activeBuildConfig === item.data.build;
-    const alreadyActiveTest = !item.data.test || state?.activeTwisterConfig === item.data.test;
-
-    if (alreadyActiveProject && alreadyActiveBuild && alreadyActiveTest) {
-      return;
-    }
-
-    void setActive(this.context, this.wsConfig, p, item.data.build, item.data.runner, item.data.test);
-  }
-
-  // Command handlers for inline actions
-
-  handleAddTest(item: ProjectTreeItem) {
-    void addTest(this.wsConfig, this.context, item.data.project!).finally(() => { void setActive(this.context, this.wsConfig, item.data.project!); });
-  }
-
-  handleDeleteTest(item: ProjectTreeItem) {
-    void removeTest(this.context, this.wsConfig, item.data.project!, item.data.test!).finally(() => { void setActive(this.context, this.wsConfig, item.data.project!); });
-  }
-
-  handleTest(item: ProjectTreeItem) {
-    void testHelper(this.context, this.wsConfig, item.data.project!, item.data.test!);
-    void setActive(this.context, this.wsConfig, item.data.project!, undefined, undefined, item.data.test!);
-  }
-
-  /** Delegate to the shared command handler for build/flash/delete operations */
-  handleSharedCommand(command: string, item: ProjectTreeItem) {
-    handleSharedProjectCommand(this.context, this.wsConfig, command, item.data, true);
+    return new SidebarItem(local ? vscode.l10n.t("{0} (local)", label) : label, "chip", { project, build: buildName }, {
+      // The buttons to save or discard only make sense for a local profile.
+      context: local ? "buildProfileItem.local" : "buildProfileItem",
+      tooltip: new vscode.MarkdownString(tooltip.join("\n\n"), true),
+      rowCommand: "zephyr-ide.tree-view.set-workspace-build-profile",
+    });
   }
 }
-

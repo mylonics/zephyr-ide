@@ -15,61 +15,32 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import * as vscode from 'vscode';
-import { WorkspaceConfig, GlobalConfig, isActiveWorkspaceInitialized } from '../setup_utilities/types';
+import * as vscode from "vscode";
+import { WorkspaceConfig, GlobalConfig, isActiveWorkspaceInitialized } from "../setup_utilities/types";
+import { SidebarItem, SidebarView } from "./SidebarView";
 
-class SetupItem extends vscode.TreeItem {
-  constructor(label: string, icon: string, commandId: string, status?: string) {
-    super(label, vscode.TreeItemCollapsibleState.None);
-    this.iconPath = new vscode.ThemeIcon(icon);
-    this.command = { command: commandId, title: label };
-    if (status) {
-      this.description = status;
-    }
-  }
-}
-
-export class ExtensionSetupView implements vscode.TreeDataProvider<SetupItem> {
-  private _onDidChangeTreeData = new vscode.EventEmitter<SetupItem | undefined | void>();
-  readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
-
-  constructor(public extensionPath: string, private context: vscode.ExtensionContext, private wsConfig: WorkspaceConfig, private globalConfig: GlobalConfig) { }
-
-  updateWebView(wsConfig: WorkspaceConfig, globalConfig: GlobalConfig) {
-    this.wsConfig = wsConfig;
-    this.globalConfig = globalConfig;
-    this._onDidChangeTreeData.fire();
+/** The setup pages, each with its state. */
+export class ExtensionSetupView extends SidebarView {
+  constructor(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, private readonly globalConfig: GlobalConfig) {
+    super("zephyrIdeExtensionSetup", context, wsConfig);
   }
 
-  getTreeItem(element: SetupItem): vscode.TreeItem {
-    return element;
-  }
-
-  getParent(): undefined {
-    return undefined;
-  }
-
-  getChildren(): SetupItem[] {
-    const toolsStatus = this.globalConfig.toolsAvailable ? vscode.l10n.t("Ready") : vscode.l10n.t("Setup Required");
-    const sdkStatus = this.globalConfig.sdkInstalled
-      ? (this.globalConfig.sdkVersion ? `v${this.globalConfig.sdkVersion}` : vscode.l10n.t("Installed"))
-      : vscode.l10n.t("Not Installed");
-    const workspaceStatus = isActiveWorkspaceInitialized(this.wsConfig) ? vscode.l10n.t("Initialized") : vscode.l10n.t("Setup Required");
-    const westUpdatedStatus = this.wsConfig.activeSetupState?.westUpdated ? vscode.l10n.t("Updated") : vscode.l10n.t("Not Updated");
-    const pythonEnvStatus = this.wsConfig.activeSetupState?.pythonEnvironmentSetup ? vscode.l10n.t("Ready") : vscode.l10n.t("Not Configured");
-
-    const westUpdate = new SetupItem(vscode.l10n.t("West Update"), "sync", "zephyr-ide.west-update", westUpdatedStatus);
-    // package.json adds a button that updates only some modules.
-    westUpdate.contextValue = "westUpdate";
+  protected createItems(): SidebarItem[] {
+    const { toolsAvailable, sdkInstalled, sdkVersion } = this.globalConfig;
+    const row = (label: string, icon: string, command: string, description?: string, context?: string) =>
+      new SidebarItem(label, icon, undefined, { command, description, context });
 
     return [
-      new SetupItem(vscode.l10n.t("Overview"), "home", "zephyr-ide.open-setup-panel"),
-      new SetupItem(vscode.l10n.t("Host Tools"), "tools", "zephyr-ide.open-host-tools-panel", toolsStatus),
-      new SetupItem("Zephyr SDK", "package", "zephyr-ide.open-sdk-panel", sdkStatus),
-      new SetupItem(vscode.l10n.t("Workspace Setup"), "folder-opened", "zephyr-ide.open-workspace-panel", workspaceStatus),
-      westUpdate,
-      new SetupItem(vscode.l10n.t("Runner Profiles"), "chip", "zephyr-ide.open-runner-profile-panel"),
+      row(vscode.l10n.t("Overview"), "home", "zephyr-ide.open-setup-panel"),
+      row(vscode.l10n.t("Host Tools"), "tools", "zephyr-ide.open-host-tools-panel",
+        toolsAvailable ? vscode.l10n.t("Ready") : vscode.l10n.t("Setup Required")),
+      row("Zephyr SDK", "package", "zephyr-ide.open-sdk-panel",
+        !sdkInstalled ? vscode.l10n.t("Not Installed") : sdkVersion ? `v${sdkVersion}` : vscode.l10n.t("Installed")),
+      row(vscode.l10n.t("Workspace Setup"), "folder-opened", "zephyr-ide.open-workspace-panel",
+        isActiveWorkspaceInitialized(this.wsConfig) ? vscode.l10n.t("Initialized") : vscode.l10n.t("Setup Required")),
+      row(vscode.l10n.t("West Update"), "sync", "zephyr-ide.west-update",
+        this.wsConfig.activeSetupState?.westUpdated ? vscode.l10n.t("Updated") : vscode.l10n.t("Not Updated"), "westUpdate"),
+      row(vscode.l10n.t("Runner Profiles"), "chip", "zephyr-ide.open-runner-profile-panel"),
     ];
   }
 }
-

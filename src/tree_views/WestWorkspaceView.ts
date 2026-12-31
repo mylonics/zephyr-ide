@@ -15,169 +15,46 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import * as vscode from 'vscode';
-import * as fs from 'fs-extra';
-import * as path from 'upath';
-import { WorkspaceConfig, GlobalConfig, formatZephyrVersion } from '../setup_utilities/types';
-import { setSetupState, setGlobalState, clearSetupState } from '../setup_utilities/state-management';
-import { notifyError, confirmAction, confirmDeactivateWorkspace, confirmRemoveFromRegistry, outputInfo } from '../utilities/output';
-import { sanitizeTreeId, compareWorkspacePathsByLocality, canonicalizePath } from '../utilities/utils';
+import * as vscode from "vscode";
+import * as fs from "fs-extra";
+import * as path from "upath";
+import { WorkspaceConfig, GlobalConfig, formatZephyrVersion } from "../setup_utilities/types";
+import { compareWorkspacePathsByLocality, canonicalizePath } from "../utilities/utils";
+import { SidebarItem, SidebarView } from "./SidebarView";
 
-export type WestWorkspaceItemContext =
-  | 'westWorkspace.active'
-  | 'westWorkspace.inactive'
-  | 'westWorkspace.invalid';
+/** A west workspace; the data is its path. */
+export type WestWorkspaceItem = SidebarItem<string>;
 
-class WestWorkspaceItem extends vscode.TreeItem {
-  constructor(
-    label: string,
-    public readonly installPath: string,
-    icon: string,
-    description: string,
-    tooltip: string,
-    public readonly contextId: WestWorkspaceItemContext,
-  ) {
-    super(label, vscode.TreeItemCollapsibleState.None);
-    this.id = `west.${sanitizeTreeId(installPath)}`;
-    this.iconPath = contextId === 'westWorkspace.active'
-      ? new vscode.ThemeIcon(icon, new vscode.ThemeColor('textLink.foreground'))
-      : new vscode.ThemeIcon(icon);
-    this.description = description;
-    this.tooltip = tooltip;
-    this.contextValue = contextId;
-  }
-}
-
-export class WestWorkspaceView implements vscode.TreeDataProvider<WestWorkspaceItem> {
-  private _onDidChangeTreeData = new vscode.EventEmitter<WestWorkspaceItem | undefined | void>();
-  readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
-
-  constructor(
-    public extensionPath: string,
-    private context: vscode.ExtensionContext,
-    private wsConfig: WorkspaceConfig,
-    private globalConfig: GlobalConfig
-  ) { }
-
-  updateWebView(wsConfig: WorkspaceConfig, globalConfig: GlobalConfig) {
-    this._onDidChangeTreeData.fire();
+/** The west workspaces that Zephyr IDE knows, the one of the open folder first. */
+export class WestWorkspaceView extends SidebarView<string> {
+  constructor(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, private readonly globalConfig: GlobalConfig) {
+    super("zephyrIdeWestWorkspaces", context, wsConfig);
   }
 
-  getTreeItem(element: WestWorkspaceItem): vscode.TreeItem {
-    return element;
-  }
-
-  getParent(): undefined {
-    return undefined;
-  }
-
-  getChildren(element?: WestWorkspaceItem): WestWorkspaceItem[] {
-    if (element) {
-      return [];
+  protected createItems(): WestWorkspaceItem[] {
+    // The same folder can be registered twice, with and without a slash at the end.
+    const paths = new Map<string, string>();
+    for (const installPath in this.globalConfig.setupStateDictionary) {
+      const canonical = canonicalizePath(installPath);
+      if (!paths.has(canonical)) { paths.set(canonical, installPath); }
     }
-    const items: WestWorkspaceItem[] = [];
-
-    if (this.globalConfig.setupStateDictionary) {
-      const seen = new Set<string>();
-      for (const installPath in this.globalConfig.setupStateDictionary) {
-        const canonical = canonicalizePath(installPath);
-        if (seen.has(canonical)) { continue; }
-        seen.add(canonical);
-        const setupState = this.globalConfig.setupStateDictionary[installPath];
-        const isValidPath = fs.pathExistsSync(installPath);
-        const isActive = installPath === this.wsConfig.activeSetupState?.setupPath;
-
-        const label = path.basename(installPath);
-        let description = '';
-
-        if (!isValidPath) {
-          description = vscode.l10n.t("Path no longer exists");
-        } else if (setupState.zephyrVersion) {
-          const versionStr = formatZephyrVersion(setupState.zephyrVersion);
-          description = `Zephyr ${versionStr}`;
-        } else {
-          description = vscode.l10n.t("West workspace");
-        }
-
-        let contextId: WestWorkspaceItemContext;
-        let icon: string;
-        if (!isValidPath) {
-          contextId = 'westWorkspace.invalid';
-          icon = 'error';
-        } else if (isActive) {
-          contextId = 'westWorkspace.active';
-          icon = 'folder-opened';
-        } else {
-          contextId = 'westWorkspace.inactive';
-          icon = 'folder';
-        }
-
-        items.push(new WestWorkspaceItem(
-          label,
-          installPath,
-          icon,
-          description,
-          installPath,
-          contextId,
-        ));
-      }
-
-      // Sort so the workspace matching the currently open folder appears first
-      const rootPath = this.wsConfig.rootPath;
-      if (rootPath) {
-        items.sort((a, b) =>
-          compareWorkspacePathsByLocality(rootPath, a.installPath, b.installPath)
-        );
-      }
-    }
-
-    return items;
+    const { rootPath } = this.wsConfig;
+    const sorted = [...paths.values()];
+    if (rootPath) { sorted.sort((a, b) => compareWorkspacePathsByLocality(rootPath, a, b)); }
+    return sorted.map(installPath => this.workspaceRow(installPath));
   }
 
-  async handleActivate(item: WestWorkspaceItem) {
-    try {
-      const installName = path.basename(item.installPath);
+  private workspaceRow(installPath: string): WestWorkspaceItem {
+    const activePath = this.wsConfig.activeSetupState?.setupPath;
+    const active = !!activePath && canonicalizePath(activePath) === canonicalizePath(installPath);
+    const version = this.globalConfig.setupStateDictionary?.[installPath].zephyrVersion;
+    const row = (icon: string, context: string, description: string) =>
+      new SidebarItem(path.basename(installPath), icon, installPath, { id: installPath, tooltip: installPath, active, context, description });
 
-      if (await confirmAction(vscode.l10n.t("Switch to workspace \"{0}\"?", installName), vscode.l10n.t("Switch"))) {
-        await setSetupState(this.context, this.wsConfig, this.globalConfig, item.installPath);
-        void vscode.window.showInformationMessage(vscode.l10n.t("Active workspace set to: {0}", installName));
-        void vscode.commands.executeCommand('zephyr-ide.update-web-view');
-      }
-    } catch (error) {
-      notifyError('West Workspace', vscode.l10n.t("Failed to switch workspace: {0}", String(error)));
+    if (!fs.pathExistsSync(installPath)) {
+      return row("error", "westWorkspace.invalid", vscode.l10n.t("Path no longer exists"));
     }
-  }
-
-  async handleDeselect() {
-    try {
-      if (await confirmDeactivateWorkspace()) {
-        await clearSetupState(this.context, this.wsConfig);
-        void vscode.window.showInformationMessage(vscode.l10n.t("Active workspace deactivated"));
-        void vscode.commands.executeCommand('zephyr-ide.update-web-view');
-      }
-    } catch (error) {
-      notifyError('West Workspace', vscode.l10n.t("Failed to deactivate workspace: {0}", String(error)));
-    }
-  }
-
-  async handleDelete(item: WestWorkspaceItem) {
-    try {
-      const installName = path.basename(item.installPath);
-      if (!await confirmRemoveFromRegistry(item.installPath)) {
-        return;
-      }
-
-      if (this.globalConfig.setupStateDictionary) {
-        delete this.globalConfig.setupStateDictionary[item.installPath];
-
-        await setGlobalState(this.context, this.globalConfig);
-
-        void vscode.window.showInformationMessage(vscode.l10n.t("Installation \"{0}\" has been removed from the registry.", installName));
-        outputInfo('West Workspace', `Removed installation from registry: ${item.installPath}`);
-        void vscode.commands.executeCommand('zephyr-ide.update-web-view');
-      }
-    } catch (error) {
-      notifyError('West Workspace', vscode.l10n.t("Failed to delete workspace: {0}", String(error)));
-    }
+    return row(active ? "folder-opened" : "folder", active ? "westWorkspace.active" : "westWorkspace.inactive",
+      version ? `Zephyr ${formatZephyrVersion(version)}` : vscode.l10n.t("West workspace"));
   }
 }

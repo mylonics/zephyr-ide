@@ -52,12 +52,12 @@ import * as vscode from "vscode";
 import * as fs from "fs-extra";
 import * as path from "upath";
 import { isDeepStrictEqual } from "node:util";
-import { executeTaskHelper, validateGitUrl, compareWorkspacePathsByLocality, isWorkspaceLocal } from "../utilities/utils";
-import { confirmRemoveFromRegistry, outputInfo, outputError, notifyError, showOutput } from "../utilities/output";
+import { executeTaskHelper, validateGitUrl, canonicalizePath, compareWorkspacePathsByLocality, isWorkspaceLocal } from "../utilities/utils";
+import { confirmDeactivateWorkspace, confirmRemoveFromRegistry, outputInfo, outputError, notifyError, showOutput } from "../utilities/output";
 import { MultiStepInput, showInputBox, showQuickPick } from "../utilities/multistepQuickPick";
 import { westSelector, WestLocation } from "./west_selector";
 import { WorkspaceConfig, GlobalConfig, formatZephyrVersion } from "./types";
-import { setSetupState, loadExternalSetupState, setWorkspaceState, setGlobalState, setExternalSetupState } from "./state-management";
+import { setSetupState, clearSetupState, loadExternalSetupState, setWorkspaceState, setGlobalState, setExternalSetupState } from "./state-management";
 import { findWestTopDir } from "./west-config-parser";
 import { detectExistingWorkspace, adoptExistingWorkspace, markDirectoryAsSetup, offerDetectedWorkspace } from "./auto-setup";
 import { postWorkspaceSetup, } from "./west-operations";
@@ -901,14 +901,13 @@ export async function manageWorkspaces(context: vscode.ExtensionContext, wsConfi
   }
 
   const installPath = wizardState.installPath;
-  const installName = wizardState.installName ?? path.basename(installPath);
 
   if (wizardState.action === "reconfigure") {
     await handleReconfigureInstallation(context, wsConfig, globalConfig, installPath);
   } else if (wizardState.action === "west-update") {
     await postWorkspaceSetup(context, wsConfig, globalConfig, installPath, undefined);
   } else if (wizardState.action === "remove") {
-    await handleDeleteInstallation(context, globalConfig, installPath, installName);
+    await removeWorkspaceFromRegistry(context, wsConfig, globalConfig, installPath);
   }
 }
 
@@ -944,25 +943,36 @@ export async function handleReconfigureInstallation(context: vscode.ExtensionCon
   }
 }
 
-async function handleDeleteInstallation(context: vscode.ExtensionContext, globalConfig: GlobalConfig, installPath: string, installName: string) {
-  // Confirm deletion
-  if (!await confirmRemoveFromRegistry(installPath)) {
-    return;
+/**
+ * Asks, then takes a workspace out of the registry. Its files stay on disk.
+ * The open folder also leaves the workspace when it is the active one.
+ */
+export async function removeWorkspaceFromRegistry(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, installPath: string): Promise<void> {
+  if (!await confirmRemoveFromRegistry(installPath)) { return; }
+
+  const canonicalPath = canonicalizePath(installPath);
+  for (const registeredPath in globalConfig.setupStateDictionary) {
+    if (canonicalizePath(registeredPath) === canonicalPath) { delete globalConfig.setupStateDictionary[registeredPath]; }
+  }
+  await setGlobalState(context, globalConfig);
+
+  const activePath = wsConfig.activeSetupState?.setupPath;
+  if (activePath && canonicalizePath(activePath) === canonicalPath) {
+    await clearSetupState(context, wsConfig);
   }
 
-  // Remove from setupStateDictionary
-  if (globalConfig.setupStateDictionary) {
-    delete globalConfig.setupStateDictionary[installPath];
-
-    // Save updated global config
-    await setGlobalState(context, globalConfig);
-
-    void vscode.window.showInformationMessage(vscode.l10n.t("Installation \"{0}\" has been removed from the registry.", installName));
-    outputInfo("Manage Installations", `Removed installation from registry: ${installPath}`);
-  }
+  outputInfo("Manage Installations", `Removed installation from registry: ${installPath}`);
+  void vscode.window.showInformationMessage(vscode.l10n.t("Installation \"{0}\" has been removed from the registry.", path.basename(installPath)));
+  void vscode.commands.executeCommand("zephyr-ide.update-web-view");
 }
 
-
+/** Asks, then unbinds the open folder from its workspace. The workspace itself is kept. */
+export async function deactivateWorkspace(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig): Promise<void> {
+  if (!await confirmDeactivateWorkspace()) { return; }
+  await clearSetupState(context, wsConfig);
+  void vscode.window.showInformationMessage(vscode.l10n.t("Active workspace deactivated"));
+  void vscode.commands.executeCommand("zephyr-ide.update-web-view");
+}
 
 export async function showWorkspaceSetupPicker(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig) {
   const setupOptions = [

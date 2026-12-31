@@ -16,31 +16,35 @@ limitations under the License.
 */
 
 /**
- * Single source of truth for "which debug bind runs for this build".
+ * Single source of truth for "which bind runs for this build".
  *
- * A Debug / Attach / Build-and-Debug action can be driven by, in priority order:
+ * A Flash / Debug / Attach / Build-and-Debug action can be driven by, in priority order:
  *
  *   1. A per-developer local bind (`BuildState.localBinds[slot]`), stored as a
  *      prefixed string such as `cortex-debug:openocd?probe=interface%2Fstlink.cfg`,
- *      `west-debug:nrfjprog`, the legacy `runner:jlink`, or a bare launch.json
- *      configuration name.
- *   2. The active runner profile's slot (`debug`, `attach`, or `buildDebug`
+ *      `west-debug:nrfjprog`, `west-flash:openocd`, the legacy `runner:jlink`,
+ *      or a bare launch.json configuration name.
+ *   2. The active runner profile's slot (`flash`, `debug`, `attach`, or `buildDebug`
  *      when `zephyr-ide.separateBuildDebugProfile` is enabled and the slot is
  *      not "auto").
  *   3. Nothing — runners.yaml defaults ("auto").
  *
- * The Debug, Attach and Build-and-Debug commands and both debug providers all
- * use this, so what runs is always what the panels and tree views show.
+ * The Flash, Debug, Attach and Build-and-Debug commands and both debug
+ * providers all use this, so what runs is always what the panels and tree views
+ * show.
  */
 
 import * as vscode from "vscode";
 import { WorkspaceConfig } from "../setup_utilities/types";
-import { BindOverride, DebugBind, findRunnerProfile, loadRunnerProfiles } from "./runner_profiles";
-import { getBindOverride, getEffectiveActiveProfileName, ResolvedProjectBuild } from "./project";
+import { BindOverride, DebugBind, findRunnerProfile, FlashBind, loadRunnerProfiles } from "./runner_profiles";
+import { getBindOverride, getEffectiveActiveProfileName, getResolvedProfile, ResolvedProjectBuild } from "./project";
 import { WEST_DEBUG_RUNNERS } from "./runner_selector";
-import { CORTEX_DEBUG_PREFIX, RUNNER_TARGET_PREFIX, WEST_DEBUG_PREFIX } from "../utilities/utils";
+import { CORTEX_DEBUG_PREFIX, RUNNER_TARGET_PREFIX, WEST_DEBUG_PREFIX, WEST_FLASH_PREFIX } from "../utilities/utils";
 
 export type DebugMode = "debug" | "attach" | "build-debug";
+
+/** `default` is runners.yaml. */
+export type BindSource = "local" | "profile" | "default";
 
 export interface EffectiveDebugBind {
   /** The bind that will run. `{kind: "auto"}` when nothing is configured. */
@@ -48,7 +52,7 @@ export interface EffectiveDebugBind {
   /** Per-build extra args; only applied to `west-debug` binds. */
   override?: BindOverride;
   /** Where the bind came from. */
-  source: "local" | "profile" | "default";
+  source: BindSource;
   /** Active profile name, when `source === "profile"`. */
   profileName?: string;
   /** True when the profile's dedicated `buildDebug` slot was used. */
@@ -90,6 +94,26 @@ export function parseLocalDebugBind(raw: string): DebugBind {
     return { kind: "west-debug", runner: runnerPart.slice(WEST_DEBUG_PREFIX.length) };
   }
   return { kind: "launch", name: raw };
+}
+
+/** Parse a stored local-bind string for the Flash slot. The oldest ones are just the runner. */
+export function parseLocalFlashBind(raw: string): FlashBind {
+  const [runner] = raw.split("?");
+  const prefix = [WEST_FLASH_PREFIX, RUNNER_TARGET_PREFIX].find(p => runner.startsWith(p)) ?? "";
+  return { kind: "west-flash", runner: runner.slice(prefix.length) };
+}
+
+/** Resolve the bind that Flash and Build-and-Flash run for `resolved`. */
+export function resolveEffectiveFlashBind(
+  wsConfig: WorkspaceConfig,
+  resolved: ResolvedProjectBuild,
+): { bind: FlashBind; override?: BindOverride; source: BindSource } {
+  // The per-build extra args also apply to a local bind.
+  const override = getBindOverride(resolved.build, "flash");
+  const local = wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName]?.localBinds?.flash;
+  if (local) { return { bind: parseLocalFlashBind(local), override, source: "local" }; }
+  const profile = getResolvedProfile(wsConfig, resolved);
+  return profile ? { bind: profile.flash, override, source: "profile" } : { bind: { kind: "auto" }, source: "default" };
 }
 
 /** Whether the separate Build-and-Debug slot setting is on. */

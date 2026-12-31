@@ -237,7 +237,7 @@ function projectLoader(config: WorkspaceConfig, projects: any): boolean {
 
     //generate project States if they don't exist
     if (config.projectStates[key] === undefined) {
-      config.projectStates[key] = { buildStates: {}, twisterStates: {} };
+      config.projectStates[key] = { buildStates: {} };
       if (config.activeProject === undefined) {
         config.activeProject = key;
       }

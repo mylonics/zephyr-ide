@@ -18,7 +18,7 @@ limitations under the License.
 import * as vscode from "vscode";
 import * as fs from "fs-extra";
 import * as path from "upath";
-import { selectLaunchConfiguration, RUNNER_TARGET_PREFIX, CORTEX_DEBUG_PREFIX } from "../utilities/utils";
+import { canonicalizePath, selectLaunchConfiguration, CORTEX_DEBUG_PREFIX } from "../utilities/utils";
 import { confirmAction, notifyError, notifyWarningWithActions, outputWarning } from "../utilities/output";
 import { buildSelector, BuildConfig, BuildConfigDictionary, BuildStateDictionary } from "./build_selector";
 import { WorkspaceConfig } from "../setup_utilities/types";
@@ -34,7 +34,7 @@ import { MultiStepInput, requireValue, showBusyQuickPick, showInputBox, showQuic
 import { getRunnersYamlHint, invalidateRunnersYamlCache } from "../zephyr_utilities/runners-yaml";
 
 
-import { TwisterConfig, TwisterConfigDictionary, twisterSelector, TwisterStateDictionary } from "./twister_selector";
+import { TwisterConfig, TwisterConfigDictionary, twisterSelector } from "./twister_selector";
 
 
 // Project specific configuration
@@ -54,9 +54,30 @@ export interface ProjectConfig {
 export interface ProjectState {
   activeBuildConfig?: string;
   activeTwisterConfig?: string;
-  viewOpen?: boolean;
   buildStates: BuildStateDictionary;
-  twisterStates: TwisterStateDictionary;
+}
+
+/** Selects the first project when there is no active one, for example after it was removed. */
+export function ensureActiveProject(wsConfig: WorkspaceConfig): void {
+  if (!wsConfig.activeProject || !wsConfig.projects[wsConfig.activeProject]) {
+    wsConfig.activeProject = Object.keys(wsConfig.projects)[0];
+  }
+}
+
+/** The project that a file is in. When projects are nested, that is the innermost one. */
+export function findProjectOfFile(wsConfig: WorkspaceConfig, file: string): string | undefined {
+  let found: string | undefined;
+  let foundFolder = "";
+  for (const [name, project] of Object.entries(wsConfig.projects)) {
+    const folder = canonicalizePath(getProjectFolder(wsConfig, project));
+    const relative = path.relative(folder, file);
+    const inside = relative !== ".." && !relative.startsWith("../") && !path.isAbsolute(relative);
+    if (inside && (found === undefined || folder.length > foundFolder.length)) {
+      found = name;
+      foundFolder = folder;
+    }
+  }
+  return found;
 }
 
 /** Get the absolute folder path for a project */
@@ -768,7 +789,7 @@ export async function addSampleProjectsFromFile(wsConfig: WorkspaceConfig, conte
       confFiles: item.sample.confFiles,
       twisterConfigs: item.sample.twisterConfigs,
     };
-    wsConfig.projectStates[projectName] = { buildStates: {}, viewOpen: true, twisterStates: {} };
+    wsConfig.projectStates[projectName] = { buildStates: {} };
     lastAdded = projectName;
     addedCount++;
   }
@@ -839,7 +860,7 @@ export async function addProject(wsConfig: WorkspaceConfig, context: vscode.Exte
       overlay: [],
     },
   };
-  wsConfig.projectStates[projectName] = { buildStates: {}, viewOpen: true, twisterStates: {} };
+  wsConfig.projectStates[projectName] = { buildStates: {} };
   await setActiveProject(context, wsConfig, projectName);
   await setWorkspaceState(context, wsConfig);
 
@@ -867,7 +888,7 @@ export async function addBuildToProject(
 
     void vscode.window.showInformationMessage(vscode.l10n.t("Creating build configuration: {0}", result.name));
     wsConfig.projects[projectName].buildConfigs[result.name] = result;
-    wsConfig.projectStates[projectName].buildStates[result.name] = { viewOpen: true };
+    wsConfig.projectStates[projectName].buildStates[result.name] = {};
     // Ensure setActiveBuild operates on the correct project, not wsConfig.activeProject
     wsConfig.activeProject = projectName;
     await setActiveBuild(context, wsConfig, result.name);
@@ -884,24 +905,6 @@ export async function addBuild(wsConfig: WorkspaceConfig, context: vscode.Extens
     return;
   }
   return await addBuildToProject(wsConfig, context, wsConfig.activeProject, buildConfig);
-}
-
-/**
- * Deletes a named item from its config and state dictionaries, clears the
- * active selection if it matches, and persists state.
- */
-async function removeItem(
-  context: vscode.ExtensionContext,
-  wsConfig: WorkspaceConfig,
-  itemName: string,
-  configDict: Record<string, any>,
-  stateDict: Record<string, any>,
-  activeRef: { value: string | undefined },
-): Promise<void> {
-  delete configDict[itemName];
-  delete stateDict[itemName];
-  if (activeRef.value === itemName) { activeRef.value = undefined; }
-  await setWorkspaceState(context, wsConfig);
 }
 
 /**
@@ -950,10 +953,11 @@ export async function removeBuild(context: vscode.ExtensionContext, wsConfig: Wo
   );
   if (choice !== remove && choice !== removeAndDelete) { return; }
 
-  const ps = wsConfig.projectStates[projectName];
-  await removeItem(context, wsConfig, buildName, project.buildConfigs, ps.buildStates,
-    { get value() { return ps.activeBuildConfig; }, set value(v) { ps.activeBuildConfig = v; } },
-  );
+  const state = wsConfig.projectStates[projectName];
+  delete project.buildConfigs[buildName];
+  delete state.buildStates[buildName];
+  if (state.activeBuildConfig === buildName) { state.activeBuildConfig = undefined; }
+  await setWorkspaceState(context, wsConfig);
   if (choice === removeAndDelete && folder) {
     try {
       await fs.remove(folder);
@@ -995,11 +999,9 @@ export async function addTest(wsConfig: WorkspaceConfig, context: vscode.Extensi
     //Remove the following upgrade code eventually
     if (wsConfig.projects[projectName].twisterConfigs === undefined) {
       wsConfig.projects[projectName].twisterConfigs = {};
-      wsConfig.projectStates[projectName].twisterStates = {};
     }
 
     wsConfig.projects[projectName].twisterConfigs[result.name] = result;
-    wsConfig.projectStates[projectName].twisterStates[result.name] = { viewOpen: true };
 
     // Ensure setActiveTest operates on the correct project, not wsConfig.activeProject
     wsConfig.activeProject = projectName;
@@ -1020,10 +1022,10 @@ export async function removeTest(context: vscode.ExtensionContext, wsConfig: Wor
   const twisterConfigs = wsConfig.projects[projectName]?.twisterConfigs;
   if (!twisterConfigs || !(testName in twisterConfigs)) { return; }
   if (!await confirmAction(vscode.l10n.t("Remove test \"{0}\" from project \"{1}\"?", testName, projectName), vscode.l10n.t("Remove"))) { return; }
-  const ps = wsConfig.projectStates[projectName];
-  await removeItem(context, wsConfig, testName, twisterConfigs, ps.twisterStates,
-    { get value() { return ps.activeTwisterConfig; }, set value(v) { ps.activeTwisterConfig = v; } },
-  );
+  const state = wsConfig.projectStates[projectName];
+  delete twisterConfigs[testName];
+  if (state.activeTwisterConfig === testName) { state.activeTwisterConfig = undefined; }
+  await setWorkspaceState(context, wsConfig);
   return true;
 }
 
@@ -1341,7 +1343,9 @@ export async function setBindOverride(
   await setWorkspaceState(context, wsConfig);
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
 }
-export async function setActive(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, project: string, build?: string, _runner?: string, test?: string) {
+
+/** Makes a project active, and optionally one of its builds and tests. */
+export async function setActive(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, project: string, build?: string, test?: string) {
   if (project) {
     wsConfig.activeProject = project;
     if (build) {

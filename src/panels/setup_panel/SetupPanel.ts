@@ -19,9 +19,8 @@ import { webviewMessages } from "../webview-messages";
 import * as vscode from "vscode";
 import * as path from "upath";
 import { WorkspaceConfig, GlobalConfig, formatZephyrVersion, isActiveWorkspaceInitialized } from "../../setup_utilities/types";
-import { setGlobalState, clearSetupState } from "../../setup_utilities/state-management";
-import { handleReconfigureInstallation } from "../../setup_utilities/workspace-setup";
-import { confirmRemoveFromRegistry, notifyError, outputError } from "../../utilities/output";
+import { handleReconfigureInstallation, removeWorkspaceFromRegistry } from "../../setup_utilities/workspace-setup";
+import { notifyError, outputError } from "../../utilities/output";
 import { compareWorkspacePathsByLocality, isWorkspaceLocal, canonicalizePath } from "../../utilities/utils";
 import { generateNonce } from "../webview_shared/nonce";
 import { ProjectBuildPanel } from "../project_build_view/ProjectBuildPanel";
@@ -167,7 +166,7 @@ export class SetupPanel {
         }
         return;
       case "deleteWorkspace":
-        this.deleteWorkspace(message.path, message.name);
+        this.deleteWorkspace(message.path);
         return;
       case "reconfigureWorkspace":
         this.reconfigureWorkspace(message.path);
@@ -192,7 +191,7 @@ export class SetupPanel {
         this.openWorkspacePanelForPath(message.path);
         return;
       case "deactivateWorkspace":
-        this.deactivateWorkspace();
+        this.executeVSCommand("zephyr-ide.deactivate-workspace", "Deactivate Workspace");
         return;
     }
   }
@@ -209,23 +208,11 @@ export class SetupPanel {
   // Workspace List Management
   // ---------------------------------------------------------------------------
 
-  private async deleteWorkspace(installPath: string, installName: string) {
-    if (!this.currentGlobalConfig || !this._context) {
+  private async deleteWorkspace(installPath: string) {
+    if (!this.currentWsConfig || !this.currentGlobalConfig) {
       return;
     }
-
-    if (!await confirmRemoveFromRegistry(installPath)) {
-      return;
-    }
-
-    if (this.currentGlobalConfig.setupStateDictionary) {
-      delete this.currentGlobalConfig.setupStateDictionary[installPath];
-      await setGlobalState(this._context, this.currentGlobalConfig);
-
-      if (this.currentWsConfig) {
-        this.updateContent(this.currentWsConfig, this.currentGlobalConfig);
-      }
-    }
+    await removeWorkspaceFromRegistry(this._context, this.currentWsConfig, this.currentGlobalConfig, installPath);
   }
 
   private async reconfigureWorkspace(installPath: string) {
@@ -260,19 +247,6 @@ export class SetupPanel {
       }
     } catch (error) {
       notifyError("Remove Project", vscode.l10n.t("Failed: {0}", String(error)));
-    }
-  }
-
-  private async deactivateWorkspace() {
-    if (!this.currentWsConfig || !this.currentGlobalConfig) {
-      return;
-    }
-    try {
-      await clearSetupState(this._context, this.currentWsConfig);
-      void vscode.window.showInformationMessage(vscode.l10n.t("Active workspace deactivated"));
-      void vscode.commands.executeCommand('zephyr-ide.update-web-view');
-    } catch (error) {
-      notifyError('Deactivate Workspace', vscode.l10n.t("Failed: {0}", String(error)));
     }
   }
 
