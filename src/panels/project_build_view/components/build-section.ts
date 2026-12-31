@@ -431,6 +431,7 @@ export class BuildSection extends ZephyrLitElement {
           `${kconfigCount} kconfig, ${overlayCount} overlay`,
           html`<config-file-group
               idPrefix="build-${b.name}"
+              .buildName=${b.name}
               .kconfigFiles=${b.confFiles.config}
               kconfigAddCmd="addBuildConfigFile"
               kconfigRemoveCmd="removeBuildConfigFile"

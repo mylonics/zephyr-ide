@@ -278,14 +278,14 @@ export class ProjectBuildPanel {
 
         // Build config files
         case "addBuildConfigFile":
-          await addConfigFiles(ctx, ws, true, false, this._selectedProject, message.build);
+          await addConfigFiles(ctx, ws, true, false, this._selectedProject, message.build || this.getSelectedBuildName());
           await this.refreshAfterChange();
           return;
         case "removeBuildConfigFile":
           await this.handleRemoveConfigFile(message, true, false);
           return;
         case "addBuildOverlayFile":
-          await addConfigFiles(ctx, ws, false, false, this._selectedProject, message.build);
+          await addConfigFiles(ctx, ws, false, false, this._selectedProject, message.build || this.getSelectedBuildName());
           await this.refreshAfterChange();
           return;
         case "removeBuildOverlayFile":
@@ -473,7 +473,7 @@ export class ProjectBuildPanel {
     if (isProject) {
       confFiles = project.confFiles;
     } else {
-      const buildName = this.getSelectedBuildName();
+      const buildName = message.build || this.getSelectedBuildName();
       if (!buildName || !project.buildConfigs[buildName]) { return; }
       confFiles = project.buildConfigs[buildName].confFiles;
     }

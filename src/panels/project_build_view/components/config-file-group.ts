@@ -25,6 +25,8 @@ import type { WebviewConfigFileEntry } from "../project-build-data";
 export class ConfigFileGroup extends ZephyrLitElement {
   @property() idPrefix = "";
   @property({ type: Boolean }) isProject = false;
+  /** Build that owns these files; empty for project-level files. */
+  @property() buildName = "";
   @property({ type: Array }) kconfigFiles: WebviewConfigFileEntry[] = [];
   @property() kconfigAddCmd = "";
   @property() kconfigRemoveCmd = "";
@@ -46,7 +48,7 @@ export class ConfigFileGroup extends ZephyrLitElement {
           <span class="config-tab-col-extra">${panelText("Type")}</span>
           <span class="config-tab-col-file">${panelText("File")}</span>
           <vscode-button class="config-tab-add-button" secondary icon="add" title=${addLabel}
-            @click=${() => this.postCommand(addCmd, { group: groupId })}>
+            @click=${() => this.postCommand(addCmd, { group: groupId, build: this.buildName })}>
             ${addLabel}
           </vscode-button>
         </div>
@@ -64,6 +66,7 @@ export class ConfigFileGroup extends ZephyrLitElement {
             isKConfig: isKConfig ? "true" : "false",
             isProject: this.isProject ? "true" : "false",
             extra: entry.extra ? "false" : "true",
+            build: this.buildName,
           })}>
                       ${entry.extra ? panelText("Extra") : panelText("Override")}
                     </vscode-button>
@@ -76,6 +79,7 @@ export class ConfigFileGroup extends ZephyrLitElement {
             file: entry.path,
             extra: entry.extra ? "true" : "false",
             group: groupId,
+            build: this.buildName,
           })}>
                     </vscode-button>
                   </div>
