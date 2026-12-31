@@ -49,9 +49,10 @@ limitations under the License.
  *   1. Defaults from `runners.yaml` (build-system source of truth).
  *   2. Active runner profile's `extraArgs`.
  *   3. Per-build `bindOverrides[debug/attach].extraArgs`.
- *   4. User's `launch.json` entry — overrides ALL of the above except for
- *      the reserved keys: `type`, `request`, `name`, `runner`, `rtos`
- *      (Zephyr IDE controls these to avoid invalid configurations).
+ *   4. The profile's `cortexDebugOptions`.
+ *   5. User's `launch.json` entry — overrides ALL of the above except for
+ *      `RESERVED_DEBUG_FIELDS` (Zephyr IDE controls these to avoid invalid
+ *      configurations).
  *
  * # Probe overrides
  *
@@ -79,7 +80,7 @@ import {
 } from "./runners-yaml";
 import { startWestDebugServer, disposeOnSessionEnd, westDebugServerArgs } from "./debug-server-bridge";
 import { resolveActiveProjectBuild, askUserForProject, askUserForBuild, getBuildFolder, getProjectFolder, ResolvedProjectBuild } from "../project_utilities/project";
-import { resolveRunnerArgs, RunnerVarContext, splitArgs } from "../project_utilities/runner_profiles";
+import { CortexDebugOptions, RESERVED_DEBUG_FIELDS, resolveRunnerArgs, RunnerVarContext, splitArgs } from "../project_utilities/runner_profiles";
 import { DebugMode, EffectiveDebugBind, resolveEffectiveDebugBind } from "../project_utilities/debug-bind-resolution";
 import { WorkspaceConfig } from "../setup_utilities/types";
 import { getVenvPath } from "../setup_utilities/workspace-config";
@@ -243,6 +244,25 @@ export interface BindPlan {
   westArgs: string[];
   /** True for west-debug binds: always use the west debugserver bridge. */
   forceWestBridge: boolean;
+  /** The bind's cortex-debug options, with variables resolved. */
+  cortexDebugOptions?: CortexDebugOptions;
+}
+
+/**
+ * Resolve variables in every string of a cortex-debug option. cortex-debug
+ * wants numbers for fields such as `cpuFrequency`, so a string that is just a
+ * numeric Kconfig value becomes a number.
+ */
+export function resolveOptionVariables(value: unknown, varCtx: RunnerVarContext): unknown {
+  if (typeof value === "string") {
+    const resolved = resolveRunnerArgs(value, varCtx);
+    return /^\$\{kconfig:[^}]+\}$/.test(value) && /^-?\d+$/.test(resolved) ? Number(resolved) : resolved;
+  }
+  if (Array.isArray(value)) { return value.map(item => resolveOptionVariables(item, varCtx)); }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveOptionVariables(item, varCtx)]));
+  }
+  return value;
 }
 
 /** Translate an effective bind into the runner and args for a session. */
@@ -271,12 +291,15 @@ export function planBind(effective: EffectiveDebugBind, varCtx: RunnerVarContext
       .map(token => resolveRunnerArgs(token, varCtx))
       .filter(t => t.trim().length > 0);
   }
+  if (bind.kind !== "launch" && bind.cortexDebugOptions) {
+    plan.cortexDebugOptions = resolveOptionVariables(bind.cortexDebugOptions, varCtx) as CortexDebugOptions;
+  }
   return plan;
 }
 
 /**
- * When a launch.json entry names its own runner, the bind's runner-specific
- * parts (probe, RTT tokens, west args, forced bridge) belong to a different
+ * When a launch.json entry names its own runner, the bind's settings (probe,
+ * RTT, west args, forced bridge, cortex-debug options) are for a different
  * runner and are dropped.
  */
 export function planForRunner(plan: BindPlan, explicitRunner: string | undefined): BindPlan {
@@ -880,7 +903,7 @@ export class ZephyrIdeDebugConfigurationProvider
         notifyError("Debug", vscode.l10n.t("No runner is available in \"{0}\".", ctx.runnersYamlPath));
         return undefined;
       }
-      return this.buildWestDebugSession(folder, cfg, ctx, runner, plan?.westArgs ?? [], preview);
+      return this.buildWestDebugSession(folder, cfg, ctx, runner, plan, preview);
     }
 
     if (cfg.useWestDebugServer === true) {
@@ -922,7 +945,7 @@ export class ZephyrIdeDebugConfigurationProvider
     }
 
     if (forcedToWest || runnerNeedsBridge(runner)) {
-      return this.buildWestDebugSession(folder, cfg, ctx, runner, plan.westArgs, preview);
+      return this.buildWestDebugSession(folder, cfg, ctx, runner, plan, preview);
     }
 
     const cortexCfg = buildCortexDebugConfig(runnersYaml, runner, {
@@ -983,24 +1006,11 @@ export class ZephyrIdeDebugConfigurationProvider
     }
 
     // Allow user to override individual cortex-debug fields by including them
-    // in their original config. User-provided keys (other than the few we
-    // interpret ourselves) win over the auto-generated ones.
-    //
-    // `rtos` is reserved because:
-    //   - For openocd/jlink we hard-set `"Zephyr"` (the only value cortex-debug
-    //     accepts for Zephyr); allowing override would let users typo it.
-    //   - For pyocd/stlink/bmp/qemu/external it is unsupported and would cause
-    //     cortex-debug to error out at session start.
-    //   - For the bmp-debug fork, we set `"zephyr"` ourselves on the BMP path.
-    const reservedKeys = new Set([
-      "type", "request", "name", "runner", "rtos",
-      // Project/build selection fields — consumed above, not forwarded to cortex-debug.
-      "project", "build", "ask",
-      // Internal; never exposed in launch.json.
-      "zephyrIdeBuildDebug",
-    ]);
+    // in the profile's options or their original config. User-provided keys
+    // (other than the few we interpret ourselves) win over the auto-generated ones.
+    Object.assign(cortexCfg, plan.cortexDebugOptions);
     for (const [k, v] of Object.entries(cfg)) {
-      if (reservedKeys.has(k)) { continue; }
+      if (RESERVED_DEBUG_FIELDS.has(k)) { continue; }
       if (v !== undefined) {
         (cortexCfg as any)[k] = v;
       }
@@ -1018,9 +1028,7 @@ export class ZephyrIdeDebugConfigurationProvider
       const isWindows = process.platform === "win32";
       const examplePort = isWindows ? "COM3" : "/dev/ttyACM0";
       void vscode.window.showErrorMessage(
-        `Black Magic Probe (BMP) requires a serial port. ` +
-        `Add "BMPGDBSerialPort": "${examplePort}" to your launch.json config, ` +
-        `or install BMP-Debug which auto-discovers the probe.`,
+        vscode.l10n.t("Black Magic Probe needs a serial port. Add \"BMPGDBSerialPort\": \"{0}\" to the runner profile's cortex-debug options or to launch.json, or install BMP-Debug, which finds the probe itself.", examplePort),
         vscode.l10n.t("Install BMP-Debug (VS Code)"),
         vscode.l10n.t("Install BMP-Debug (Open VSX)"),
         vscode.l10n.t("Open launch.json"),
@@ -1038,7 +1046,7 @@ export class ZephyrIdeDebugConfigurationProvider
 
     // The "external" runner connects to a GDB server that the user started.
     if (cortexCfg.servertype === "external" && !(cortexCfg as any).gdbTarget) {
-      notifyError("Debug", vscode.l10n.t("The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\"."));
+      notifyError("Debug", vscode.l10n.t("The \"external\" runner connects to a GDB server that you started. Add its address to the runner profile's cortex-debug options or to launch.json, for example \"gdbTarget\": \"localhost:3333\"."));
       return undefined;
     }
 
@@ -1285,15 +1293,15 @@ export class ZephyrIdeDebugConfigurationProvider
 
   /**
    * Build a cortex-debug `servertype: "external"` session backed by
-   * `west debugserver --runner <runner>`. `bindArgs` are the bind's extra args;
-   * launch.json `westArgs` follow them.
+   * `west debugserver --runner <runner>`. `plan` holds the bind's extra args and
+   * cortex-debug options; those from launch.json follow and win.
    */
   private async buildWestDebugSession(
     folder: vscode.WorkspaceFolder | undefined,
     cfg: ZephyrIdeDebugConfig,
     ctx: SessionContext,
     runner: string,
-    bindArgs: string[],
+    plan: BindPlan | undefined,
     preview?: Omit<DebugPreview, "config">,
   ): Promise<vscode.DebugConfiguration | undefined> {
     const { wsConfig, resolved, buildDir, runnersYaml } = ctx;
@@ -1459,7 +1467,7 @@ export class ZephyrIdeDebugConfigurationProvider
     if (cfg.resetType) {
       westArgs.push("--reset-type", cfg.resetType);
     }
-    westArgs.push(...bindArgs);
+    westArgs.push(...(plan?.westArgs ?? []));
     if (cfg.westArgs) {
       westArgs.push(...cfg.westArgs);
     }
@@ -1474,14 +1482,15 @@ export class ZephyrIdeDebugConfigurationProvider
       cwd: typeof (cfg as any).cwd === "string"
         ? (cfg as any).cwd
         : (folder ? folder.uri.fsPath : undefined),
+      ...plan?.cortexDebugOptions,
     };
     if (typeof (cfg as any).svdFile === "string") {
       westDebugCfg.svdFile = (cfg as any).svdFile;
     }
 
-    const userSuppliedTarget = typeof (cfg as any).gdbTarget === "string" && (cfg as any).gdbTarget.length > 0;
-    if (userSuppliedTarget) {
-      westDebugCfg.gdbTarget = (cfg as any).gdbTarget;
+    const userTarget = (cfg as any).gdbTarget || plan?.cortexDebugOptions?.gdbTarget;
+    if (typeof userTarget === "string" && userTarget.length > 0) {
+      westDebugCfg.gdbTarget = userTarget;
     } else if (preview) {
       preview.serverCommand = ["west", ...westDebugServerArgs(runner, buildDir, westArgs)];
       westDebugCfg.gdbTarget = "localhost:<port>";
@@ -1501,8 +1510,8 @@ export class ZephyrIdeDebugConfigurationProvider
     }
 
     const reservedKeys = new Set([
-      "type", "request", "name", "runner", "servertype", "rtos",
-      "project", "build", "ask", "zephyrIdeBuildDebug",
+      ...RESERVED_DEBUG_FIELDS,
+      "servertype",
       "useWestDebugServer",
       "westArgs", "toolOpt", "domain",
       "file", "elfFile", "hexFile", "binFile", "gdbPort",
