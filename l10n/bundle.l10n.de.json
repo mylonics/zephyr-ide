@@ -1412,5 +1412,17 @@
   "Failed to load west.yml: {0}": "west.yml konnte nicht geladen werden: {0}",
   "west.yml changed on disk while you have unsaved edits here.": "west.yml wurde auf dem Datenträger geändert, während Sie hier ungespeicherte Änderungen haben.",
   "Reload from disk": "Vom Datenträger neu laden",
-  "Keep my edits": "Meine Änderungen behalten"
+  "Keep my edits": "Meine Änderungen behalten",
+  "west.yml saved. Run West Update to fetch the changes.": "west.yml wurde gespeichert. Führen Sie West Update aus, um die Änderungen abzurufen.",
+  "The file needs a top-level \"manifest:\" section.": "Die Datei benötigt einen Abschnitt \"manifest:\" auf oberster Ebene.",
+  "\"{0}\" must be a list.": "\"{0}\" muss eine Liste sein.",
+  "Every entry in \"{0}\" needs a name.": "Jeder Eintrag in \"{0}\" benötigt einen Namen.",
+  "Remote \"{0}\" is not listed under \"remotes\".": "Remote \"{0}\" ist nicht unter \"remotes\" aufgeführt.",
+  "Project \"{0}\" is listed twice.": "Projekt \"{0}\" ist doppelt aufgeführt.",
+  "Project \"{0}\" has both a url and a remote. Use one of them.": "Projekt \"{0}\" hat sowohl url als auch remote. Verwenden Sie nur eines davon.",
+  "Project \"{0}\" needs a url or a remote.": "Projekt \"{0}\" benötigt url oder remote.",
+  "Fix the problems above to save": "Beheben Sie die obigen Probleme, um zu speichern",
+  "Line {0}": "Zeile {0}",
+  "Save edits. Nothing is downloaded until the next west update.": "Änderungen speichern. Bis zum nächsten west update wird nichts heruntergeladen.",
+  "Drop the edits and show the saved file": "Änderungen verwerfen und die gespeicherte Datei anzeigen"
 }

@@ -1412,5 +1412,17 @@
   "Failed to load west.yml: {0}": "west.yml を読み込めませんでした: {0}",
   "west.yml changed on disk while you have unsaved edits here.": "ここに未保存の編集がある間に、ディスク上の west.yml が変更されました。",
   "Reload from disk": "ディスクから再読み込み",
-  "Keep my edits": "自分の編集を保持"
+  "Keep my edits": "自分の編集を保持",
+  "west.yml saved. Run West Update to fetch the changes.": "west.yml を保存しました。変更を取得するには West Update を実行してください。",
+  "The file needs a top-level \"manifest:\" section.": "ファイルには最上位の \"manifest:\" セクションが必要です。",
+  "\"{0}\" must be a list.": "\"{0}\" はリストである必要があります。",
+  "Every entry in \"{0}\" needs a name.": "\"{0}\" の各エントリには名前が必要です。",
+  "Remote \"{0}\" is not listed under \"remotes\".": "リモート \"{0}\" は \"remotes\" にありません。",
+  "Project \"{0}\" is listed twice.": "プロジェクト \"{0}\" が重複しています。",
+  "Project \"{0}\" has both a url and a remote. Use one of them.": "プロジェクト \"{0}\" に url と remote の両方があります。どちらか一方を使用してください。",
+  "Project \"{0}\" needs a url or a remote.": "プロジェクト \"{0}\" には url または remote が必要です。",
+  "Fix the problems above to save": "保存するには上記の問題を修正してください",
+  "Line {0}": "{0} 行目",
+  "Save edits. Nothing is downloaded until the next west update.": "編集を保存します。次の west update まで何もダウンロードされません。",
+  "Drop the edits and show the saved file": "編集を破棄して保存済みのファイルを表示"
 }

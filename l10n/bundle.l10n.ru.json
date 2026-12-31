@@ -1412,5 +1412,17 @@
   "Failed to load west.yml: {0}": "Не удалось загрузить west.yml: {0}",
   "west.yml changed on disk while you have unsaved edits here.": "Файл west.yml изменился на диске, а здесь есть несохранённые изменения.",
   "Reload from disk": "Перезагрузить с диска",
-  "Keep my edits": "Оставить мои изменения"
+  "Keep my edits": "Оставить мои изменения",
+  "west.yml saved. Run West Update to fetch the changes.": "west.yml сохранён. Выполните West Update, чтобы загрузить изменения.",
+  "The file needs a top-level \"manifest:\" section.": "В файле нужен раздел \"manifest:\" верхнего уровня.",
+  "\"{0}\" must be a list.": "\"{0}\" должен быть списком.",
+  "Every entry in \"{0}\" needs a name.": "Каждой записи в \"{0}\" нужно имя.",
+  "Remote \"{0}\" is not listed under \"remotes\".": "Удалённый источник \"{0}\" не указан в \"remotes\".",
+  "Project \"{0}\" is listed twice.": "Проект \"{0}\" указан дважды.",
+  "Project \"{0}\" has both a url and a remote. Use one of them.": "У проекта \"{0}\" указаны и url, и remote. Оставьте что-то одно.",
+  "Project \"{0}\" needs a url or a remote.": "Проекту \"{0}\" нужен url или remote.",
+  "Fix the problems above to save": "Чтобы сохранить, исправьте ошибки выше",
+  "Line {0}": "Строка {0}",
+  "Save edits. Nothing is downloaded until the next west update.": "Сохранить изменения. До следующего west update ничего не загружается.",
+  "Drop the edits and show the saved file": "Отбросить изменения и показать сохранённый файл"
 }

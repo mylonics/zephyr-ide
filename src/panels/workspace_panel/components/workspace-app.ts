@@ -27,6 +27,7 @@ import type {
   WorkspacePanelCommand,
 } from '../workspace-panel-data';
 import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from '../west-yml-draft';
+import { checkWestManifest } from '../west-manifest';
 
 @customElement('workspace-app')
 export class WorkspaceApp extends ZephyrLitElement {
@@ -110,8 +111,8 @@ export class WorkspaceApp extends ZephyrLitElement {
     this._send(cmd);
   }
 
-  private _saveAndUpdateWestYml() {
-    this._send('saveAndUpdateWestYml', { content: this._westYml.text, base: this._westYml.saved });
+  private _saveWestYml(update: boolean) {
+    this._send('saveWestYml', { content: this._westYml.text, base: this._westYml.saved, update });
   }
 
   private _activateWorkspace(path: string) {
@@ -362,6 +363,9 @@ export class WorkspaceApp extends ZephyrLitElement {
   private _renderWestYmlEditor(readOnly: boolean) {
     const { saved, text, onDisk, error } = this._westYml;
     const dirty = isDirty(this._westYml);
+    const issues = saved === undefined || error ? [] : checkWestManifest(text);
+    const canSave = dirty && !error && onDisk === undefined && !issues.length;
+    const hint = !dirty ? panelText("No pending changes") : issues.length ? panelText("Fix the problems above to save") : undefined;
     return html`
       <div class="west-yml-editor">
         <div class="editor-header">
@@ -390,14 +394,32 @@ export class WorkspaceApp extends ZephyrLitElement {
             .value=${live(text)}
             @input=${this._onWestYmlInput}
             @keydown=${this._onTextareaKeydown}></textarea>
+          ${issues.length ? html`
+            <ul class="west-yml-issues" role="status">
+              ${issues.map(issue => html`<li>
+                <span class="codicon codicon-error"></span>
+                ${issue.line ? html`<strong>${panelText("Line {0}", issue.line)}</strong>` : nothing}
+                ${issue.message}
+              </li>`)}
+            </ul>` : nothing}
           ${readOnly ? nothing : html`
             <div class="editor-actions">
-              <vscode-button @click=${this._saveAndUpdateWestYml}
-                ?disabled=${!dirty || !!error || onDisk !== undefined}
-                title=${dirty ? panelText("Save edits and run west update") : panelText("No pending changes")}>
-                <vscode-icon slot="start-icon" name="save"></vscode-icon>
+              <vscode-button ?disabled=${!canSave} title=${hint ?? panelText("Save edits and run west update")}
+                @click=${() => this._saveWestYml(true)}>
+                <vscode-icon slot="start-icon" name="sync"></vscode-icon>
                 ${panelText("Save and West Update")}
               </vscode-button>
+              <vscode-button secondary ?disabled=${!canSave} title=${hint ?? panelText("Save edits. Nothing is downloaded until the next west update.")}
+                @click=${() => this._saveWestYml(false)}>
+                <vscode-icon slot="start-icon" name="save"></vscode-icon>
+                ${panelText("Save")}
+              </vscode-button>
+              ${dirty && onDisk === undefined ? html`
+                <vscode-button secondary title="${panelText("Drop the edits and show the saved file")}"
+                  @click=${() => { this._westYml = reload(this._westYml); }}>
+                  <vscode-icon slot="start-icon" name="discard"></vscode-icon>
+                  ${panelText("Revert")}
+                </vscode-button>` : nothing}
             </div>`}`}
       </div>`;
   }

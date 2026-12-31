@@ -121,7 +121,7 @@ export type WorkspacePanelCommand =
   | 'openSetupPanel'
   | 'openProjectPanel'
   | 'openWestYml'
-  | 'saveAndUpdateWestYml'
+  | 'saveWestYml'
   | 'reloadWestYml'
   | 'activateWorkspace'
   | 'resetWorkspace'
