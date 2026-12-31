@@ -22,10 +22,10 @@ import * as crypto from "crypto";
 import { getRootPathFs, reloadEnvironmentVariables, isWSL, getPlatformName, syncActiveRunnerDiscoveryKey } from "../utilities/utils";
 import { initializeDtsExtIfReady } from "./dts_interface";
 import { GlobalConfig, WorkspaceConfig, SetupState, generateSetupState, isActiveWorkspaceInitialized } from "./types";
-import { loadProjectsFromFile, setWorkspaceSettings, generateGitIgnore, generateExtensionsRecommendations } from "./workspace-config";
+import { hasLoadedProjects, loadProjectsFromFile, setWorkspaceSettings, generateGitIgnore, generateExtensionsRecommendations } from "./workspace-config";
 import { readZephyrIdeJson, writeZephyrIdeJson } from "./zephyr_ide_json";
 import { splitArgs } from "../project_utilities/runner_profiles";
-import { outputError } from "../utilities/output";
+import { outputError, outputWarning } from "../utilities/output";
 import { markZephyrIdeJsonWrite } from "./zephyr-ide-json-write-guard";
 
 /**
@@ -678,25 +678,33 @@ export async function setWorkspaceState(context: vscode.ExtensionContext, wsConf
   // Do not create the file just to hold an empty project list: binding a
   // folder to a workspace alone writes nothing into it.
   const hasProjects = Object.keys(wsConfig.projects ?? {}).length > 0;
-  if (isActiveWorkspaceInitialized(wsConfig) && (hasProjects || fs.pathExistsSync(filePath))) {
-    // Merge the projects field into any existing zephyr-ide.json so we don't
-    // wipe out other top-level keys (e.g. `toolchains`, `blobs`, custom vars)
-    // that the user may have added or that other helpers manage.
-    let existing: Record<string, any> = {};
+  // Without an open folder, the path would be relative to wherever VS Code was started.
+  if (wsConfig.rootPath && isActiveWorkspaceInitialized(wsConfig) && (hasProjects || fs.pathExistsSync(filePath))) {
     try {
+      // Setup flows get here before the projects of the folder were loaded,
+      // for example in a fresh clone. Add to the ones in the file then.
+      if (!hasLoadedProjects(wsConfig)) {
+        const unsaved = wsConfig.projects;
+        await loadProjectsFromFile(wsConfig);
+        wsConfig.projects = { ...unsaved, ...wsConfig.projects };
+      }
+      // Merge the projects field into any existing zephyr-ide.json so we don't
+      // wipe out other top-level keys (e.g. `toolchains`, `blobs`, custom vars)
+      // that the user may have added or that other helpers manage.
+      let existing: Record<string, any> = {};
       if (fs.pathExistsSync(filePath)) {
         const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           existing = parsed;
         }
       }
-    } catch {
-      // Treat unreadable / malformed file as empty so the projects state is
-      // still written rather than silently lost.
-      existing = {};
+      existing.projects = wsConfig.projects;
+      await markZephyrIdeJsonWrite(() => fs.outputFile(filePath, JSON.stringify(existing, null, 2)));
+    } catch (error) {
+      // The file has a mistake in it, such as a merge conflict. Writing it anew
+      // would destroy everything else in it.
+      outputWarning("Workspace Config", vscode.l10n.t("The projects were not saved, because .vscode/zephyr-ide.json can't be read or written: {0}", String(error)), true);
     }
-    existing.projects = wsConfig.projects;
-    await markZephyrIdeJsonWrite(() => fs.outputFile(filePath, JSON.stringify(existing, null, 2)));
   }
   await context.workspaceState.update("zephyr.env", wsConfig);
 }

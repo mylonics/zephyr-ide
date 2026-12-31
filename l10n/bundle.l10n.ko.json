@@ -739,6 +739,7 @@
   "Path to the toolchain directory": "도구 체인 디렉터리의 경로",
   "Pending Restart": "다시 시작 대기 중",
   "Per-build custom variable ({0})": "빌드별 사용자 지정 변수({0})",
+  "The projects were not saved, because .vscode/zephyr-ide.json can't be read or written: {0}": ".vscode/zephyr-ide.json을 읽거나 쓸 수 없어 프로젝트를 저장하지 못했습니다: {0}",
   "Per-build extra args override": "빌드별 추가 인수 재정의",
   "Per-project custom variable ({0})": "프로젝트별 사용자 지정 변수({0})",
   "Pick Additional Board Directory": "추가 보드 디렉터리 선택",

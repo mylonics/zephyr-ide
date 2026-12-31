@@ -739,6 +739,7 @@
   "Path to the toolchain directory": "ツールチェーン ディレクトリへのパス",
   "Pending Restart": "再起動待ち",
   "Per-build custom variable ({0})": "ビルドごとのカスタム変数 ({0})",
+  "The projects were not saved, because .vscode/zephyr-ide.json can't be read or written: {0}": ".vscode/zephyr-ide.json の読み取りまたは書き込みができないため、プロジェクトは保存されませんでした: {0}",
   "Per-build extra args override": "ビルドごとの追加引数のオーバーライド",
   "Per-project custom variable ({0})": "プロジェクトごとのカスタム変数 ({0})",
   "Pick Additional Board Directory": "追加のボード ディレクトリを選択",

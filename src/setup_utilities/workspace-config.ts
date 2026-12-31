@@ -307,6 +307,14 @@ export async function getVariable(config: WorkspaceConfig, variable_name: string
   }
 }
 
+/** Configs whose projects were read from zephyr-ide.json. */
+const configsWithLoadedProjects = new WeakSet<WorkspaceConfig>();
+
+/** Whether the projects in memory are based on zephyr-ide.json. If not, they must not replace the ones in the file. */
+export function hasLoadedProjects(config: WorkspaceConfig): boolean {
+  return configsWithLoadedProjects.has(config);
+}
+
 export async function loadProjectsFromFile(config: WorkspaceConfig) {
   const zephyrIdeSettingFilePath = path.join(config.rootPath, ".vscode", "zephyr-ide.json");
   try {
@@ -322,6 +330,7 @@ export async function loadProjectsFromFile(config: WorkspaceConfig) {
         await markZephyrIdeJsonWrite(() => fs.outputFile(zephyrIdeSettingFilePath, JSON.stringify(object, null, 2)));
       }
     }
+    configsWithLoadedProjects.add(config);
   } catch (error) {
     outputError("Workspace Config", `Failed to load .vscode/zephyr-ide.json: ${String(error)}`);
     throw error;

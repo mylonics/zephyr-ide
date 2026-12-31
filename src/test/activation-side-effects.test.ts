@@ -113,4 +113,58 @@ suite("Activation Side Effects Test Suite", () => {
             fs.rmSync(root, { recursive: true, force: true });
         }
     });
+
+    test("binding a folder keeps the projects in its .vscode/zephyr-ide.json", async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "zide-bind-"));
+        const file = path.join(root, ".vscode", "zephyr-ide.json");
+        const write = (text: string) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+        const projectsInFile = () => JSON.parse(fs.readFileSync(file, "utf8")).projects;
+        const context = { workspaceState: { update: async () => { /* no-op */ } } } as unknown as vscode.ExtensionContext;
+        // What setup flows have in memory for a folder that was never opened before, such as a fresh clone.
+        const bind = (projects = {}) => ({
+            rootPath: root, projects, projectStates: {},
+            activeSetupState: { initialized: true, setupPath: path.dirname(root) },
+        } as unknown as WorkspaceConfig);
+        const app = { relPath: "app", buildConfigs: {} };
+        try {
+            write(JSON.stringify({ projects: { app }, runnerProfiles: [{ name: "bench" }] }));
+            const ws = bind();
+            await setWorkspaceState(context, ws);
+            assert.deepStrictEqual(projectsInFile(), { app });
+            assert.deepStrictEqual(ws.projects, { app }, "and they are available right away");
+
+            // From here on, memory is ahead of the file.
+            ws.projects = {};
+            await setWorkspaceState(context, ws);
+            assert.deepStrictEqual(projectsInFile(), {}, "removing them still works");
+
+            write(JSON.stringify({ projects: { app } }));
+            await setWorkspaceState(context, bind({ added: { relPath: "added" }, app: { relPath: "outdated" } }));
+            assert.deepStrictEqual(projectsInFile(), { added: { relPath: "added" }, app }, "with a project added before the setup");
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("a .vscode/zephyr-ide.json that can't be read is left alone", async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "zide-bind-"));
+        const file = path.join(root, ".vscode", "zephyr-ide.json");
+        const saved: WorkspaceConfig[] = [];
+        const context = { workspaceState: { update: async (_key: string, value: WorkspaceConfig) => { saved.push(value); } } } as unknown as vscode.ExtensionContext;
+        const ws = {
+            rootPath: root, projects: { app: { relPath: "app" } }, projectStates: {},
+            activeSetupState: { initialized: true, setupPath: path.dirname(root) },
+        } as unknown as WorkspaceConfig;
+        try {
+            await loadProjectsFromFile(ws);
+            const conflict = '{\n<<<<<<< HEAD\n  "projects": {},\n=======\n  "projects": { "other": {} },\n>>>>>>> branch\n  "runnerProfiles": []\n}\n';
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, conflict);
+            await setWorkspaceState(context, ws);
+            assert.strictEqual(fs.readFileSync(file, "utf8"), conflict);
+            assert.deepStrictEqual(saved, [ws], "the state itself is still saved");
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
 });
