@@ -113,10 +113,9 @@ The release process has been consolidated into a streamlined workflow that requi
 - **`package-artifact.yml`** - Packages the extension as a VSIX file (runs on develop branch)
 - **`build-vsix.yml`** - Manually triggered workflow to build VSIX from any branch
   - **Trigger**: Manual (workflow_dispatch)
-  - **Inputs**:
-    - `branch`: The branch name to build the VSIX from (default: 'main')
+  - **Branch**: Choose it with "Use workflow from" when starting the run
   - **Actions**:
-    - Checks out the specified branch
+    - Checks out the chosen branch
     - Builds and packages the extension
     - Uploads VSIX as a downloadable artifact
     - Artifact name includes version, branch, and commit hash for easy identification

@@ -29,11 +29,11 @@ jobs:
     steps:
       # Step 1: Checkout the repository code.
       - name: Checkout Repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       # Step 2: Set up Node.js environment.
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: "22.x" # Use a stable Node.js version.
           cache: "npm"
@@ -62,7 +62,7 @@ jobs:
       # (Optional) Create a prerelease on GitHub for pre-release branch
       - name: Create GitHub Prerelease
         if: github.ref == 'refs/heads/pre-release'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.version }}-prerelease
           name: v${{ steps.version.outputs.version }} Pre-release
@@ -122,7 +122,7 @@ jobs:
 
       - name: Create / Update GitHub Release
         if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: v${{ steps.version.outputs.version }}

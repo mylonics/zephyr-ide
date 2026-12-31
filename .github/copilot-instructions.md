@@ -29,10 +29,10 @@ which ninja && ninja --version
 **Set timeouts to 10+ minutes for all build commands. NEVER CANCEL.**
 
 ```bash
-# Compile TypeScript (3 seconds)
+# Compile TypeScript (1 second)
 npm run test-compile
 
-# Compile for development (3 seconds)
+# Compile for development (1 second)
 npm run compile
 
 # Bundle extension with esbuild (1 second)
@@ -188,6 +188,12 @@ tsconfig.json         - TypeScript compilation settings, path mappings
 .vscodeignore         - Files excluded from extension package
 ```
 
+### Dependencies
+
+- **TypeScript**: `tsc` is TypeScript 7, installed as `@typescript/native`. The `typescript` package is an alias for TypeScript 6, because typescript-eslint and `localization.test.ts` need its compiler API. TypeScript 7 has a different one.
+- **mocha**: stays on 11, because `mocha-junit-reporter` doesn't work with mocha 12. This also keeps `@vscode/test-cli` on 0.0.15.
+- **Overrides**: `glob`, `minimatch`, `diff` and `serialize-javascript` are overridden for the test tools, which still ask for versions with security alerts. Remove an override once the tools ask for a fixed version.
+
 ### Key Architecture Patterns
 
 - **Command Registration**: All VS Code commands defined in `package.json` and registered in `extension.ts`
@@ -274,7 +280,7 @@ The CI workflows are:
 - `.github/workflows/auto-create-release-pr.yml` — Rebases develop onto main/pre-release after bump PR merges
 - `.github/workflows/release.yml` — Publishes extension on push to main/pre-release
 - `.github/workflows/package-artifact.yml` — Builds and uploads VSIX artifact on push to develop
-- `.github/workflows/build-vsix.yml` — Manual VSIX build from any branch
+- `.github/workflows/build-vsix.yml` — Manual VSIX build from the branch chosen in "Use workflow from"
 - `.github/workflows/deploy-docs.yml` — Deploys documentation on push to main
 
 **CI Requirements:**
@@ -318,7 +324,7 @@ sudo apt-get install python3-pip python3-venv cmake ninja-build gperf \
 **TIMING EXPECTATIONS:**
 
 - npm install: ~40 seconds
-- TypeScript compilation: ~3 seconds
+- TypeScript compilation: ~1 second
 - ESLint: ~2 seconds
 - esbuild bundling: ~1 second
 - Integration tests: 15+ minutes each - NEVER CANCEL
