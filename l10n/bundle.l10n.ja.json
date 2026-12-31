@@ -1451,5 +1451,17 @@
   "{0} of {1} files fetched": "{1} 個中 {0} 個のファイルを取得済み",
   "1 file": "1 個のファイル",
   "{0} files": "{0} 個のファイル",
-  "Fetch Selected ({0})": "選択項目を取得 ({0})"
+  "Fetch Selected ({0})": "選択項目を取得 ({0})",
+  "Fetching blobs for {0}...": "{0} の Blob を取得しています...",
+  "Fetched blobs for {0} module(s).": "{0} 個のモジュールの Blob を取得しました。",
+  "None": "なし",
+  "Starting blob installation...": "Blob のインストールを開始しています...",
+  "{0} in progress…": "{0} を実行中…",
+  "not set": "未設定",
+  "Configuration Files": "構成ファイル",
+  "Build Arguments": "ビルド引数",
+  "Variables": "変数",
+  "{0} set": "{0} 個設定済み",
+  "Host/Vendor Tools": "ホスト/ベンダー ツール",
+  "Add/Modify/Delete": "追加/変更/削除"
 }

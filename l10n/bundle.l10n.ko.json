@@ -1451,5 +1451,17 @@
   "{0} of {1} files fetched": "파일 {1}개 중 {0}개 가져옴",
   "1 file": "파일 1개",
   "{0} files": "파일 {0}개",
-  "Fetch Selected ({0})": "선택 항목 가져오기({0})"
+  "Fetch Selected ({0})": "선택 항목 가져오기({0})",
+  "Fetching blobs for {0}...": "{0}의 Blob 가져오는 중...",
+  "Fetched blobs for {0} module(s).": "모듈 {0}개의 Blob을 가져왔습니다.",
+  "None": "없음",
+  "Starting blob installation...": "Blob 설치를 시작하는 중...",
+  "{0} in progress…": "{0} 진행 중…",
+  "not set": "설정되지 않음",
+  "Configuration Files": "구성 파일",
+  "Build Arguments": "빌드 인수",
+  "Variables": "변수",
+  "{0} set": "{0}개 설정됨",
+  "Host/Vendor Tools": "호스트/공급업체 도구",
+  "Add/Modify/Delete": "추가/수정/삭제"
 }

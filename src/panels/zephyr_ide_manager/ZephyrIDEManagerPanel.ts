@@ -265,7 +265,7 @@ export class ZephyrIDEManagerPanel {
     }
 
     try {
-      this._panel.webview.postMessage({ command: "blobInstallProgress", data: "Starting blob installation..." });
+      this._panel.webview.postMessage({ command: "blobInstallProgress", data: vscode.l10n.t("Starting blob installation...") });
       const result = await installBlobModulesInteractive(this.currentWsConfig, this._context, modules);
       this._panel.webview.postMessage({ command: "blobInstallResult", data: result });
       await this.listBlobs();

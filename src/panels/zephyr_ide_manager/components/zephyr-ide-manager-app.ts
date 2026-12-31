@@ -241,7 +241,7 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
 
           <section class="manager-card">
             <div class="manager-card-header">
-              <h2 class="manager-title">Host/Vendor Tools</h2>
+              <h2 class="manager-title">${panelText("Host/Vendor Tools")}</h2>
               <div class="manager-actions">
                 <vscode-button @click=${() => this.postCommand("openHostToolsPanel")}>${panelText("Open Host Tools")}</vscode-button>
               </div>
@@ -265,7 +265,7 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
             <div class="manager-card-header">
               <h2 class="manager-title">${panelText("Terminal Commands")}</h2>
               <div class="manager-actions">
-                <vscode-button secondary @click=${() => this.postCommand("modifyCommands")}>Add/Modify/Delete</vscode-button>
+                <vscode-button secondary @click=${() => this.postCommand("modifyCommands")}>${panelText("Add/Modify/Delete")}</vscode-button>
                 <vscode-button @click=${() => this.postCommand("runCommands")}>${panelText("Run Commands")}</vscode-button>
               </div>
             </div>
