@@ -65,7 +65,6 @@ export const HOST_TOOLS_COMMANDS = {
   packageChecked: 'hostToolsPackageChecked',
   packageInstalling: 'hostToolsPackageInstalling',
   packageInstalled: 'hostToolsPackageInstalled',
-  startInstallAll: 'hostToolsStartInstallAll',
   installAllStarted: 'hostToolsInstallAllStarted',
   installAllComplete: 'hostToolsInstallAllComplete',
 } as const;
@@ -91,7 +90,7 @@ export interface HostToolsServiceConfig {
 export const HOST_TOOL_INSTALL_VIEW_CONFIG: HostToolsServiceConfig = {
   errorLabel: 'Host Tools',
   recheckAfterBatchInstall: false,
-  markCompleteMessage: 'Host tools marked as installed. You can proceed with workspace setup.',
+  markCompleteMessage: vscode.l10n.t("Host tools marked as installed. You can proceed with workspace setup."),
 };
 
 /**
@@ -194,7 +193,7 @@ export class HostToolsService {
     try {
       const manager = await getPackageManagerForPlatformAsync();
       if (!manager) {
-        this.post(HOST_TOOLS_COMMANDS.updateStatus, { error: 'Unsupported platform' });
+        this.post(HOST_TOOLS_COMMANDS.updateStatus, { error: vscode.l10n.t("Unsupported platform") });
         return;
       }
 
@@ -279,9 +278,8 @@ export class HostToolsService {
       void vscode.window.showInformationMessage(vscode.l10n.t("Windows long path support has been enabled. No restart is required."));
     } else {
       void vscode.window.showErrorMessage(
-        'Could not enable Windows long path support. The UAC prompt may have been cancelled. ' +
-        'You can enable it manually by running the following command in an elevated PowerShell prompt:\n' +
-        'Set-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem" -Name "LongPathsEnabled" -Value 1'
+        vscode.l10n.t("Could not enable Windows long path support. The UAC prompt may have been cancelled. You can enable it manually by running the following command in an elevated PowerShell prompt:") +
+        '\nSet-ItemProperty -Path "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem" -Name "LongPathsEnabled" -Value 1'
       );
     }
     // Refresh status so the banner updates to reflect the new long paths state.
@@ -407,14 +405,6 @@ export class HostToolsService {
         notifyError(this.config.errorLabel, vscode.l10n.t("Package installation error: {0}", String(error)));
       }
     });
-  }
-
-  async installAllMissing(): Promise<void> {
-    try {
-      this.post(HOST_TOOLS_COMMANDS.startInstallAll);
-    } catch (error) {
-      notifyError(this.config.errorLabel, vscode.l10n.t("Install all error: {0}", String(error)));
-    }
   }
 
   async installAllMissingPackages(packageNames: string[]): Promise<void> {

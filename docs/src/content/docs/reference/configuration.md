@@ -30,10 +30,10 @@ The following settings are available in VS Code settings (File > Preferences > S
 | `zephyr-ide.scaVariant` | string (enum) | `"none"` | Static Code Analysis tool enabled on pristine builds via `-DZEPHYR_SCA_VARIANT`. See [Static Code Analysis](#static-code-analysis-sca) below. |
 | `zephyr-ide.scaCustomVariant` | string \| null | null | Custom SCA variant name used when `zephyr-ide.scaVariant` is `"custom"`. Must match a `cmake/sca/<name>/sca.cmake` entry in your Zephyr tree (e.g. `sparse`, `codechecker`). |
 | `zephyr-ide.buildBeforeFlash` | boolean | false | Automatically build before flashing when using the **Zephyr IDE: Flash** command. The dedicated **Build and Flash** command always builds first regardless of this setting. |
-| `zephyr-ide.separateBuildDebugProfile` | boolean | false | Expose a separate **Build & Debug** bind slot (`buildDebug`) in Runner Profiles. When enabled, **Build and Debug** and **Debug** can each have an independent runner or launch configuration binding. When disabled (default), the single **Debug** slot drives both actions. See [Build-and-Debug slot](#the-builddebug-slot) below. |
+| `zephyr-ide.separateBuildDebugProfile` | boolean | false | Expose a separate **Build and Debug** bind slot (`buildDebug`) in Runner Profiles. When enabled, **Build and Debug** and **Debug** can each have an independent runner or launch configuration binding. When disabled (default), the single **Debug** slot drives both actions. See [Build-and-Debug slot](#the-builddebug-slot) below. |
 | `zephyr-ide.projectVariableDefaults` | string[] | `[]` | Default project variable names pre-populated in the Project Details panel. Variables not yet defined on a project are shown as empty. |
 | `zephyr-ide.buildVariableDefaults` | string[] | `[]` | Default build variable names pre-populated in the Project Details panel. Variables not yet defined on a build are shown as empty. |
-| `zephyr-ide.runnerProfiles` | array | `[]` | User-scope Runner Profiles (`{ "name", "flash", "debug", "attach" }`) available across all your workspaces. Workspace `.vscode/zephyr-ide.json#runnerProfiles` overrides this on name collision. Edit interactively from the **Zephyr IDE: Open Runner Profile Panel** command. See [Runner Profiles](#runner-profiles) below. |
+| `zephyr-ide.runnerProfiles` | array | `[]` | User-scope Runner Profiles (`{ "name", "flash", "debug", "attach" }`) available across all your workspaces. Workspace `.vscode/zephyr-ide.json#runnerProfiles` overrides this on name collision. Edit interactively from the **Zephyr IDE: Open Runner Profiles** command. See [Runner Profiles](#runner-profiles) below. |
 
 ### Status Bar Controls
 
@@ -184,8 +184,8 @@ This is the workspace file used for projects/builds/tests, runner profiles, and 
 | `blobs` | `string[]` | No | West modules requiring `west blobs fetch <module>`. |
 | `pipPackages` | `string[]` | No | Additional Python packages installed into the workspace virtual environment during setup (e.g. `dtsh`, `pyocd`). The extension always installs `dtsh` and `pyocd`; packages listed here are added on top. |
 | `pipRequirements` | `string[]` | No | Workspace-relative or absolute paths to `requirements.txt` files installed into the workspace virtual environment alongside `pipPackages`. Both are installed in a single step with no extra prompts. |
-| `sampleProjects` | `ProjectConfig[] \| string[]` | No | Optional project snapshots used by **Zephyr IDE: Add Sample Projects From File**. String paths are accepted for backward compatibility. |
-| `commands` | `{ linux?: string[], windows?: string[], mac?: string[] }` | No | Optional platform-specific post-setup commands. Users are prompted to choose which commands to run during setup or when invoking **Zephyr IDE: Run Commands from zephyr-ide.json**. |
+| `sampleProjects` | `ProjectConfig[] \| string[]` | No | Optional project snapshots used by **Zephyr IDE: Add Sample Projects from File**. String paths are accepted for backward compatibility. |
+| `commands` | `{ linux?: string[], windows?: string[], mac?: string[] }` | No | Optional platform-specific post-setup commands. Users are prompted to choose which commands to run during setup or when invoking **Zephyr IDE: Run Commands (zephyr-ide.json)**. |
 | any other key | any JSON | No | Preserved by the extension; can be read with `Zephyr IDE: Get Zephyr IDE JSON Variable`. |
 
 ### `ProjectConfig`
@@ -341,9 +341,9 @@ Profiles are stored in two places, merged on load (workspace overrides user on n
 
 ### Editing Profiles
 
-Run **`Zephyr IDE: Open Runner Profile Panel`** (or click **Manage…** next to the Runner Profile section in the Project Build panel) for a full CRUD UI.
+Run **`Zephyr IDE: Open Runner Profiles`** (or click **Runner Profiles** in the Runner Profile section of the Project Details panel) for a full CRUD UI.
 
-The **Profile…** button in the Project Build panel opens a QuickPick that sets a **local override** for the active build — stored in VS Code workspace state only, never in `.vscode/zephyr-ide.json`.
+The **Select Profile…** button in the Project Details panel opens a QuickPick that sets a **local override** for the active build — stored in VS Code workspace state only, never in `.vscode/zephyr-ide.json`.
 
 ### Active Profile Scope (Local Override)
 
@@ -356,13 +356,13 @@ The active profile for a build is resolved from these layers (highest priority f
 | 3 | **Workspace JSON** — `buildConfigs[build].activeProfile` | `.vscode/zephyr-ide.json` | Yes |
 | 4 | **None** — all bind slots fall back to `runners.yaml` defaults | — | — |
 
-When a local override is active, the status bar chip shows a `*` suffix (e.g. `$(chip) openocd *`) and tree views label the profile as `(local)`. Slot-level local binds show an amber `(local)` badge in the Project Build panel.
+When a local override is active, the status bar chip shows a `*` suffix (e.g. `$(chip) openocd *`) and tree views label the profile as `(local)`. Slot-level local binds show a **Local** badge in the Project Details panel.
 
 The typical per-developer workflow:
 
-1. Click **Profile…** in the Project Build panel to choose a named profile locally (no JSON changes).
+1. Click **Select Profile…** in the Project Details panel to choose a named profile locally (no JSON changes).
 2. Click **Local Bind…** next to any slot to override just that slot's runner locally.
-3. When ready to share, reopen **Profile…** (or the Runner Profiles page banner) and choose **Save active profile to workspace…** to commit the local selection into `.vscode/zephyr-ide.json` (clearing the local override), or **Reset to workspace default…** to discard the local override instead. Standalone commands `Zephyr IDE: Save Active Runner Profile to Workspace` and `Zephyr IDE: Reset Active Runner Profile to Workspace Default` do the same.
+3. When ready to share, reopen **Select Profile…** (also on the Runner Profiles page) and choose **Save to Workspace** to commit the local selection into `.vscode/zephyr-ide.json` (clearing the local override), or **Reset to Workspace Default** to discard the local override instead. Standalone commands `Zephyr IDE: Save Runner Profile to Workspace` and `Zephyr IDE: Reset Runner Profile to Workspace Default` do the same.
 
 ### Per-build Overrides
 
@@ -436,7 +436,7 @@ Variables are edited interactively with the **`Zephyr IDE: Manage Build Variable
 Use this when you want a repository to publish a curated set of starter projects without enabling all of them by default.
 
 - **`Zephyr IDE: Modify Sample Projects (zephyr-ide.json)`** edits the stored library.
-- **`Zephyr IDE: Add Sample Projects From File`** lets a user import one or more stored entries into the active workspace.
+- **`Zephyr IDE: Add Sample Projects from File`** lets a user import one or more stored entries into the active workspace.
 
 Each entry can be a full `ProjectConfig` snapshot, or a plain string path for backward compatibility.
 
@@ -464,7 +464,7 @@ Use this for repository-specific follow-up steps such as running vendor tooling 
 
 - During workspace setup, the extension prompts the user to choose which commands to run.
 - The same commands can be edited later with **`Zephyr IDE: Modify Commands (zephyr-ide.json)`**.
-- Users can re-run them later with **`Zephyr IDE: Run Commands from zephyr-ide.json`**.
+- Users can re-run them later with **`Zephyr IDE: Run Commands (zephyr-ide.json)`**.
 
 For safety, the extension does not silently run these commands without user selection.
 

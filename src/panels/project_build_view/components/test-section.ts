@@ -19,59 +19,43 @@ import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderIcon } from "../../webview_shared/page-elements";
 import type { WebviewTestDetails } from "../project-build-data";
 
 @customElement("test-section")
 export class TestSection extends ZephyrLitElement {
   @property({ type: Object }) testDetails!: WebviewTestDetails;
+  @property() projectName = "";
+  /** The action that runs now, if any. */
+  @property() activeAction: string | null = null;
 
   render() {
     const t = this.testDetails;
     if (!t) { return nothing; }
 
+    const target = { project: this.projectName, test: t.name };
+    const running = this.activeAction === "runTest";
+    const row = (label: string, value: unknown) => value ? html`<dt>${label}</dt><dd>${value}</dd>` : nothing;
     return html`
-      <div class="test-card">
-        <div class="test-card-header">
-          <h2 class="test-card-title">
-            <i class="codicon codicon-beaker"></i>
-            ${t.name}
-          </h2>
-        </div>
-        <div class="test-card-body">
-          <div class="info-row">
-            <span class="info-label">${panelText("Platform")}</span>
-            <span class="info-value">${t.platform}</span>
+      <section class="card card-flush">
+        <div class="card-header">
+          <h2 class="card-title">${renderIcon("beaker")}${t.name}</h2>
+          <div class="button-row">
+            <vscode-button icon=${running ? "loading" : "play"} ?icon-spin=${running} ?disabled=${this.activeAction !== null}
+              @click=${() => this.postCommand("runTest", target)}>${panelText("Run Tests")}</vscode-button>
+            <vscode-button icon-only icon="trash" title="${panelText("Remove Test")}" ?disabled=${this.activeAction !== null}
+              @click=${() => this.postCommand("removeTest", target)}></vscode-button>
           </div>
-          ${t.board
-        ? html`<div class="info-row">
-                <span class="info-label">${panelText("Board")}</span>
-                <span class="info-value">${t.board}</span>
-              </div>`
-        : nothing}
-          <div class="info-row">
-            <span class="info-label">${panelText("Tests")}</span>
-            <span class="info-value">${t.tests.length > 0 ? t.tests.join(", ") : html`<em>${panelText("none")}</em>`}</span>
-          </div>
-          ${t.args
-        ? html`<div class="info-row">
-                <span class="info-label">${panelText("Arguments")}</span>
-                <span class="info-value" style="font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92em;">${t.args}</span>
-              </div>`
-        : nothing}
-          ${t.serialPort
-        ? html`<div class="info-row">
-                <span class="info-label">${panelText("Serial Port")}</span>
-                <span class="info-value">${t.serialPort}</span>
-              </div>`
-        : nothing}
-          ${t.serialBaud
-        ? html`<div class="info-row">
-                <span class="info-label">${panelText("Serial Baud")}</span>
-                <span class="info-value">${t.serialBaud}</span>
-              </div>`
-        : nothing}
         </div>
-      </div>
+        <dl class="detail-list">
+          ${row(panelText("Platform"), t.platform)}
+          ${row(panelText("Board"), t.board)}
+          ${row(panelText("Tests"), t.tests.length ? t.tests.join(", ") : panelText("none"))}
+          ${row(panelText("Arguments"), t.args && html`<code>${t.args}</code>`)}
+          ${row(panelText("Serial Port"), t.serialPort)}
+          ${row(panelText("Serial Baud"), t.serialBaud)}
+        </dl>
+      </section>
     `;
   }
 }

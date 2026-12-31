@@ -19,6 +19,7 @@ import * as yaml from "js-yaml";
 import * as vscode from "vscode";
 import { zephyrHals } from "../defines";
 import { shortRevision } from "../utilities/west-revision";
+import { showQuickPickMany } from "../utilities/multistepQuickPick";
 import { WestProject } from "./modules";
 
 /** Names a project's own west.yml offers to a `name-allowlist`. */
@@ -41,18 +42,17 @@ export async function pickWestModules(project: string, manifestFile: string, sel
   const names = [...new Set([...available, ...selected])].sort();
   const isHal = (name: string) => name.startsWith("hal_");
   const item = (name: string) => ({ label: name, description: halVendors.get(name), picked: selected.includes(name) });
-  const picks = await vscode.window.showQuickPick<vscode.QuickPickItem>([
-    { label: vscode.l10n.t("HALs"), kind: vscode.QuickPickItemKind.Separator },
-    ...names.filter(isHal).map(item),
-    { label: vscode.l10n.t("Other modules"), kind: vscode.QuickPickItemKind.Separator },
-    ...names.filter(name => !isHal(name)).map(item),
-  ], {
-    canPickMany: true,
-    matchOnDescription: true,
+  const picks = await showQuickPickMany<vscode.QuickPickItem>({
     title: vscode.l10n.t("Modules imported from {0}", project),
-    placeHolder: downloaded
-      ? vscode.l10n.t("Check the modules west update should fetch")
+    placeholder: downloaded
+      ? vscode.l10n.t("Select the modules that west update fetches")
       : vscode.l10n.t("{0} is not downloaded yet, so only HALs are listed", project),
+    items: [
+      { label: vscode.l10n.t("HALs"), kind: vscode.QuickPickItemKind.Separator },
+      ...names.filter(isHal).map(item),
+      { label: vscode.l10n.t("Other modules"), kind: vscode.QuickPickItemKind.Separator },
+      ...names.filter(name => !isHal(name)).map(item),
+    ],
   });
   if (picks && !picks.length) {
     void vscode.window.showWarningMessage(vscode.l10n.t("Keep at least one module. With an empty list, west imports every module of {0}.", project));
@@ -66,16 +66,15 @@ export async function pickWestProjects(projects: WestProject[]): Promise<string[
   const items = (downloaded: boolean) => projects.filter(project => project.downloaded === downloaded)
     .sort((a, b) => a.name.localeCompare(b.name, "en"))
     .map(project => ({ label: project.name, description: `${shortRevision(project.revision)} · ${project.path}` }));
-  const picks = await vscode.window.showQuickPick<vscode.QuickPickItem>([
-    { label: vscode.l10n.t("Not downloaded"), kind: vscode.QuickPickItemKind.Separator },
-    ...items(false),
-    { label: vscode.l10n.t("Downloaded"), kind: vscode.QuickPickItemKind.Separator },
-    ...items(true),
-  ], {
-    canPickMany: true,
-    matchOnDescription: true,
+  const picks = await showQuickPickMany<vscode.QuickPickItem>({
     title: vscode.l10n.t("Update Modules"),
-    placeHolder: vscode.l10n.t("Check the modules to download or update to the revision in the manifest"),
+    placeholder: vscode.l10n.t("Select the modules to download, or to bring to the revision in the manifest"),
+    items: [
+      { label: vscode.l10n.t("Not downloaded"), kind: vscode.QuickPickItemKind.Separator },
+      ...items(false),
+      { label: vscode.l10n.t("Downloaded"), kind: vscode.QuickPickItemKind.Separator },
+      ...items(true),
+    ],
   });
   return picks?.map(pick => pick.label);
 }

@@ -16,7 +16,5 @@ limitations under the License.
 */
 
 import "@vscode-elements/elements/dist/vscode-button/index.js";
-import "@vscode-elements/elements/dist/vscode-icon/index.js";
-import "@vscode-elements/elements/dist/vscode-progress-ring/index.js";
 
 import "./components/zephyr-ide-manager-app";

@@ -16,97 +16,61 @@ limitations under the License.
 */
 
 import { panelText } from "../../webview_shared/panel-text";
-import { html, nothing } from "lit";
+import { html } from "lit";
+import { live } from "lit/directives/live.js";
 import { customElement, property } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
-import type { WebviewConfigFileEntry } from "../project-build-data";
+import type { WebviewConfigFileEntry, WebviewConfigFiles } from "../project-build-data";
 
+/** The Kconfig and devicetree overlay files of a project, or of a build when `buildName` is set. */
 @customElement("config-file-group")
 export class ConfigFileGroup extends ZephyrLitElement {
-  @property() idPrefix = "";
-  @property({ type: Boolean }) isProject = false;
-  /** Build that owns these files; empty for project-level files. */
   @property() buildName = "";
-  @property({ type: Array }) kconfigFiles: WebviewConfigFileEntry[] = [];
-  @property() kconfigAddCmd = "";
-  @property() kconfigRemoveCmd = "";
-  @property({ type: Array }) overlayFiles: WebviewConfigFileEntry[] = [];
-  @property() overlayAddCmd = "";
-  @property() overlayRemoveCmd = "";
+  @property({ type: Object }) files: WebviewConfigFiles = { config: [], overlay: [] };
 
-  private _renderFileList(
-    files: WebviewConfigFileEntry[],
-    groupId: string,
-    addCmd: string,
-    removeCmd: string,
-    isKConfig: boolean,
-    addLabel: string,
-  ) {
+  private _renderFiles(files: WebviewConfigFileEntry[], isKConfig: boolean, addLabel: string) {
+    const build = this.buildName;
+    const suffix = `${build ? "Build" : "Project"}${isKConfig ? "Config" : "Overlay"}File`;
     return html`
-      <div class="config-tab-body">
-        <div class="config-tab-header-row">
-          <span class="config-tab-col-extra">${panelText("Type")}</span>
-          <span class="config-tab-col-file">${panelText("File")}</span>
-          <vscode-button class="config-tab-add-button" secondary icon="add" title=${addLabel}
-            @click=${() => this.postCommand(addCmd, { group: groupId, build: this.buildName })}>
-            ${addLabel}
-          </vscode-button>
-        </div>
-        <vscode-scrollable class="config-file-scroll">
-          ${files.length === 0
-        ? html`<div class="file-list-empty">${panelText("No files configured")}</div>`
-        : files.map(
-          (entry) => html`
-                  <div class="file-list-item">
-                    <vscode-button class="file-mode-button" secondary
-                      title=${entry.extra ? panelText("Currently used as an extra file. Click to use as an override.") : panelText("Currently used as an override. Click to use as an extra file.")}
-                      @click=${() => this.postCommand("toggleFileExtra", {
-            file: entry.path,
-            group: groupId,
-            isKConfig: isKConfig ? "true" : "false",
-            isProject: this.isProject ? "true" : "false",
-            extra: entry.extra ? "false" : "true",
-            build: this.buildName,
-          })}>
-                      ${entry.extra ? panelText("Extra") : panelText("Override")}
-                    </vscode-button>
-                    <span class="file-name" title=${entry.path}
-                      @click=${() => this.postCommand("openFile", { file: entry.path })}>
-                      ${entry.path}
-                    </span>
-                    <vscode-button class="file-remove-button" icon-only icon="trash" title="${panelText("Remove")}"
-                      @click=${() => this.postCommand(removeCmd, {
-            file: entry.path,
-            extra: entry.extra ? "true" : "false",
-            group: groupId,
-            build: this.buildName,
-          })}>
-                    </vscode-button>
-                  </div>
-                `,
-        )}
-        </vscode-scrollable>
-      </div>
+      ${files.length === 0 ? html`<p class="empty-hint">${panelText("No files configured")}</p>` : html`
+        <table class="data-table">
+          <thead><tr><th>${panelText("File")}</th><th>${panelText("Type")}</th><th></th></tr></thead>
+          <tbody>
+            ${files.map(({ path, extra }) => html`
+              <tr>
+                <td class="is-main"><button type="button" class="link-button" title=${path} @click=${() => this.postCommand("openFile", { file: path })}>${path}</button></td>
+                <td>
+                  <vscode-single-select label=${panelText("Type")} title=${panelText("Override files replace the default files. Extra files are added to them.")}
+                    .value=${live(extra ? "extra" : "override")}
+                    @change=${(e: Event) => this.postCommand("toggleFileExtra", {
+                      file: path, build,
+                      isKConfig: String(isKConfig),
+                      isProject: String(!build),
+                      extra: String((e.target as HTMLSelectElement).value === "extra"),
+                    })}>
+                    <vscode-option value="override">${panelText("Override")}</vscode-option>
+                    <vscode-option value="extra">${panelText("Extra")}</vscode-option>
+                  </vscode-single-select>
+                </td>
+                <td>
+                  <vscode-button icon-only icon="trash" title="${panelText("Remove")}"
+                    @click=${() => this.postCommand(`remove${suffix}`, { file: path, build, extra: String(!!extra) })}></vscode-button>
+                </td>
+              </tr>`)}
+          </tbody>
+        </table>`}
+      <vscode-button class="add-button" secondary icon="add" @click=${() => this.postCommand(`add${suffix}`, { build })}>${addLabel}</vscode-button>
     `;
   }
 
   render() {
-    const kconfigGroupId = `kconfig-${this.idPrefix}`;
-    const overlayGroupId = `overlay-${this.idPrefix}`;
-
     return html`
-      <div class="config-group">
-        <vscode-tabs>
-          <vscode-tab-header slot="header">${panelText("Kconfig Files")}</vscode-tab-header>
-          <vscode-tab-panel>
-            ${this._renderFileList(this.kconfigFiles, kconfigGroupId, this.kconfigAddCmd, this.kconfigRemoveCmd, true, panelText("Add Kconfig"))}
-          </vscode-tab-panel>
-          <vscode-tab-header slot="header">${panelText("Devicetree Overlay Files")}</vscode-tab-header>
-          <vscode-tab-panel>
-            ${this._renderFileList(this.overlayFiles, overlayGroupId, this.overlayAddCmd, this.overlayRemoveCmd, false, panelText("Add Overlay"))}
-          </vscode-tab-panel>
-        </vscode-tabs>
-      </div>
+      <vscode-tabs>
+        <vscode-tab-header slot="header">${panelText("Kconfig Files")}</vscode-tab-header>
+        <vscode-tab-panel>${this._renderFiles(this.files.config, true, panelText("Add Kconfig"))}</vscode-tab-panel>
+        <vscode-tab-header slot="header">${panelText("Devicetree Overlay Files")}</vscode-tab-header>
+        <vscode-tab-panel>${this._renderFiles(this.files.overlay, false, panelText("Add Overlay"))}</vscode-tab-panel>
+      </vscode-tabs>
     `;
   }
 }

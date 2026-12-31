@@ -55,21 +55,21 @@ export function renderModuleList(options: ModuleListOptions) {
   };
 
   return html`
-    <div class="module-list-toolbar">
+    <div class="toolbar">
       <vscode-textfield placeholder="${panelText("Filter modules…")}" label="${panelText("Filter modules…")}" .value=${live(filter)}
         @input=${(e: Event) => onFilter((e.target as HTMLInputElement).value)}>
         <vscode-icon slot="content-before" name="search"></vscode-icon>
       </vscode-textfield>
       <vscode-button secondary ?disabled=${disabled || selectable.every(item => selected.has(item.name))}
-        @click=${() => onSelect(new Set([...selected, ...selectable.map(item => item.name)]))}>${panelText("Select all")}</vscode-button>
+        @click=${() => onSelect(new Set([...selected, ...selectable.map(item => item.name)]))}>${panelText("Select All")}</vscode-button>
       <vscode-button secondary ?disabled=${disabled || selected.size === 0}
-        @click=${() => onSelect(new Set())}>${panelText("Clear selection")}</vscode-button>
+        @click=${() => onSelect(new Set())}>${panelText("Clear Selection")}</vscode-button>
     </div>
     <div class="module-list">
       ${repeat(shown, item => item.name, item => html`
         <div class="module-list-row">
           ${item.done
-            ? html`<vscode-icon name="check"></vscode-icon><span>${item.name}</span>`
+            ? html`<span class="codicon codicon-check"></span><span>${item.name}</span>`
             : html`<vscode-checkbox label=${item.name} .checked=${live(selected.has(item.name))} ?disabled=${disabled}
                 @change=${() => toggle(item.name)}></vscode-checkbox>`}
           <span class="module-list-detail">${item.detail}</span>

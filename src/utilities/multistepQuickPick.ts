@@ -1,43 +1,54 @@
-import { QuickPickItem, QuickPickItemKind, window, Disposable, QuickInputButton, QuickInput, QuickInputButtons } from 'vscode';
+import { Disposable, InputBox, l10n, QuickInput, QuickInputButtons, QuickPick, QuickPickItem, QuickPickItemKind, window } from 'vscode';
+
+/*
+ * Every quick pick and input box of the extension is opened from this file, so
+ * that they all look and behave the same:
+ * - The title is the name of the action, as on its button or command.
+ * - The placeholder ("Select …") or the prompt ("Enter …") says what to do.
+ *   The placeholder of an input box is an example value.
+ * - They stay open when they lose focus, because the user often has to look
+ *   something up elsewhere.
+ * - Escape cancels, so there is no "Cancel" item. Wizards have a Back button.
+ */
 
 class InputFlowAction {
   static back = new InputFlowAction();
   static cancel = new InputFlowAction();
-  static resume = new InputFlowAction();
 }
 
 interface QuickPickParameters<T extends QuickPickItem> {
   title: string;
-  step: number;
-  totalSteps: number;
-  items: T[];
-  activeItem?: T;
-  ignoreFocusOut?: boolean;
   placeholder: string;
-  buttons?: QuickInputButton[];
-  canSelectMany?: boolean;
-  dispose?: boolean;
+  items: readonly T[];
+}
+
+interface SingleQuickPickParameters<T extends QuickPickItem> extends QuickPickParameters<T> {
+  /** The item to start on, such as the current value. */
+  activeItem?: T;
 }
 
 interface InputBoxParameters {
   title: string;
+  prompt: string;
+  /** An example value. */
+  placeholder?: string;
+  value?: string;
+  /** Returns what is wrong with the value, or undefined if it can be used. */
+  validate?: (value: string) => string | undefined | Promise<string | undefined>;
+}
+
+interface StepParameters {
+  title: string;
   step: number;
   totalSteps: number;
-  value: string;
-  prompt: string;
-  validate: (value: string) => Promise<string | undefined>;
-  buttons?: QuickInputButton[];
-  ignoreFocusOut?: boolean;
-  placeholder?: string;
-  dispose?: boolean;
 }
 
 export type InputStep = (input: MultiStepInput) => Thenable<InputStep | void>;
 
-
+/** A wizard: a series of quick picks and input boxes with a Back button. */
 export class MultiStepInput {
 
-  static async run<T>(start: InputStep) {
+  static async run(start: InputStep) {
     const input = new MultiStepInput();
     return input.stepThrough(start);
   }
@@ -45,77 +56,73 @@ export class MultiStepInput {
   private current?: QuickInput;
   private steps: InputStep[] = [];
 
-  private async stepThrough<T>(start: InputStep) {
+  private async stepThrough(start: InputStep) {
     let step: InputStep | void = start;
-    while (step) {
-      this.steps.push(step);
-      if (this.current) {
-        this.current.enabled = false;
-        this.current.busy = true;
-      }
-      try {
-        step = await step(this);
-      } catch (err) {
-        if (err === InputFlowAction.back) {
-          this.steps.pop();
-          step = this.steps.pop();
-        } else if (err === InputFlowAction.resume) {
-          step = this.steps.pop();
-        } else if (err === InputFlowAction.cancel) {
-          step = undefined;
-        } else {
-          throw err;
+    try {
+      while (step) {
+        this.steps.push(step);
+        try {
+          step = await step(this);
+        } catch (err) {
+          if (err === InputFlowAction.back) {
+            this.steps.pop();
+            step = this.steps.pop();
+          } else if (err === InputFlowAction.cancel) {
+            step = undefined;
+          } else {
+            throw err;
+          }
         }
       }
-    }
-    if (this.current) {
-      this.current.dispose();
+    } finally {
+      this.current?.dispose();
     }
   }
 
-  async showQuickPick<T extends QuickPickItem, P extends Omit<QuickPickParameters<T>, 'canSelectMany'>>({ title, step, totalSteps, items, activeItem, ignoreFocusOut, placeholder, buttons }: P) {
-    const disposables: Disposable[] = [];
+  /** Shows `input` until `listen` resolves it. Rejects when the user goes back or cancels. */
+  private async show<R>(
+    input: QuickPick<any> | InputBox,
+    { title, step, totalSteps }: StepParameters,
+    listen: (resolve: (value: R) => void) => Disposable[],
+  ): Promise<R> {
+    input.title = title;
+    input.step = step;
+    input.totalSteps = totalSteps;
+    input.ignoreFocusOut = true;
+    input.buttons = this.steps.length > 1 ? [QuickInputButtons.Back] : [];
+    let disposables: Disposable[] = [];
     try {
-      return await new Promise<T | (P extends { buttons: (infer I)[] } ? I : never)>((resolve, reject) => {
-        const input = window.createQuickPick<T>();
-        input.title = title;
-        input.step = step;
-        input.totalSteps = totalSteps;
-        input.ignoreFocusOut = ignoreFocusOut ?? false;
-        input.placeholder = placeholder;
-        input.items = items;
-        // canSelectMany is intentionally not supported here; use showQuickPickMany
-        // for multi-select so the promise is resolved via explicit accept (Enter).
-        input.canSelectMany = false;
-        if (activeItem) {
-          input.activeItems = [activeItem];
-        }
-        input.buttons = [
-          ...(this.steps.length > 1 ? [QuickInputButtons.Back] : []),
-          ...(buttons || [])
-        ];
-        disposables.push(
-          input.onDidTriggerButton(item => {
-            if (item === QuickInputButtons.Back) {
-              reject(InputFlowAction.back);
-            } else {
-              resolve(<any>item);
-            }
+      const result = await new Promise<R>((resolve, reject) => {
+        disposables = [
+          input.onDidTriggerButton(button => {
+            if (button === QuickInputButtons.Back) { reject(InputFlowAction.back); }
           }),
-          input.onDidChangeSelection(items => resolve(items[0])),
-          input.onDidHide(() => {
-            reject(InputFlowAction.cancel);
-          })
-        );
-        if (this.current) {
-          this.current.dispose();
-        }
+          input.onDidHide(() => reject(InputFlowAction.cancel)),
+          ...listen(resolve),
+        ];
+        this.current?.dispose();
         this.current = input;
-        this.current.show();
+        input.show();
       });
+      // It stays visible until the next step is ready, which can take a while.
+      input.enabled = false;
+      input.busy = true;
+      return result;
     } finally {
       disposables.forEach(d => d.dispose());
     }
+  }
+
+  async showQuickPick<T extends QuickPickItem>(
+    { placeholder, items, activeItem, ...step }: SingleQuickPickParameters<T> & StepParameters,
+  ): Promise<T> {
+    const input = window.createQuickPick<T>();
+    input.placeholder = placeholder;
+    input.items = items;
+    if (activeItem) { input.activeItems = [activeItem]; }
+    return this.show<T>(input, step, resolve => [
+      input.onDidChangeSelection(([picked]) => { if (picked) { resolve(picked); } }),
+    ]);
   }
 
   /**
@@ -126,303 +133,149 @@ export class MultiStepInput {
    * picker open.
    */
   async showQuickPickWithBackgroundFetch({
-    title, step, totalSteps, placeholder, ignoreFocusOut,
-    pinnedItem, loadingItem, failedItem, fetchItems,
-  }: {
-    title: string;
-    step: number;
-    totalSteps: number;
+    placeholder, pinnedItem, loadingItem, failedItem, fetchItems, ...step
+  }: StepParameters & {
     placeholder: string;
-    ignoreFocusOut?: boolean;
     pinnedItem: QuickPickItem;
     loadingItem: QuickPickItem;
     failedItem: QuickPickItem;
     fetchItems: () => Promise<QuickPickItem[] | undefined>;
   }): Promise<QuickPickItem> {
-    const disposables: Disposable[] = [];
+    const separator: QuickPickItem = { label: "", kind: QuickPickItemKind.Separator };
+    const input = window.createQuickPick<QuickPickItem>();
+    input.placeholder = placeholder;
+    input.busy = true;
+    input.items = [pinnedItem, separator, loadingItem];
+
+    let open = true;
+    void fetchItems().catch(() => undefined).then(fetched => {
+      // The user may have picked the pinned item, or left, in the meantime.
+      if (!open) { return; }
+      input.busy = false;
+      input.items = [pinnedItem, separator, ...(fetched?.length ? fetched : [failedItem])];
+    });
     try {
-      return await new Promise<QuickPickItem>((resolve, reject) => {
-        const input = window.createQuickPick<QuickPickItem>();
-        input.title = title;
-        input.step = step;
-        input.totalSteps = totalSteps;
-        input.ignoreFocusOut = ignoreFocusOut ?? false;
-        input.placeholder = placeholder;
-        input.canSelectMany = false;
+      return await this.show<QuickPickItem>(input, step, resolve => [
+        input.onDidChangeSelection(([picked]) => {
+          if (picked && picked !== loadingItem && picked !== failedItem) { resolve(picked); }
+        }),
+      ]);
+    } finally {
+      open = false;
+    }
+  }
+
+  /** Items with `picked` set are checked at the start. */
+  async showQuickPickMany<T extends QuickPickItem>(
+    { placeholder, items, ...step }: QuickPickParameters<T> & StepParameters,
+  ): Promise<readonly T[]> {
+    const input = window.createQuickPick<T>();
+    input.placeholder = placeholder;
+    input.canSelectMany = true;
+    input.items = items;
+    // VS Code reads `picked` for window.showQuickPick only.
+    input.selectedItems = items.filter(item => item.picked);
+    return this.show<readonly T[]>(input, step, resolve => [
+      input.onDidAccept(() => resolve(input.selectedItems)),
+    ]);
+  }
+
+  async showInputBox(
+    { prompt, placeholder, value, validate, ...step }: InputBoxParameters & StepParameters,
+  ): Promise<string> {
+    const input = window.createInputBox();
+    input.prompt = prompt;
+    input.placeholder = placeholder;
+    input.value = value ?? "";
+    return this.show<string>(input, step, resolve => [
+      input.onDidAccept(async () => {
+        const accepted = input.value;
+        input.enabled = false;
         input.busy = true;
-        const separator: QuickPickItem = { label: "", kind: QuickPickItemKind.Separator };
-        input.items = [pinnedItem, separator, loadingItem];
-        input.buttons = this.steps.length > 1 ? [QuickInputButtons.Back] : [];
-
-        // Identity-based: the same object references are reused when items
-        // are rebuilt below, so a Set lookup reliably tells a real pick apart
-        // from a click on a status row.
-        const sentinels = new Set([loadingItem, failedItem]);
-        let settled = false;
-
-        disposables.push(
-          input.onDidTriggerButton(item => {
-            if (item === QuickInputButtons.Back) {
-              settled = true;
-              reject(InputFlowAction.back);
-            }
-          }),
-          input.onDidChangeSelection(items => {
-            const picked = items[0];
-            if (!picked || sentinels.has(picked)) {
-              return;
-            }
-            settled = true;
-            resolve(picked);
-          }),
-          input.onDidHide(() => {
-            settled = true;
-            reject(InputFlowAction.cancel);
-          })
-        );
-
-        if (this.current) {
-          this.current.dispose();
+        const problem = await validate?.(accepted);
+        if (!problem) {
+          resolve(accepted);
+          return;
         }
-        this.current = input;
-        this.current.show();
-
-        fetchItems().then(fetched => {
-          // The user may have already picked the pinned item (or navigated
-          // away) before the background fetch resolves; don't touch a
-          // picker nobody is looking at anymore.
-          if (settled) {
-            return;
-          }
-          input.busy = false;
-          input.items = fetched && fetched.length > 0
-            ? [pinnedItem, separator, ...fetched]
-            : [pinnedItem, separator, failedItem];
-        });
-      });
-    } finally {
-      disposables.forEach(d => d.dispose());
-    }
-  }
-
-  async showQuickPickMany<T extends QuickPickItem, P extends QuickPickParameters<T>>({ title, step, totalSteps, items, activeItem, ignoreFocusOut, placeholder, buttons }: P): Promise<readonly T[] | (P extends { buttons: (infer I)[] } ? I : never)> {
-    const disposables: Disposable[] = [];
-    try {
-      return await new Promise<readonly T[] | (P extends { buttons: (infer I)[] } ? I : never)>((resolve, reject) => {
-        const input = window.createQuickPick<T>();
-        input.title = title;
-        input.step = step;
-        input.totalSteps = totalSteps;
-        input.ignoreFocusOut = ignoreFocusOut ?? false;
-        input.placeholder = placeholder;
-        input.items = items;
-        input.canSelectMany = true;
-        if (activeItem) {
-          input.activeItems = [activeItem];
-        }
-        input.buttons = [
-          ...(this.steps.length > 1 ? [QuickInputButtons.Back] : []),
-          ...(buttons || [])
-        ];
-        disposables.push(
-          input.onDidTriggerButton(item => {
-            if (item === QuickInputButtons.Back) {
-              reject(InputFlowAction.back);
-            } else {
-              resolve(<any>item);
-            }
-          }),
-          input.onDidAccept(() => {
-            resolve(input.selectedItems);
-          }),
-          input.onDidHide(() => {
-            reject(InputFlowAction.cancel);
-          })
-        );
-        if (this.current) {
-          this.current.dispose();
-        }
-        this.current = input;
-        this.current.show();
-      });
-    } finally {
-      disposables.forEach(d => d.dispose());
-    }
-  }
-
-  async showInputBox<P extends InputBoxParameters>({ title, step, totalSteps, value, prompt, validate, buttons, ignoreFocusOut, placeholder }: P) {
-    const disposables: Disposable[] = [];
-    try {
-      return await new Promise<string | (P extends { buttons: (infer I)[] } ? I : never)>((resolve, reject) => {
-        const input = window.createInputBox();
-        input.title = title;
-        input.step = step;
-        input.totalSteps = totalSteps;
-        input.value = value || '';
-        input.prompt = prompt;
-        input.ignoreFocusOut = ignoreFocusOut ?? false;
-        input.placeholder = placeholder;
-        input.buttons = [
-          ...(this.steps.length > 1 ? [QuickInputButtons.Back] : []),
-          ...(buttons || [])
-        ];
-        let validating = validate('');
-        disposables.push(
-          input.onDidTriggerButton(item => {
-            if (item === QuickInputButtons.Back) {
-              reject(InputFlowAction.back);
-            } else {
-              resolve(<any>item);
-            }
-          }),
-          input.onDidAccept(async () => {
-            const value = input.value;
-            input.enabled = false;
-            input.busy = true;
-            if (!(await validate(value))) {
-              resolve(value);
-            }
-            input.enabled = true;
-            input.busy = false;
-          }),
-          input.onDidChangeValue(async text => {
-            const current = validate(text);
-            validating = current;
-            const validationMessage = await current;
-            if (current === validating) {
-              input.validationMessage = validationMessage;
-            }
-          }),
-          input.onDidHide(() => {
-            reject(InputFlowAction.cancel);
-          })
-        );
-        if (this.current) {
-          this.current.dispose();
-        }
-        this.current = input;
-        this.current.show();
-      });
-    } finally {
-      disposables.forEach(d => d.dispose());
-    }
+        input.validationMessage = problem;
+        input.enabled = true;
+        input.busy = false;
+      }),
+      input.onDidChangeValue(async text => {
+        const problem = await validate?.(text);
+        if (text === input.value) { input.validationMessage = problem; }
+      }),
+    ]);
   }
 }
 
-export async function showQuickPick<T extends QuickPickItem, P extends QuickPickParameters<T>>({ title, step, totalSteps, items, activeItem, ignoreFocusOut, placeholder, dispose = true }: P) {
-
-  const disposables: Disposable[] = [];
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const input = window.createQuickPick<T>();
-      input.title = title;
-      input.step = step;
-      input.totalSteps = totalSteps;
-      input.ignoreFocusOut = ignoreFocusOut ?? false;
-      input.placeholder = placeholder;
-      input.items = items;
-      input.canSelectMany = false;
-      if (activeItem) {
-        input.activeItems = [activeItem];
-      }
-      disposables.push(
-        input.onDidAccept(async () => {
-          const selected = input.selectedItems[0];
-          input.enabled = false;
-          input.busy = true;
-          resolve(selected);
-          if (dispose) {
-            input.dispose();
-          }
-        }),
-        input.onDidHide(() => {
-          reject(new Error('Quick pick dismissed'));
-        }));
-      input.show();
+/** Lets the user pick one item. Returns undefined when the user cancels. */
+export async function showQuickPick<T extends QuickPickItem>(
+  { title, placeholder, items, activeItem }: SingleQuickPickParameters<T>,
+): Promise<T | undefined> {
+  if (!activeItem) {
+    return window.showQuickPick(items, { title, placeHolder: placeholder, ignoreFocusOut: true });
+  }
+  // window.showQuickPick can't start on an item.
+  const input = window.createQuickPick<T>();
+  input.title = title;
+  input.placeholder = placeholder;
+  input.ignoreFocusOut = true;
+  input.items = items;
+  input.activeItems = [activeItem];
+  return new Promise<T | undefined>(resolve => {
+    input.onDidAccept(() => {
+      resolve(input.selectedItems[0]);
+      input.hide();
     });
-  } finally {
-    disposables.forEach(d => d.dispose());
-  }
-
-}
-
-export async function showQuickPickMany<T extends QuickPickItem, P extends QuickPickParameters<T>>({ title, step, totalSteps, items, activeItem, ignoreFocusOut, placeholder, dispose = true }: P) {
-
-  const disposables: Disposable[] = [];
-  try {
-    return await new Promise<readonly T[]>((resolve, reject) => {
-      const input = window.createQuickPick<T>();
-      input.title = title;
-      input.step = step;
-      input.totalSteps = totalSteps;
-      input.ignoreFocusOut = ignoreFocusOut ?? false;
-      input.placeholder = placeholder;
-      input.items = items;
-      input.canSelectMany = true;
-      if (activeItem) {
-        input.activeItems = [activeItem];
-      }
-      disposables.push(
-        input.onDidAccept(async () => {
-          const selected = input.selectedItems;
-          input.enabled = false;
-          input.busy = true;
-          resolve(selected);
-          if (dispose) {
-            input.dispose();
-          }
-        }),
-        input.onDidHide(() => {
-          reject(new Error('Quick pick dismissed'));
-        }));
-      input.show();
+    input.onDidHide(() => {
+      resolve(undefined);
+      input.dispose();
     });
+    input.show();
+  });
+}
+
+/** Lets the user check any number of items. Items with `picked` set are checked at the start. */
+export async function showQuickPickMany<T extends QuickPickItem>(
+  { title, placeholder, items }: QuickPickParameters<T>,
+): Promise<T[] | undefined> {
+  return window.showQuickPick(items, {
+    title, placeHolder: placeholder, ignoreFocusOut: true, canPickMany: true, matchOnDescription: true,
+  });
+}
+
+/** Lets the user enter a text. Returns undefined when the user cancels. */
+export async function showInputBox(
+  { title, prompt, placeholder, value, validate, password }: InputBoxParameters & { password?: boolean },
+): Promise<string | undefined> {
+  return window.showInputBox({
+    title, prompt, placeHolder: placeholder, value, validateInput: validate, password, ignoreFocusOut: true,
+  });
+}
+
+/** Shows an empty quick pick with a progress bar while `work` prepares the real one. */
+export async function showBusyQuickPick<T>(title: string, placeholder: string, work: () => Promise<T>): Promise<T> {
+  const input = window.createQuickPick();
+  input.title = title;
+  input.placeholder = placeholder;
+  input.ignoreFocusOut = true;
+  input.busy = true;
+  input.enabled = false;
+  input.show();
+  try {
+    return await work();
   } finally {
-    disposables.forEach(d => d.dispose());
+    input.dispose();
   }
 }
 
-/** No-op validation: accepts all input values. */
-export async function noOpValidate(_name: string): Promise<string | undefined> {
-  return undefined;
+/** Validation for a value that can't be left out. */
+export function requireValue(value: string): string | undefined {
+  return value.trim() ? undefined : l10n.t("Enter a value.");
 }
 
 /** Map an array of strings to an array of QuickPickItems. */
 export function mapToQuickPickItems(labels: string[]): QuickPickItem[] {
   return labels.map(label => ({ label }));
-}
-
-export async function showInputBox<P extends InputBoxParameters>({ title, step, totalSteps, ignoreFocusOut, placeholder, prompt, value, dispose = true }: P) {
-
-  const disposables: Disposable[] = [];
-  try {
-    return await new Promise<string>((resolve, reject) => {
-      const input = window.createInputBox();
-      input.title = title;
-      input.step = step;
-      input.totalSteps = totalSteps;
-      input.ignoreFocusOut = ignoreFocusOut ?? false;
-      input.placeholder = placeholder;
-      input.prompt = prompt;
-      if (value !== "") {
-        input.value = value;
-      }
-      disposables.push(
-        input.onDidAccept(async () => {
-          input.enabled = false;
-          input.busy = true;
-          resolve(input.value);
-          if (dispose) {
-            input.dispose();
-          }
-        }),
-        input.onDidHide(() => {
-          reject(new Error('Input box dismissed'));
-        }));
-      input.show();
-    });
-  } finally {
-    disposables.forEach(d => d.dispose());
-  }
-
 }

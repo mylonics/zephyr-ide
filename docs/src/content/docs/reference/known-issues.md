@@ -13,8 +13,8 @@ If IDE for Zephyr starts without an active managed workspace and without `ZEPHYR
 
 Choose the path that matches your setup:
 
-- Run **`Zephyr IDE: Workspace Setup`** or open **`Zephyr IDE: Overview`** if you want the extension to manage your workspace.
-- Run **`Zephyr IDE: Setup Workspace from Current Directory`** or **`Zephyr IDE: Setup Workspace from External Directory`** if the workspace already exists.
+- Run **`Zephyr IDE: Set Up Workspace`** or open **`Zephyr IDE: Open Overview`** if you want the extension to manage your workspace.
+- Run **`Zephyr IDE: Set Up Workspace from Current Directory`** or **`Zephyr IDE: Set Up Workspace from External Directory`** if the workspace already exists.
 - Set `ZEPHYR_BASE` before launching VS Code if you want to use an external Zephyr environment. See [External Environments](../getting-started/external-environments.md).
 - If you intentionally work without either flow, set `zephyr-ide.suppressWorkspaceWarning` to `true`.
 
@@ -23,15 +23,15 @@ Choose the path that matches your setup:
 Typical symptoms:
 
 - build commands fail before CMake or Ninja starts
-- the Setup Panel reports missing Python, CMake, DTC, Ninja, or compiler tools
+- the Host Tools panel reports missing Python, CMake, DTC, Ninja, or compiler tools
 - the extension cannot create the workspace virtual environment
 
 ### What to do
 
 1. Run **`Zephyr IDE: Check Build Dependencies`** to re-scan your PATH.
-2. Open **`Zephyr IDE: Host Tools`** and install any missing tools on supported platforms.
+2. Run **`Zephyr IDE: Open Host Tools`** and install any missing tools on supported platforms.
 3. If your platform is not supported for automatic installation, follow the [Host Tools Installation](../getting-started/host-tools.md) guide and reopen VS Code.
-4. If the tools are already installed but not detected, click **Mark Tools as Available** in the Setup Panel to bypass the check.
+4. If the tools are already installed but not detected, click **Skip & Mark as Complete** in the Host Tools panel to bypass the check.
 
 ## CMake Is Too Old for Zephyr 4.5
 
@@ -48,10 +48,10 @@ Typical symptoms:
 
 ### What to do
 
-1. Open **`Zephyr IDE: SDK Management`**.
+1. Run **`Zephyr IDE: Open Zephyr SDK`**.
 2. If your project declares required toolchains in `.vscode/zephyr-ide.json`, run **`Zephyr IDE: Install Toolchains from zephyr-ide.json`**.
-3. If the toolchain list is wrong or incomplete, adjust it with **`Zephyr IDE: Modify zephyr-ide.json Toolchains`**.
-4. If your workspace depends on extra Python packages, blobs, or requirements files, open **`Zephyr IDE: Zephyr IDE Manager`** and install the missing items there.
+3. If the toolchain list is wrong or incomplete, adjust it with **`Zephyr IDE: Modify Required Toolchains (zephyr-ide.json)`**.
+4. If your workspace depends on extra Python packages, blobs, or requirements files, open **`Zephyr IDE: Open Zephyr IDE Manager`** and install the missing items there.
 5. If the SDK or toolchains are already installed on your machine, point the extension to them by setting `zephyr-ide.toolchainDirectory` in your VS Code settings to the directory containing your Zephyr SDK installation.
 
 ## Debug Session Fails Immediately
@@ -67,8 +67,8 @@ Typical symptoms:
 1. Make sure [`marus25.cortex-debug`](https://marketplace.visualstudio.com/items?itemName=marus25.cortex-debug) is installed.
 2. If you use Black Magic Probe, consider installing [`mylonics.bmp-debug`](https://marketplace.visualstudio.com/items?itemName=mylonics.bmp-debug) for Zephyr thread awareness.
 3. Run **`Zephyr IDE: Open runners.yaml for Active Build`** to inspect the actual runner information produced by west.
-4. If the board defaults are fine but your local probe is different, use **`Zephyr IDE: Select Active Runner Profile (Local)`** or **`Zephyr IDE: Set Local Slot Runner Bind`**.
-5. If the build is a sysbuild build, use **`Zephyr IDE: Set Active Sysbuild Image`** to pick the correct image/domain before flashing or debugging.
+4. If the board defaults are fine but your local probe is different, use **`Zephyr IDE: Set Runner Profile (Local)`** or **`Zephyr IDE: Set Local Bind`**.
+5. If the build is a sysbuild build, use **`Zephyr IDE: Set Sysbuild Image`** to pick the correct image/domain before flashing or debugging.
 6. Inspect error messages in the **Debug Console** panel and in the **Output** window — select **Zephyr IDE** from the output channel dropdown for extension-level diagnostics.
 
 ## Workspace Registration Feels Stuck or Out of Sync
@@ -78,7 +78,7 @@ Use the recovery command that matches the problem:
 | Command | When to use it |
 |---|---|
 | **`Zephyr IDE: Deactivate Workspace`** | Stop using the current workspace for this VS Code window, but keep it registered for later. |
-| **`Zephyr IDE: Unregister Workspace`** | Remove a workspace from the extension's registry entirely. |
+| **`Zephyr IDE: Remove Workspace from Registry`** | Remove a workspace from the extension's registry entirely. |
 | **`Zephyr IDE: Re-run West Setup`** | Re-run workspace initialization/update after a partial clone, manifest change, or failed setup step. |
 | **`Zephyr IDE: Reset Workspace`** | Clear workspace setup state and start the managed setup flow from scratch. |
 | **`Zephyr IDE: Reset Active Installation`** | Clear the currently selected Zephyr installation when switching between managed and external environments. |

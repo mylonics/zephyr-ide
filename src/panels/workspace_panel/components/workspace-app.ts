@@ -20,11 +20,22 @@ import { html, nothing } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { customElement, state } from 'lit/decorators.js';
 import { ZephyrLitElement } from '../../webview_shared/lit-base';
+import {
+  renderActionCard,
+  renderBadge,
+  renderEmptyState,
+  renderIcon,
+  renderLoading,
+  renderNotice,
+  renderPageHeader,
+  renderSetupProgress,
+  type Tone,
+} from '../../webview_shared/page-elements';
 import type {
   WorkspacePanelData,
   SetupProgressData,
-  SetupProgressStep,
   WorkspacePanelCommand,
+  WorkspaceReadiness,
   WestModulesData,
 } from '../workspace-panel-data';
 import type { WestModule } from '../../../setup_utilities/modules';
@@ -52,7 +63,6 @@ export class WorkspaceApp extends ZephyrLitElement {
 
   /** The west workspace that `_modules` belongs to. */
   private _modulesPath?: string;
-  private _dismissTimer: ReturnType<typeof setTimeout> | null = null;
 
   connectedCallback() {
     super.connectedCallback();
@@ -63,7 +73,6 @@ export class WorkspaceApp extends ZephyrLitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener('message', this._onMessage);
-    if (this._dismissTimer) { clearTimeout(this._dismissTimer); }
   }
 
   private _onMessage = (e: MessageEvent) => {
@@ -106,24 +115,10 @@ export class WorkspaceApp extends ZephyrLitElement {
 
   // ── Progress ──────────────────────────────────────────────
 
+  /** The result stays until the user dismisses it, so that a failure is not missed. */
   private _handleProgress(data: SetupProgressData) {
-    if (data.type === 'start' || data.type === 'step-update') {
-      this._workspaceSetupActive = true;
-    } else if (data.type === 'complete' || data.type === 'failed') {
-      this._workspaceSetupActive = false;
-    } else if (!this._workspaceSetupActive) {
-      return;
-    }
+    this._workspaceSetupActive = data.type === 'start' || data.type === 'step-update';
     this._progressData = data;
-    // Note: previously auto-dismissed after 2s on completion; that hid
-    // important final state (especially failures the user may have missed).
-    // The user must now explicitly dismiss via the close button.
-    if (this._dismissTimer) { clearTimeout(this._dismissTimer); this._dismissTimer = null; }
-  }
-
-  private _dismissProgress() {
-    this._progressData = undefined;
-    if (this._dismissTimer) { clearTimeout(this._dismissTimer); this._dismissTimer = null; }
   }
 
   // ── Commands ──────────────────────────────────────────────
@@ -181,179 +176,72 @@ export class WorkspaceApp extends ZephyrLitElement {
     return module.remote.missing ? panelText("{0} · Not found on the server", revision) : panelText("{0} · Could not reach the server", revision);
   }
 
-  // ── Keyboard ──────────────────────────────────────────────
-
-  private _onKeydown(e: KeyboardEvent) {
-    const isSpace = e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar';
-    if (e.key !== 'Enter' && !isSpace) { return; }
-    const target = e.target;
-    if (!(target instanceof HTMLElement)) { return; }
-    const el = target.closest('[data-keyboard-command="true"]');
-    if (!(el instanceof HTMLElement)) { return; }
-    if (isSpace) { e.preventDefault(); }
-    el.click();
-  }
-
   // ── Render ────────────────────────────────────────────────
 
   render() {
     if (!this._data) {
-      return html`<div class="container"><vscode-progress-ring></vscode-progress-ring></div>`;
+      return html`<div class="container">${this._renderHeader()}${renderLoading()}</div>`;
     }
 
     const d = this._data;
-    const showInitializing = this._workspaceSetupActive;
-    const mode = d.panelMode;
-    const showChoice = !showInitializing && mode === 'choice';
-    const showNewCurrent = !showInitializing && mode === 'new-current';
-    const showNewExternal = !showInitializing && mode === 'new-external';
-    const showWorkspaceView = mode === 'workspace-view';
-    const showReadyContent = !showInitializing && showWorkspaceView && d.folderOpen && d.workspaceInitialized;
-    const showNoFolder = !showInitializing && showWorkspaceView && !d.folderOpen;
-    // When an active workspace exists but hasn't been initialized yet, show
-    // the current-folder setup tiles so the user can complete the setup.
-    const showWorkspaceViewSetup = !showInitializing && showWorkspaceView && d.folderOpen && !d.workspaceInitialized && !d.isNonActive;
-
     return html`
-      <div class="container" @keydown=${this._onKeydown}>
+      <div class="container">
         <div class="sr-only" role="status" aria-live="polite">${this._statusAnnouncement}</div>
-        <a class="breadcrumb-link" @click=${() => this._send('openSetupPanel')}>${panelText("← Overview")}</a>
-        <div class="page-header">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <h1 class="page-title">${panelText("Workspace Setup")}</h1>
-            <span class="header-status-badge ${d.statusClass}">${d.statusIcon} ${d.statusLabel}</span>
-          </div>
-          ${d.targetDirectory ? html`
-            <div class="header-directory">
-              <span class="codicon codicon-folder-opened"></span>
-              <code>${d.targetDirectory}</code>
-            </div>` : nothing}
-        </div>
-
-        ${d.activationBanner ? this._renderActivationBanner(d.activationBanner) : nothing}
-
-        ${showInitializing ? this._renderInitializing() : nothing}
-        ${showNoFolder ? this._renderNoFolder() : nothing}
-        ${showChoice ? this._renderChoiceScreen(d) : nothing}
-        ${showNewCurrent ? this._renderCurrentTiles(d) : nothing}
-        ${showNewExternal ? this._renderExternalTiles(d) : nothing}
-        ${showWorkspaceViewSetup ? this._renderCurrentTiles(d) : nothing}
-        ${showReadyContent ? this._renderReadyContent(d) : nothing}
-
-        ${d.isNonActive && !showInitializing ? this._renderNonActiveNotice() : nothing}
+        ${this._renderHeader(d)}
+        ${d.activationBanner ? this._renderActivationNotice(d.activationBanner) : nothing}
+        ${this._progressData ? renderSetupProgress(this._progressData, { onDismiss: () => { this._progressData = undefined; } }) : nothing}
+        ${this._workspaceSetupActive ? this._renderInitializing() : this._renderContent(d)}
       </div>
     `;
   }
 
-  // ── Activation banner ─────────────────────────────────────
-
-  private _renderActivationBanner(b: { name: string; path: string }) {
-    return html`
-      <div class="activation-banner" role="alert">
-        <div class="activation-banner-content">
-          <span class="codicon codicon-info"></span>
-          <span>
-            ${panelParts(panelText("Viewing {0} (inactive). Setup and management actions are hidden until this workspace is activated."), html`<strong>${b.name}</strong>`)}
-          </span>
-        </div>
-        <vscode-button @click=${() => this._activateWorkspace(b.path)}>${panelText("Activate")}</vscode-button>
-      </div>`;
+  private _renderHeader(d?: WorkspacePanelData) {
+    const badges: Record<WorkspaceReadiness, [text: string, tone: Tone]> = {
+      'not-initialized': [panelText("Not Initialized"), 'warning'],
+      'needs-setup': [panelText("Needs West Setup"), 'warning'],
+      'ready': [panelText("Ready"), 'success'],
+    };
+    return renderPageHeader({
+      title: panelText("Workspace Setup"),
+      onOverview: () => this._send('openSetupPanel'),
+      status: d && renderBadge(...badges[d.readiness]),
+      subtitle: d?.targetDirectory && html`<code>${d.targetDirectory}</code>`,
+    });
   }
 
-  private _renderNonActiveNotice() {
-    return html`
-      <div class="ws-state">
-        <p class="description muted">
-          ${panelParts(panelText("Setup and management actions are hidden while viewing an inactive workspace. Use {0} in the banner above to switch to it."), html`<strong>${panelText("Activate")}</strong>`)}
-        </p>
-      </div>`;
+  private _renderContent(d: WorkspacePanelData) {
+    switch (d.panelMode) {
+      case 'choice': return this._renderChoiceScreen(d);
+      case 'new-current': return this._renderCurrentTiles(true);
+      case 'new-external': return this._renderExternalTiles();
+    }
+    if (!d.folderOpen) { return this._renderNoFolder(); }
+    if (d.workspaceInitialized) { return this._renderReadyContent(d); }
+    // The active workspace isn't initialized yet: show the setup options so
+    // the user can complete the setup.
+    return d.isNonActive ? nothing : this._renderCurrentTiles(false);
   }
 
-  // ── Initializing state ────────────────────────────────────
+  private _renderActivationNotice({ name, path }: { name: string; path: string }) {
+    return renderNotice('info',
+      html`<span>${panelParts(panelText("Viewing {0} (inactive). Setup and management actions are hidden until this workspace is activated."), html`<strong>${name}</strong>`)}</span>`,
+      { actions: html`<vscode-button @click=${() => this._activateWorkspace(path)}>${panelText("Activate")}</vscode-button>` });
+  }
 
   private _renderInitializing() {
-    return html`
-      <div class="ws-state ws-state-initializing">
-        <div class="status-banner status-info">
-          <vscode-progress-ring></vscode-progress-ring>
-          <span class="status-text">${panelText("Initializing workspace…")}</span>
-        </div>
-        <p class="description">${panelText("Follow the prompts in the VS Code dialog to configure your workspace.")}</p>
-        ${this._progressData ? this._renderProgress(this._progressData) : nothing}
-      </div>`;
+    // The steps say what is going on, once they are known.
+    if (this._progressData) { return nothing; }
+    return renderNotice('info', html`
+      <strong>${panelText("Initializing workspace…")}</strong>
+      <span>${panelText("Follow the prompts in the VS Code dialog to configure your workspace.")}</span>`,
+      { icon: 'loading', spin: true });
   }
-
-  private _renderProgress(data: SetupProgressData) {
-    let bannerClass: string, bannerIcon: string, bannerText: string;
-    switch (data.type) {
-      case 'complete':
-        bannerClass = 'status-success'; bannerIcon = 'check'; bannerText = 'Setup Complete'; break;
-      case 'failed':
-        bannerClass = 'status-error'; bannerIcon = 'error'; bannerText = 'Setup Failed'; break;
-      default:
-        bannerClass = 'status-info'; bannerIcon = ''; bannerText = 'Setting Up Workspace...'; break;
-    }
-    const showSpinner = data.type === 'start' || data.type === 'step-update';
-    const showDismiss = data.type === 'complete' || data.type === 'failed';
-    return html`
-      <div class="setup-progress-panel">
-        <div class="setup-progress-header ${bannerClass}">
-          ${showSpinner ? html`<vscode-progress-ring></vscode-progress-ring>` : nothing}
-          ${bannerIcon ? html`<span class="status-icon"><span class="codicon codicon-${bannerIcon}"></span></span>` : nothing}
-          <span class="setup-progress-title">${data.operationLabel} — ${bannerText}</span>
-          ${showDismiss ? html`<button class="setup-progress-dismiss" @click=${() => this._dismissProgress()} title="${panelText("Dismiss")}"><span class="codicon codicon-close"></span></button>` : nothing}
-        </div>
-        <div class="setup-progress-body">
-          <div class="setup-progress-steps">
-            ${data.steps.map(step => this._renderProgressStep(step))}
-          </div>
-          ${data.message ? html`<p class="setup-progress-message">${data.message}</p>` : nothing}
-        </div>
-      </div>`;
-  }
-
-  private _renderProgressStep(step: SetupProgressStep) {
-    const iconMap: Record<string, string> = {
-      'completed': 'check',
-      'in-progress': 'sync codicon-modifier-spin',
-      'failed': 'error',
-      'skipped': 'dash',
-    };
-    const iconClass = iconMap[step.status] || 'circle-outline';
-    return html`
-      <div class="setup-step-item ${step.status}">
-        <span class="setup-step-icon ${step.status}"><span class="codicon codicon-${iconClass}"></span></span>
-        <div class="setup-step-content">
-          <span class="setup-step-label">${step.label}</span>
-          ${step.detail ? html`<span class="setup-step-detail">${step.detail}</span>` : nothing}
-        </div>
-      </div>`;
-  }
-
-  // ── No-folder state ───────────────────────────────────────
 
   private _renderNoFolder() {
-    return html`
-      <div class="ws-state ws-state-setup-required">
-        <div class="status-banner status-info">
-          <span class="codicon codicon-folder"></span>
-          <span class="status-text">${panelText("No Folder Opened")}</span>
-        </div>
-        <p class="description">${panelText("Open a folder in VS Code to set up your Zephyr workspace.")}</p>
-        <div class="section-container centered">
-          <div class="empty-state">
-            <div class="empty-state-icon">📁</div>
-            <h3>${panelText("No Folder Open")}</h3>
-            <p>${panelText("A workspace folder is required for Zephyr development.")}</p>
-          </div>
-          <div class="button-group">
-            <vscode-button @click=${() => this._send('openFolder')}>
-              <vscode-icon slot="start-icon" name="folder-opened"></vscode-icon>
-              ${panelText("Open Folder")}
-            </vscode-button>
-          </div>
-        </div>
-      </div>`;
+    return renderEmptyState('folder-opened', panelText("No Folder Open"), {
+      text: panelText("Open a folder in VS Code to set up your Zephyr workspace."),
+      actions: html`<vscode-button icon="folder-opened" @click=${() => this._send('openFolder')}>${panelText("Open Folder")}</vscode-button>`,
+    });
   }
 
   // ── Ready content (initialized workspace) ─────────────────
@@ -361,65 +249,38 @@ export class WorkspaceApp extends ZephyrLitElement {
   private _renderReadyContent(d: WorkspacePanelData) {
     const info = d.workspaceInfo;
     if (!info) { return nothing; }
-    const disabled = d.isNonActive;
 
-    // Readiness-aware banner. When fully ready: success. When initialized
-    // but west/python still pending: info banner inviting the user to finish.
-    let readyBanner;
-    if (d.readiness === 'ready') {
-      readyBanner = html`
-        <div class="status-banner status-success">
-          <span class="codicon codicon-check"></span>
-          <span class="status-text">${panelText("Workspace Ready")}</span>
-        </div>`;
-    } else {
-      const missing: string[] = [];
-      if (!d.pythonEnvReady) { missing.push(panelText("python environment")); }
-      if (!d.westUpdated) { missing.push('west update'); }
-      readyBanner = html`
-        <div class="status-banner status-info">
-          <span class="codicon codicon-info"></span>
-          <span class="status-text">${panelText("Workspace initialized — pending:")} ${missing.join(', ')}</span>
-        </div>`;
-    }
+    const pending: string[] = [];
+    if (!d.pythonEnvReady) { pending.push(panelText("python environment")); }
+    if (!d.westUpdated) { pending.push(panelText("West Update")); }
 
     return html`
-      <div class="ws-state ws-state-ready">
-        ${readyBanner}
+      ${pending.length ? renderNotice('warning', panelText("Workspace initialized — pending: {0}", pending.join(', ')), {
+        actions: d.isNonActive ? undefined
+          : html`<vscode-button icon="sync" @click=${() => this._send('rerunWestSetup')}>${panelText("Finish West Setup")}</vscode-button>`,
+      }) : nothing}
 
-        <div class="section-container">
-          <h3>${panelText("Workspace Information")}</h3>
-          <dl class="info-box workspace-paths">
-            <dt>${panelText("Current Folder:")}</dt><dd><code>${info.currentFolderPath}</code></dd>
-            <dt>${panelText("West Workspace Path:")}</dt><dd><code>${info.westWorkspacePath}</code></dd>
-            <dt>${panelText("West.yml Location:")}</dt><dd><code>${info.westYmlPath}</code></dd>
-            <dt>${panelText("Python .venv Location:")}</dt><dd><code>${info.venvPath}</code></dd>
-            <dt>${panelText("Zephyr Version:")}</dt><dd><code>${info.zephyrVersion}</code></dd>
+      <section class="section">
+        <div class="section-header">
+          <h2>${panelText("Workspace Information")}</h2>
+          ${d.readiness === 'ready' && !d.isNonActive ? html`
+            <vscode-button secondary icon="project" @click=${() => this._send('openProjectPanel')}>${panelText("Project Details")}</vscode-button>` : nothing}
+        </div>
+        <div class="card">
+          <dl class="detail-list">
+            <dt>${panelText("Current Folder")}</dt><dd><code>${info.currentFolderPath}</code></dd>
+            <dt>${panelText("West Workspace Path")}</dt><dd><code>${info.westWorkspacePath}</code></dd>
+            <dt>${panelText("West.yml Location")}</dt><dd><code>${info.westYmlPath}</code></dd>
+            <dt>${panelText("Python .venv Location")}</dt><dd><code>${info.venvPath}</code></dd>
+            <dt>${panelText("Zephyr Version")}</dt><dd><code>${info.zephyrVersion}</code></dd>
           </dl>
-          ${d.readiness === 'ready' ? html`
-            <div class="button-group" style="margin-top:12px;">
-              <vscode-button secondary @click=${() => this._send('openProjectPanel')}>
-                <vscode-icon slot="start-icon" name="rocket"></vscode-icon>
-                ${panelText("Open Projects")}
-              </vscode-button>
-            </div>` : (disabled ? nothing : html`
-            <div class="button-group" style="margin-top:12px;">
-              <vscode-button @click=${() => this._send('rerunWestSetup')}>
-                <vscode-icon slot="start-icon" name="sync"></vscode-icon>
-                ${panelText("Finish West Setup")}
-              </vscode-button>
-            </div>`)}
         </div>
+      </section>
 
-        <div class="section-container">
-          <h3>${panelText("West Configuration")}</h3>
-          ${this._renderWestYmlEditor(disabled)}
-        </div>
-
-        ${!d.isNonActive ? html`
-          <div class="section-container">${this._renderModules()}</div>
-          ${this._renderWorkspaceManagement()}` : nothing}
-      </div>`;
+      ${this._renderWestYmlEditor(d.isNonActive)}
+      ${d.isNonActive ? nothing : html`
+        ${this._renderModules()}
+        ${this._renderWorkspaceManagement()}`}`;
   }
 
   // ── west.yml editor ───────────────────────────────────────
@@ -431,27 +292,19 @@ export class WorkspaceApp extends ZephyrLitElement {
     const canSave = dirty && !error && onDisk === undefined && !issues.length;
     const hint = !dirty ? panelText("No pending changes") : issues.length ? panelText("Fix the problems above to save") : undefined;
     return html`
-      <div class="west-yml-editor">
-        <div class="editor-header">
-          <span class="editor-title">west.yml${dirty ? ' •' : ''}</span>
-          <vscode-button secondary @click=${() => this._send('openWestYml')}>
-            <vscode-icon slot="start-icon" name="go-to-file"></vscode-icon>
-            ${panelText("Open in Editor")}
-          </vscode-button>
+      <section class="section">
+        <div class="section-header">
+          <h2>${panelText("West Configuration")} <code>west.yml</code>${dirty ? ' •' : ''}</h2>
+          <vscode-button secondary icon="go-to-file" @click=${() => this._send('openWestYml')}>${panelText("Open in Editor")}</vscode-button>
         </div>
-        ${error ? html`
-          <div class="west-yml-notice west-yml-notice-error" role="alert">
-            <span class="codicon codicon-error"></span>
-            <span>${error}</span>
-            <vscode-button secondary @click=${() => this._send('reloadWestYml')}>${panelText("Retry")}</vscode-button>
-          </div>` : onDisk !== undefined ? html`
-          <div class="west-yml-notice" role="alert">
-            <span class="codicon codicon-warning"></span>
-            <span>${panelText("west.yml changed on disk while you have unsaved edits here.")}</span>
-            <vscode-button secondary @click=${() => { this._westYml = reload(this._westYml); }}>${panelText("Reload from disk")}</vscode-button>
-            <vscode-button secondary @click=${() => { this._westYml = keepEdits(this._westYml); }}>${panelText("Keep my edits")}</vscode-button>
-          </div>` : nothing}
-        ${saved === undefined ? (error ? nothing : html`<p class="description">${panelText("Loading west.yml...")}</p>`) : html`
+        ${error ? renderNotice('error', error, {
+          actions: html`<vscode-button secondary icon="refresh" @click=${() => this._send('reloadWestYml')}>${panelText("Retry")}</vscode-button>`,
+        }) : onDisk !== undefined ? renderNotice('warning', panelText("west.yml changed on disk while you have unsaved edits here."), {
+          actions: html`
+            <vscode-button secondary @click=${() => { this._westYml = reload(this._westYml); }}>${panelText("Reload from Disk")}</vscode-button>
+            <vscode-button secondary @click=${() => { this._westYml = keepEdits(this._westYml); }}>${panelText("Keep My Edits")}</vscode-button>`,
+        }) : nothing}
+        ${saved === undefined ? (error ? nothing : renderLoading(panelText("Loading west.yml..."))) : html`
           <vscode-tabs>
             <vscode-tab-header slot="header">${panelText("Projects")}</vscode-tab-header>
             <vscode-tab-panel>${this._renderWestYmlProjects(manifestProjects(text), readOnly || !!error)}</vscode-tab-panel>
@@ -463,67 +316,53 @@ export class WorkspaceApp extends ZephyrLitElement {
                 @input=${this._onWestYmlInput}
                 aria-describedby="west-yml-tab-hint"
                 @keydown=${this._onTextareaKeydown}></textarea>
-              <p class="description" id="west-yml-tab-hint">${panelText("Tab indents. Press Esc first to move on with Tab.")}</p>
+              <p class="hint" id="west-yml-tab-hint">${panelText("Tab indents. Press Esc first to move on with Tab.")}</p>
             </vscode-tab-panel>
           </vscode-tabs>
           ${issues.length ? html`
             <ul class="west-yml-issues" role="status">
               ${issues.map(issue => html`<li>
-                <span class="codicon codicon-error"></span>
-                ${issue.line ? html`<strong>${panelText("Line {0}", issue.line)}</strong>` : nothing}
-                ${issue.message}
+                ${renderIcon('error')}
+                <span>${issue.line ? html`<strong>${panelText("Line {0}", issue.line)}</strong> ` : nothing}${issue.message}</span>
               </li>`)}
             </ul>` : nothing}
           ${readOnly ? nothing : html`
-            <div class="editor-actions">
-              <vscode-button ?disabled=${!canSave} title=${hint ?? panelText("Save edits and run west update")}
-                @click=${() => this._saveWestYml(true)}>
-                <vscode-icon slot="start-icon" name="sync"></vscode-icon>
-                ${panelText("Save and West Update")}
-              </vscode-button>
-              <vscode-button secondary ?disabled=${!canSave} title=${hint ?? panelText("Save edits. Nothing is downloaded until the next west update.")}
-                @click=${() => this._saveWestYml(false)}>
-                <vscode-icon slot="start-icon" name="save"></vscode-icon>
-                ${panelText("Save")}
-              </vscode-button>
+            <div class="button-row section-actions">
+              <vscode-button icon="sync" ?disabled=${!canSave} title=${hint ?? panelText("Save edits and run west update")}
+                @click=${() => this._saveWestYml(true)}>${panelText("Save and West Update")}</vscode-button>
+              <vscode-button secondary icon="save" ?disabled=${!canSave} title=${hint ?? panelText("Save edits. Nothing is downloaded until the next west update.")}
+                @click=${() => this._saveWestYml(false)}>${panelText("Save")}</vscode-button>
               ${dirty && onDisk === undefined ? html`
-                <vscode-button secondary title="${panelText("Drop the edits and show the saved file")}"
-                  @click=${() => { this._westYml = reload(this._westYml); }}>
-                  <vscode-icon slot="start-icon" name="discard"></vscode-icon>
-                  ${panelText("Revert")}
-                </vscode-button>` : nothing}
+                <vscode-button secondary icon="discard" title="${panelText("Drop the edits and show the saved file")}"
+                  @click=${() => { this._westYml = reload(this._westYml); }}>${panelText("Revert")}</vscode-button>` : nothing}
             </div>`}`}
-      </div>`;
+      </section>`;
   }
 
   private _renderWestYmlProjects(projects: ManifestProject[], readOnly: boolean) {
     return html`
-      <div class="west-projects">
-        ${this._westYmlEditFailed ? html`
-          <div class="west-yml-notice" role="alert">
-            <span class="codicon codicon-warning"></span>
-            <span>${panelText("This part of west.yml is written in a way the Projects tab can't change. Edit it on the Text tab.")}</span>
-          </div>` : nothing}
-        ${projects.length ? nothing : html`<p class="description">${panelText("No projects to show. Use the Text tab to edit the file.")}</p>`}
+      <div class="west-projects card-stack">
+        ${this._westYmlEditFailed ? renderNotice('warning', panelText("This part of west.yml is written in a way the Projects tab can't change. Edit it on the Text tab.")) : nothing}
+        ${projects.length ? nothing : html`<p class="empty-hint">${panelText("No projects to show. Use the Text tab to edit the file.")}</p>`}
         ${projects.map(project => html`
-          <div class="west-project">
+          <div class="card west-project">
             <div class="west-project-row">
               <strong>${project.name}</strong>
-              <label>
-                ${panelText("Revision")}
+              <label class="field">
+                <span class="field-label">${panelText("Revision")}</span>
                 <vscode-textfield .value=${live(project.revision ?? '')} ?readonly=${readOnly}
                   placeholder="${panelText("(default revision)")}"
                   @change=${(e: Event) => this._onRevisionChange(e, project)}></vscode-textfield>
               </label>
-              <span class="muted-text">${project.source} → <code>${project.path}</code></span>
+              <span class="hint">${project.source} → <code>${project.path}</code></span>
               ${readOnly ? nothing : html`
                 <vscode-button class="west-project-remove" icon-only icon="trash" title="${panelText("Remove {0}", project.name)}"
                   @click=${() => this._editWestYml(text => removeProject(text, project.name))}></vscode-button>`}
             </div>
             ${project.modules ? html`
-              <div class="west-project-row">
+              <div class="chip-list">
                 ${project.modules.map(module => html`
-                  <span class="west-module">${module}${readOnly || project.modules!.length === 1 ? nothing : html`
+                  <span class="chip">${module}${readOnly || project.modules!.length === 1 ? nothing : html`
                     <vscode-button icon-only icon="close" title="${panelText("Remove {0}", module)}"
                       @click=${() => this._editWestYml(text => setModules(text, project.name, project.modules!.filter(name => name !== module)))}></vscode-button>`}
                   </span>`)}
@@ -533,13 +372,15 @@ export class WorkspaceApp extends ZephyrLitElement {
                     ${panelText("Choose Modules…")}
                   </vscode-button>`}
               </div>` : project.importFile ? html`
-              <div class="muted-text">${panelText("Imports every module it lists (no name-allowlist).")}</div>` : nothing}
+              <p class="hint">${panelText("Imports every module it lists (no name-allowlist).")}</p>` : nothing}
           </div>`)}
         ${readOnly ? nothing : html`
-          <vscode-button secondary icon="add"
-            @click=${() => this._send('addWestProject', { listed: projects.map(({ name, path }) => ({ name, path })) })}>
-            ${panelText("Add Project…")}
-          </vscode-button>`}
+          <div>
+            <vscode-button secondary icon="add"
+              @click=${() => this._send('addWestProject', { listed: projects.map(({ name, path }) => ({ name, path })) })}>
+              ${panelText("Add Project…")}
+            </vscode-button>
+          </div>`}
       </div>`;
   }
 
@@ -567,87 +408,64 @@ export class WorkspaceApp extends ZephyrLitElement {
     const modules = this._modules?.modules;
     const missing = modules?.filter(module => !module.downloaded).length ?? 0;
     return html`
-      <div class="editor-header">
-        <h3>${panelText("Modules")}</h3>
-        <vscode-button secondary ?disabled=${this._readingModules || this._updatingModules} @click=${() => this._readModules('checkModules')}
-          title="${panelText("Read the modules again, and ask the servers where branches and tags point to now.")}">
-          <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
-          ${panelText("Check for Updates")}
-        </vscode-button>
-      </div>
-      <p class="description">
-        ${this._readingModules ? panelText("Reading the modules…")
-          : !modules ? panelText("West can't list the modules. If Zephyr isn't downloaded yet, run West Update.")
-          : html`${panelText("{0} modules, {1} not downloaded.", modules.length, missing)}
-              ${panelText("A check mark means that a module is at the revision in the manifest.")}`}
-      </p>
-      ${modules ? renderModuleList({
-        items: modules.map(module => ({ name: module.name, detail: this._moduleDetail(module), done: module.matches })),
-        filter: this._moduleFilter,
-        selected: this._selectedModules,
-        disabled: this._updatingModules,
-        onFilter: filter => { this._moduleFilter = filter; },
-        onSelect: selected => { this._selectedModules = selected; },
-      }) : nothing}
-      <div class="editor-actions">
-        <vscode-button ?disabled=${this._updatingModules || !this._selectedModules.size} @click=${() => this._updateModules()}
-          title="${panelText("Download the selected modules, or bring them to the revision in the manifest.")}">
-          <vscode-icon slot="start-icon" name="cloud-download"></vscode-icon>
-          ${panelText("Update Selected ({0})", this._selectedModules.size)}
-        </vscode-button>
-        <vscode-button secondary ?disabled=${this._updatingModules} @click=${() => this._send('westUpdate')}
-          title="${panelText("Run 'west update' to pull manifest dependencies.")}">
-          <vscode-icon slot="start-icon" name="sync"></vscode-icon>
-          ${panelText("West Update")}
-        </vscode-button>
-      </div>`;
+      <section class="section">
+        <div class="section-header">
+          <h2>${panelText("Modules")}</h2>
+          <vscode-button secondary icon="refresh" ?disabled=${this._readingModules || this._updatingModules} @click=${() => this._readModules('checkModules')}
+            title="${panelText("Read the modules again, and ask the servers where branches and tags point to now.")}">${panelText("Check for Updates")}</vscode-button>
+        </div>
+        ${this._readingModules ? renderLoading(panelText("Reading the modules…"))
+          : !modules ? html`<p class="empty-hint">${panelText("West can't list the modules. If Zephyr isn't downloaded yet, run West Update.")}</p>`
+          : html`<p class="hint">
+              ${panelText("{0} modules, {1} not downloaded.", modules.length, missing)}
+              ${panelText("A check mark means that a module is at the revision in the manifest.")}
+            </p>`}
+        ${modules ? renderModuleList({
+          items: modules.map(module => ({ name: module.name, detail: this._moduleDetail(module), done: module.matches })),
+          filter: this._moduleFilter,
+          selected: this._selectedModules,
+          disabled: this._updatingModules,
+          onFilter: filter => { this._moduleFilter = filter; },
+          onSelect: selected => { this._selectedModules = selected; },
+        }) : nothing}
+        <div class="button-row section-actions">
+          <vscode-button icon="cloud-download" ?disabled=${this._updatingModules || !this._selectedModules.size} @click=${() => this._updateModules()}
+            title="${panelText("Download the selected modules, or bring them to the revision in the manifest.")}">${panelText("Update Selected ({0})", this._selectedModules.size)}</vscode-button>
+          <vscode-button secondary icon="sync" ?disabled=${this._updatingModules} @click=${() => this._send('westUpdate')}
+            title="${panelText("Run 'west update' to pull manifest dependencies.")}">${panelText("West Update")}</vscode-button>
+        </div>
+      </section>`;
   }
 
   private _renderWorkspaceManagement() {
     return html`
-      <div class="action-section">
-        <h3>${panelText("Workspace Management")}</h3>
-        <p class="description">
-          ${panelText("Scope each action carefully — they affect how this workspace is tracked.")}
-        </p>
-        <div class="button-group">
-          <vscode-button secondary @click=${() => this._send('rerunWestSetup')}
-            title="${panelText("Clear python-env and west-update state, then re-run setup. Keeps the workspace initialized.")}">
-            <vscode-icon slot="start-icon" name="debug-restart"></vscode-icon>
-            ${panelText("Re-run West Setup")}
-          </vscode-button>
-          <vscode-button secondary @click=${() => this._send('resetWorkspace')}
-            title="${panelText("Mark this workspace as uninitialized. .west/ is preserved on disk; next setup flow can re-adopt it.")}">
-            <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
-            ${panelText("Reset Workspace")}
-          </vscode-button>
-          <vscode-button secondary @click=${() => this._send('deactivateWorkspace')}
-            title="${panelText("Unbind this folder from its active workspace. The workspace stays in the registry.")}">
-            <vscode-icon slot="start-icon" name="debug-disconnect"></vscode-icon>
-            ${panelText("Deactivate")}
-          </vscode-button>
-          <vscode-button secondary @click=${() => this._send('unregisterWorkspace')}
-            title="${panelText("Remove this workspace from Zephyr IDE's registry. Files on disk are not deleted.")}">
-            <vscode-icon slot="start-icon" name="trash"></vscode-icon>
-            ${panelText("Unregister")}
-          </vscode-button>
+      <section class="section">
+        <div class="section-header">
+          <h2>${panelText("Workspace Management")}</h2>
+          <span class="hint">${panelText("Scope each action carefully — they affect how this workspace is tracked.")}</span>
         </div>
-      </div>
+        <div class="button-row">
+          <vscode-button secondary icon="debug-restart" @click=${() => this._send('rerunWestSetup')}
+            title="${panelText("Clear python-env and west-update state, then re-run setup. Keeps the workspace initialized.")}">${panelText("Re-run West Setup")}</vscode-button>
+          <vscode-button secondary icon="clear-all" @click=${() => this._send('resetWorkspace')}
+            title="${panelText("Mark this workspace as uninitialized. .west/ is preserved on disk; next setup flow can re-adopt it.")}">${panelText("Reset Workspace")}</vscode-button>
+          <vscode-button secondary icon="debug-disconnect" @click=${() => this._send('deactivateWorkspace')}
+            title="${panelText("Unbind this folder from its active workspace. The workspace stays in the registry.")}">${panelText("Deactivate Workspace")}</vscode-button>
+          <vscode-button secondary icon="trash" @click=${() => this._send('unregisterWorkspace')}
+            title="${panelText("Remove this workspace from Zephyr IDE's registry. Files on disk are not deleted.")}">${panelText("Remove from Registry")}</vscode-button>
+        </div>
+      </section>
 
-      <div class="action-section">
-        <h3>${panelText("Advanced Commands")}</h3>
-        <p class="description">${panelText("Low-level commands for troubleshooting.")}</p>
-        <div class="button-group">
-          <vscode-button secondary @click=${() => this._send('westConfig')}>
-            <vscode-icon slot="start-icon" name="settings"></vscode-icon>
-            ${panelText("West Config")}
-          </vscode-button>
-          <vscode-button secondary @click=${() => this._send('westInit')}>
-            <vscode-icon slot="start-icon" name="repo-create"></vscode-icon>
-            ${panelText("West Init")}
-          </vscode-button>
+      <section class="section">
+        <div class="section-header">
+          <h2>${panelText("Advanced Commands")}</h2>
+          <span class="hint">${panelText("Low-level commands for troubleshooting.")}</span>
         </div>
-      </div>`;
+        <div class="button-row">
+          <vscode-button secondary icon="settings" @click=${() => this._send('westConfig')}>${panelText("West Config")}</vscode-button>
+          <vscode-button secondary icon="repo-create" @click=${() => this._send('westInit')}>${panelText("West Init")}</vscode-button>
+        </div>
+      </section>`;
   }
 
   // ── Tab handling in textarea ──────────────────────────────
@@ -677,150 +495,101 @@ export class WorkspaceApp extends ZephyrLitElement {
     }
   }
 
-  private _renderOptionCard(
-    icon: string,
-    title: string,
-    description: string,
-    usage: string,
-    command: WorkspacePanelCommand,
-  ) {
-    return html`
-      <button type="button" class="workspace-option-card"
-           @click=${() => this._sendWorkspaceSetup(command)}
-           aria-label="${title}">
-        <div class="option-header">
-          <span class="option-icon">${icon}</span>
-          <h4>${title}</h4>
-        </div>
-        <p class="option-description">${description}</p>
-        <p class="option-usage"><em>${panelText("Best for:")} ${usage}</em></p>
-      </button>`;
-  }
-
   // ── Choice screen ─────────────────────────────────────────
   // Shown when no workspace is active and no specific workspace path was
   // passed to the panel. Offers two primary paths: operate in the current
   // VS Code folder, or pick an external directory.
   private _renderChoiceScreen(d: WorkspacePanelData) {
-    const rootPath = d.workspaceInfo?.currentFolderPath || '';
-    const hasFolder = d.folderOpen;
-    const firstButtonLabel = d.preexistingWorkspaceDetected
-      ? panelText("Activate Preexisting Workspace in Current Folder")
-      : panelText("Create New Workspace in Current Folder");
-    const firstButtonDesc = d.preexistingWorkspaceDetected
-      ? panelText("A .west/ directory was detected. Register it with Zephyr IDE and activate it.")
-      : panelText("Configure the currently open folder as a new Zephyr workspace.");
-    const firstCommand: WorkspacePanelCommand = d.preexistingWorkspaceDetected
-      ? 'activatePreexisting'
-      : 'chooseNewInCurrent';
-
+    const { folderOpen, preexistingWorkspaceDetected: preexisting } = d;
     return html`
-      <div class="ws-state ws-state-choice">
-        <div class="section-container">
-          <h3>${panelText("No Active Workspace")}</h3>
-          <p class="description">
-            ${panelParts(panelText("Choose how to proceed. You can work in the currently open folder {0} or set up a workspace in an external directory."),
-              hasFolder && rootPath ? html`(<code>${rootPath}</code>)` : nothing)}
-          </p>
-          <div class="choice-grid">
-            <div class="choice-card${hasFolder ? '' : ' disabled'}"
-                 @click=${() => { if (hasFolder) { this._send(firstCommand); } }}
-                 role="button" tabindex=${hasFolder ? '0' : '-1'}
-                 data-keyboard-command=${hasFolder ? 'true' : 'false'}
-                 aria-label=${firstButtonLabel}>
-              <div class="choice-icon">📂</div>
-              <h4>${firstButtonLabel}</h4>
-              <p>${firstButtonDesc}</p>
-              ${!hasFolder ? html`<p class="muted"><em>${panelText("Open a folder first.")}</em></p>` : nothing}
-            </div>
-            <div class="choice-card"
-                 @click=${() => this._send('chooseNewInExternal')}
-                 role="button" tabindex="0" data-keyboard-command="true"
-                 aria-label="${panelText("Activate new workspace in external directory")}">
-              <div class="choice-icon">🔗</div>
-              <h4>${panelText("Create New Workspace in External Directory")}</h4>
-              <p>${panelText("Pick any directory outside the current folder and configure it as a Zephyr workspace.")}</p>
-            </div>
-          </div>
+      <section class="section">
+        <div class="section-header">
+          <h2>${panelText("No Active Workspace")}</h2>
+          <span class="hint">${panelText("Choose how to proceed. You can work in the currently open folder or set up a workspace in an external directory.")}</span>
         </div>
-      </div>`;
+        <div class="card-grid">
+          ${renderActionCard({
+            icon: 'root-folder',
+            title: preexisting ? panelText("Activate Preexisting Workspace in Current Folder") : panelText("Create New Workspace in Current Folder"),
+            description: preexisting
+              ? panelText("A .west/ directory was detected. Register it with Zephyr IDE and activate it.")
+              : panelText("Configure the currently open folder as a new Zephyr workspace."),
+            note: folderOpen ? undefined : panelText("Open a folder first."),
+            disabled: !folderOpen,
+            onClick: () => this._send(preexisting ? 'activatePreexisting' : 'chooseNewInCurrent'),
+          })}
+          ${renderActionCard({
+            icon: 'link-external',
+            title: panelText("Create New Workspace in External Directory"),
+            description: panelText("Pick any directory outside the current folder and configure it as a Zephyr workspace."),
+            onClick: () => this._send('chooseNewInExternal'),
+          })}
+        </div>
+      </section>`;
   }
 
-  // ── New-in-current tiles ──────────────────────────────────
-  private _renderCurrentTiles(d: WorkspacePanelData) {
-    const rootPath = d.workspaceInfo?.currentFolderPath || '';
+  // ── Setup options ─────────────────────────────────────────
+
+  private _renderSetupOptions(title: string, canGoBack: boolean, options: unknown) {
     return html`
-      <div class="ws-state ws-state-setup-options">
-        ${rootPath ? html`
-          <div class="external-dir-banner">
-            <span class="codicon codicon-folder-opened"></span>
-            <div>
-              <div class="muted">${panelText("Target folder")}</div>
-              <code>${rootPath}</code>
-            </div>
-          </div>` : nothing}
-        <div class="section-container">
-          <h3>${panelText("New Workspace in Current Folder")}</h3>
-          <div class="workspace-options-grid">
-            ${this._renderOptionCard('🌐', panelText("Workspace from Zephyr IDE"),
-      panelText("Clone a complete Zephyr IDE workspace or repo with projects as subdirectories using Git."),
-      panelText("Team collaboration and shared environments"),
-      'workspaceSetupFromGit')}
-            ${this._renderOptionCard('⚙️', panelText("Workspace from Git"),
+      <section class="section">
+        <div class="section-header">
+          <h2>${title}</h2>
+          ${canGoBack ? html`<vscode-button secondary icon="arrow-left" @click=${() => this._send('backToChoice')}>${panelText("Back")}</vscode-button>` : nothing}
+        </div>
+        <div class="card-grid">${options}</div>
+      </section>`;
+  }
+
+  private _renderOption(icon: string, title: string, description: string, usage: string, command: WorkspacePanelCommand) {
+    return renderActionCard({
+      icon, title, description,
+      note: `${panelText("Best for:")} ${usage}`,
+      onClick: () => this._sendWorkspaceSetup(command),
+    });
+  }
+
+  private _renderCurrentTiles(canGoBack: boolean) {
+    return this._renderSetupOptions(panelText("New Workspace in Current Folder"), canGoBack, html`
+      ${this._renderOption('repo-clone', panelText("Zephyr IDE Workspace from Git"),
+        panelText("Clone a complete Zephyr IDE workspace or repo with projects as subdirectories using Git."),
+        panelText("Team collaboration and shared environments"),
+        'workspaceSetupFromGit')}
+      ${this._renderOption('git-branch', panelText("West Workspace from Git"),
         panelText("Clone a west manifest repo (contains west.yml) using West Init."),
         panelText("Upstream Zephyr projects and community examples"),
         'workspaceSetupFromWestGit')}
-            ${this._renderOptionCard('📦', panelText("New Workspace"),
-          panelText("Create a self-contained workspace with Zephyr installed locally."),
-          panelText("Individual projects or specific Zephyr versions"),
-          'workspaceSetupStandard')}
-            ${this._renderOptionCard('📁', panelText("From Workspace Directory"),
-            panelText("Set up the current directory for Zephyr development, preserving existing files."),
-            panelText("Existing projects with west.yml or .west folder"),
-            'workspaceSetupFromCurrentDirectory')}
-            ${this._renderOptionCard('✅', panelText("Mark as Complete"),
-              panelText("Register the current directory as an already-set-up workspace without running setup."),
-              panelText("Already-configured Zephyr installations"),
-              'markWorkspaceComplete')}
-          </div>
-        </div>
-      </div>`;
+      ${this._renderOption('new-folder', panelText("Standard Workspace"),
+        panelText("Create a self-contained workspace with Zephyr installed locally."),
+        panelText("Individual projects or specific Zephyr versions"),
+        'workspaceSetupStandard')}
+      ${this._renderOption('folder-library', panelText("Open Current Directory"),
+        panelText("Set up the current directory for Zephyr development, preserving existing files."),
+        panelText("Existing projects with west.yml or .west folder"),
+        'workspaceSetupFromCurrentDirectory')}
+      ${this._renderOption('pass', panelText("Mark as Complete"),
+        panelText("Register the current directory as an already-set-up workspace without running setup."),
+        panelText("Already-configured Zephyr installations"),
+        'markWorkspaceComplete')}`);
   }
 
-  // ── New-in-external tiles ─────────────────────────────────
-  private _renderExternalTiles(d: WorkspacePanelData) {
-    const extPath = d.externalDirectoryPath || '';
-    return html`
-      <div class="ws-state ws-state-setup-options">
-        ${extPath ? html`
-          <div class="external-dir-banner">
-            <span class="codicon codicon-folder-opened"></span>
-            <div>
-              <div class="muted">${panelText("Target folder")}</div>
-              <code>${extPath}</code>
-            </div>
-          </div>` : nothing}
-        <div class="section-container">
-          <h3>${panelText("New Workspace in External Directory")}</h3>
-          <div class="workspace-options-grid">
-            ${this._renderOptionCard('⚙️', panelText("Workspace from Git"),
-      panelText("Clone a west manifest repo (contains west.yml) using West Init."),
-      panelText("Upstream Zephyr projects and community examples"),
-      'workspaceSetupFromWestGitExternal')}
-            ${this._renderOptionCard('📦', panelText("New Workspace"),
+  private _renderExternalTiles() {
+    return this._renderSetupOptions(panelText("New Workspace in External Directory"), true, html`
+      ${this._renderOption('git-branch', panelText("West Workspace from Git"),
+        panelText("Clone a west manifest repo (contains west.yml) using West Init."),
+        panelText("Upstream Zephyr projects and community examples"),
+        'workspaceSetupFromWestGitExternal')}
+      ${this._renderOption('new-folder', panelText("Standard Workspace"),
         panelText("Create a self-contained workspace with Zephyr installed locally."),
         panelText("Individual projects or specific Zephyr versions"),
         'workspaceSetupStandardExternal')}
-            ${this._renderOptionCard('📁', panelText("From Workspace Directory"),
-          panelText("Set up the external directory for Zephyr development, preserving existing files."),
-          panelText("Existing projects with west.yml or .west folder"),
-          'workspaceSetupFromDirectoryExternal')}
-            ${this._renderOptionCard('✅', panelText("Mark as Complete"),
-            panelText("Register the external directory as an already-set-up workspace without running setup."),
-            panelText("Already-configured Zephyr installations"),
-            'markWorkspaceCompleteExternal')}
-          </div>
-        </div>
-      </div>`;
+      ${this._renderOption('folder-library', panelText("Open External Directory"),
+        panelText("Set up the external directory for Zephyr development, preserving existing files."),
+        panelText("Existing projects with west.yml or .west folder"),
+        'workspaceSetupFromDirectoryExternal')}
+      ${this._renderOption('pass', panelText("Mark as Complete"),
+        panelText("Register the external directory as an already-set-up workspace without running setup."),
+        panelText("Already-configured Zephyr installations"),
+        'markWorkspaceCompleteExternal')}`);
   }
 }

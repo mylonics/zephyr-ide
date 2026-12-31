@@ -15,7 +15,7 @@ limitations under the License.
 import { QuickPickItem, ExtensionContext } from 'vscode';
 import * as vscode from "vscode";
 import * as path from "upath";
-import { MultiStepInput, InputStep, noOpValidate, mapToQuickPickItems } from "../utilities/multistepQuickPick";
+import { MultiStepInput, InputStep, mapToQuickPickItems, requireValue } from "../utilities/multistepQuickPick";
 import { notifyError } from "../utilities/output";
 import { findDefinitionFile, loadYamlFile } from "../utilities/utils";
 import { SetupState } from '../setup_utilities/types';
@@ -90,8 +90,10 @@ export interface TwisterState {
 export type TwisterConfigDictionary = { [name: string]: TwisterConfig };
 export type TwisterStateDictionary = { [name: string]: TwisterState };
 
+const SERIAL_PORT_EXAMPLE = process.platform === "win32" ? "COM1" : process.platform === "darwin" ? "/dev/cu.usbmodem1" : "/dev/ttyACM0";
+
 export async function twisterSelector(projectFolder: string, context: ExtensionContext, setupState: SetupState, rootPath: string) {
-  const title = vscode.l10n.t("Add Twister Configuration");
+  const title = vscode.l10n.t("Add Test");
 
   const twisterConfig: Partial<TwisterConfig> = {};
   twisterConfig.tests = [];
@@ -125,28 +127,24 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
     return qemuManualStepAdded ? 6 : 5;
   }
 
-  async function pickTests(input: MultiStepInput) {
+  async function pickTests(input: MultiStepInput): Promise<InputStep | void> {
     let testQpItems: QuickPickItem[] = [];
     testQpItems.push({ label: vscode.l10n.t("All"), picked: true });
     testQpItems.push({ label: "", kind: vscode.QuickPickItemKind.Separator });
     testQpItems = testQpItems.concat(mapToQuickPickItems(tests));
 
-    const testPickResult = await input.showQuickPickMany({
+    const testPick = await input.showQuickPickMany({
       title,
       step: 1,
       totalSteps: totalStepsFor(),
-      placeholder: vscode.l10n.t("Select Tests (toggle then press Enter)"),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select the tests to run"),
       items: testQpItems,
-      activeItem: undefined,
     });
 
-    // No custom buttons on this step, so the result is always an array.
-    if (!Array.isArray(testPickResult) || testPickResult.length === 0) {
+    if (testPick.length === 0) {
       notifyError("Twister Config", vscode.l10n.t("Need to select at least one test"));
-      return;
+      return pickTests(input);
     }
-    const testPick = testPickResult as readonly QuickPickItem[];
 
     twisterConfig.tests = [];
     for (const v of testPick) {
@@ -168,10 +166,8 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: 2,
       totalSteps: totalStepsFor(),
-      placeholder: vscode.l10n.t("Select Platform"),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select a platform"),
       items: platformsQpItems,
-      activeItem: undefined,
     });
 
     twisterConfig.platform = platformPick.label;
@@ -186,11 +182,11 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
     return (input: MultiStepInput) => inputTwisterArgs(input);
   }
 
-  const manualQemuEntryLabel = vscode.l10n.t("Enter platform manually...");
+  const manualQemuEntryLabel = vscode.l10n.t("Enter platform manually…");
 
   async function pickQemuPlatform(input: MultiStepInput): Promise<InputStep | void> {
     const manualItem: QuickPickItem = { label: manualQemuEntryLabel };
-    const loadingItem: QuickPickItem = { label: vscode.l10n.t("Getting targets from west boards...") };
+    const loadingItem: QuickPickItem = { label: vscode.l10n.t("Getting targets from west boards…") };
     const failedItem: QuickPickItem = {
       label: vscode.l10n.t("Failed to get targets from west boards"),
       description: vscode.l10n.t("Use \"{0}\" above", manualQemuEntryLabel),
@@ -201,8 +197,7 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: 3,
       totalSteps: totalStepsFor(),
-      placeholder: vscode.l10n.t("Select QEMU Platform"),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select a QEMU platform"),
       pinnedItem: manualItem,
       loadingItem,
       failedItem,
@@ -229,8 +224,8 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step,
       totalSteps: totalStepsFor(),
-      prompt: vscode.l10n.t("Enter QEMU platform (e.g., qemu_cortex_m3)"),
-      ignoreFocusOut: true,
+      prompt: vscode.l10n.t("Enter a QEMU platform"),
+      placeholder: "qemu_cortex_m3",
       value: qemuPlatform,
       validate: validateQemuPlatform,
     });
@@ -246,6 +241,7 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
     // returned starting step continues to inputComPort when revision accepts.
     const moduleBoardRoots = await getModuleBoardRoots(setupState);
     const startStep = pickBoardSteps(setupState, rootPath, boardPickState, {
+      title,
       startStep: 3,
       totalSteps: totalStepsFor(),
       moduleBoardRoots,
@@ -264,13 +260,10 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: 6,
       totalSteps: totalStepsFor(),
-      prompt: vscode.l10n.t("Enter serial port (e.g., COM1)"),
-      ignoreFocusOut: true,
-      value: "",
-      validate: noOpValidate,
-      placeholder: "COM1",
+      prompt: vscode.l10n.t("Enter the serial port"),
+      placeholder: SERIAL_PORT_EXAMPLE,
     });
-    twisterConfig.serialPort = comPort;
+    twisterConfig.serialPort = comPort.trim();
     return (input: MultiStepInput) => inputBaud(input);
   }
 
@@ -279,10 +272,7 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: 7,
       totalSteps: totalStepsFor(),
-      prompt: vscode.l10n.t("Enter baud rate (e.g., 115200)"),
-      ignoreFocusOut: true,
-      value: "",
-      validate: noOpValidate,
+      prompt: vscode.l10n.t("Enter the baud rate"),
       placeholder: "115200",
     });
     twisterConfig.serialBaud = baud;
@@ -295,11 +285,8 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: argsStep,
       totalSteps: totalStepsFor(),
-      prompt: vscode.l10n.t("Additional Twister Arguments"),
-      ignoreFocusOut: true,
-      value: "",
+      prompt: vscode.l10n.t("Enter Twister arguments (optional)"),
       placeholder: '--sysbuild',
-      validate: noOpValidate,
     });
     twisterConfig.args = args;
     return (input: MultiStepInput) => inputName(input);
@@ -324,10 +311,9 @@ export async function twisterSelector(projectFolder: string, context: ExtensionC
       title,
       step: steps,
       totalSteps: steps,
-      prompt: vscode.l10n.t("Enter test configuration name"),
-      ignoreFocusOut: true,
+      prompt: vscode.l10n.t("Enter a name for the test"),
+      validate: requireValue,
       value: default_name,
-      validate: noOpValidate,
     });
     twisterConfig.name = name;
   }
@@ -351,11 +337,9 @@ export async function reconfigureTest(config: TwisterConfig) {
       title,
       step: 1,
       totalSteps,
-      prompt: vscode.l10n.t("Enter serial port (e.g., COM1)"),
-      ignoreFocusOut: true,
+      prompt: vscode.l10n.t("Enter the serial port"),
       value: config.serialPort ? config.serialPort : "",
-      validate: noOpValidate,
-      placeholder: "COM1",
+      placeholder: SERIAL_PORT_EXAMPLE,
     });
     if (comPort !== undefined) {
       config.serialPort = comPort;
@@ -368,10 +352,8 @@ export async function reconfigureTest(config: TwisterConfig) {
       title,
       step: 2,
       totalSteps,
-      prompt: vscode.l10n.t("Enter baud rate (e.g., 115200)"),
-      ignoreFocusOut: true,
+      prompt: vscode.l10n.t("Enter the baud rate"),
       value: config.serialBaud ? config.serialBaud : "",
-      validate: noOpValidate,
       placeholder: "115200",
     });
     if (baud !== undefined) {
@@ -386,10 +368,9 @@ export async function reconfigureTest(config: TwisterConfig) {
       title,
       step,
       totalSteps,
-      prompt: vscode.l10n.t("Additional Twister Arguments"),
-      ignoreFocusOut: true,
+      prompt: vscode.l10n.t("Enter Twister arguments (optional)"),
+      placeholder: "--sysbuild",
       value: config.args ? config.args : "",
-      validate: noOpValidate,
     });
     if (args !== undefined) {
       config.args = args;

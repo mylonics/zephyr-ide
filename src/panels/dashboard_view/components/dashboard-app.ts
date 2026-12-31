@@ -8,6 +8,7 @@ import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderIcon, renderLoading, renderNotice } from "../../webview_shared/page-elements";
 import type {
   DashboardData,
   DashboardDts,
@@ -28,12 +29,12 @@ import "./elfstats-page";
 type PageId = "summary" | "memory" | "kconfig" | "sysinit" | "dts" | "elfstats";
 
 const PAGES: { id: PageId; label: string; icon: string }[] = [
-  { id: "summary", label: panelText("Build Summary"), icon: "codicon-info" },
-  { id: "memory", label: panelText("Memory Report"), icon: "codicon-graph" },
-  { id: "kconfig", label: "Kconfig", icon: "codicon-settings" },
-  { id: "sysinit", label: panelText("Sys Init"), icon: "codicon-list-ordered" },
-  { id: "dts", label: panelText("Device Tree"), icon: "codicon-circuit-board" },
-  { id: "elfstats", label: panelText("ELF Stats"), icon: "codicon-symbol-file" },
+  { id: "summary", label: panelText("Build Summary"), icon: "info" },
+  { id: "memory", label: panelText("Memory Report"), icon: "graph" },
+  { id: "kconfig", label: "Kconfig", icon: "settings" },
+  { id: "sysinit", label: panelText("System Initialization"), icon: "list-ordered" },
+  { id: "dts", label: panelText("Devicetree"), icon: "circuit-board" },
+  { id: "elfstats", label: panelText("ELF Stats"), icon: "symbol-file" },
 ];
 
 @customElement("dashboard-app")
@@ -102,7 +103,7 @@ export class DashboardApp extends ZephyrLitElement {
       this._memoryRefreshTimeout = window.setTimeout(() => {
         if (this._memoryRefreshing) {
           this._memoryRefreshing = false;
-          this._memoryError = "Memory refresh timed out.";
+          this._memoryError = panelText("Memory refresh timed out.");
         }
       }, 5 * 60 * 1000) as unknown as ReturnType<typeof setTimeout>;
     } else if (msg?.command === "updateMemory") {
@@ -153,10 +154,11 @@ export class DashboardApp extends ZephyrLitElement {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       this._selectPage(id);
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    } else if (/^Arrow(?:Down|Up|Left|Right)$/.test(e.key)) {
+      // The sidebar is a row in a narrow window.
       e.preventDefault();
       const idx = PAGES.findIndex((p) => p.id === id);
-      const next = e.key === "ArrowDown"
+      const next = e.key === "ArrowDown" || e.key === "ArrowRight"
         ? PAGES[(idx + 1) % PAGES.length]
         : PAGES[(idx - 1 + PAGES.length) % PAGES.length];
       this._selectPage(next.id);
@@ -236,57 +238,39 @@ export class DashboardApp extends ZephyrLitElement {
   // ---------------------------------------------------------------------------
   render() {
     if (this._error) {
-      return html`
-        <div class="dashboard-error" role="alert">
-          <span class="codicon codicon-error" style="font-size:32px"></span>
-          <p>${this._error}</p>
-        </div>
-      `;
+      return html`<div class="container">${renderNotice("error", this._error)}</div>`;
     }
-
     if (!this._meta) {
-      return html`
-        <div class="dashboard-loading" aria-live="polite" aria-busy="true">
-          <span class="codicon codicon-loading codicon-modifier-spin" style="font-size:28px"></span>
-          <p>${panelText("Loading dashboard data…")}</p>
-        </div>
-      `;
+      return html`<div class="container">${renderLoading(panelText("Loading dashboard data…"))}</div>`;
     }
 
+    const loading: Partial<Record<PageId, string>> = {
+      ...(this._memoryRefreshing ? { memory: panelText("Refreshing…") } : {}),
+      ...(this._kconfigLoading ? { kconfig: panelText("Loading…") } : {}),
+    };
     return html`
       <div class="dashboard-layout">
-        <nav class="dashboard-sidebar" aria-label="${panelText("Dashboard sections")}">
-          <p class="dashboard-sidebar-heading">
-            ${this._meta.projectName} / ${this._meta.buildName}
-          </p>
-          <ul class="dashboard-nav" role="tablist" aria-orientation="vertical">
-            ${PAGES.map(
-      (p) => html`
-                <li
-                  class="dashboard-nav-item"
-                  role="tab"
-                  tabindex=${this._activePage === p.id ? "0" : "-1"}
-                  aria-selected=${this._activePage === p.id ? "true" : "false"}
-                  data-page-id=${p.id}
-                  @click=${() => this._selectPage(p.id)}
-                  @keydown=${(e: KeyboardEvent) => this._onNavKeydown(e, p.id)}
-                >
-                  <span class="codicon ${p.icon}" aria-hidden="true"></span>
-                  ${p.label}
-                  ${p.id === "memory" && this._memoryRefreshing
-          ? html`<span class="codicon codicon-loading codicon-modifier-spin" style="margin-left:auto;font-size:11px" aria-label="${panelText("Refreshing…")}"></span>`
-          : nothing}
-                  ${p.id === "kconfig" && this._kconfigLoading
-          ? html`<span class="codicon codicon-loading codicon-modifier-spin" style="margin-left:auto;font-size:11px" aria-label="${panelText("Loading…")}"></span>`
-          : nothing}
-                </li>
-              `,
-    )}
+        <aside class="dashboard-sidebar">
+          <nav class="breadcrumb">
+            <button type="button" class="link-button" @click=${() => this.postCommand("openSetupPanel")}>${panelText("Overview")}</button>
+            ${renderIcon("chevron-right")}
+            <span>${this._meta.projectName} / ${this._meta.buildName}</span>
+          </nav>
+          <ul class="dashboard-nav" role="tablist" aria-orientation="vertical" aria-label="${panelText("Dashboard sections")}">
+            ${PAGES.map(({ id, label, icon }) => html`
+              <li class="dashboard-nav-item" role="tab" data-page-id=${id}
+                tabindex=${this._activePage === id ? "0" : "-1"}
+                aria-selected=${this._activePage === id ? "true" : "false"}
+                @click=${() => this._selectPage(id)}
+                @keydown=${(e: KeyboardEvent) => this._onNavKeydown(e, id)}>
+                ${renderIcon(icon)}
+                <span class="dashboard-nav-label">${label}</span>
+                ${loading[id] ? html`<span role="img" title=${loading[id]} aria-label=${loading[id]}>${renderIcon("loading", true)}</span>` : nothing}
+              </li>`)}
           </ul>
-        </nav>
+        </aside>
         <main class="dashboard-content" role="tabpanel">${this._renderPage()}</main>
       </div>
     `;
   }
 }
-

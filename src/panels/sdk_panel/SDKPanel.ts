@@ -84,7 +84,7 @@ export class SDKPanel {
 
     const panel = vscode.window.createWebviewPanel(
       "zephyrIDESDK",
-      vscode.l10n.t("Zephyr IDE: SDK"),
+      vscode.l10n.t("Zephyr IDE: Zephyr SDK"),
       column || vscode.ViewColumn.One,
       {
         enableScripts: true,

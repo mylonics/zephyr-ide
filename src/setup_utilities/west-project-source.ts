@@ -19,6 +19,7 @@ import * as path from "upath";
 import { promisify } from "util";
 import * as vscode from "vscode";
 import { validateGitUrl } from "../utilities/utils";
+import { showInputBox } from "../utilities/multistepQuickPick";
 import { GitHubRepository, isLabeledModule, isZephyrModule, listZephyrRepositories, searchRepositories } from "./github-repositories";
 import { UNATTENDED_GIT_ENV } from "./modules";
 
@@ -193,13 +194,12 @@ export async function askForWestProject(
   const branch = address.revision ?? await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t("Contacting {0}…", address.url) },
     () => readDefaultBranch(address.url));
-  const revision = await vscode.window.showInputBox({
+  const revision = await showInputBox({
     title,
     prompt: branch ? vscode.l10n.t("Branch, tag or commit of {0}", address.name)
       : vscode.l10n.t("Branch, tag or commit of {0}. The server did not answer, so check that the address is right.", address.name),
     value: branch,
-    ignoreFocusOut: true,
-    validateInput: value => value.trim() && !/\s/.test(value.trim()) ? undefined : vscode.l10n.t("Enter a branch, tag or commit."),
+    validate: value => value.trim() && !/\s/.test(value.trim()) ? undefined : vscode.l10n.t("Enter a branch, tag or commit."),
   });
   if (!revision) { return undefined; }
 
@@ -210,14 +210,13 @@ export async function askForWestProject(
   // A replacement goes where the build already looks for the module.
   const replaced = imported.find(project => project.name === address.name);
   const usedPaths = [...listed, ...imported].filter(project => project !== replaced).map(project => project.path);
-  const folder = await vscode.window.showInputBox({
+  const folder = await showInputBox({
     title,
     prompt: isModule === false ? vscode.l10n.t("Folder in the west workspace. Zephyr's build won't use {0} by itself, because it has no zephyr/module.yml.", address.name)
       : replaced ? vscode.l10n.t("Folder in the west workspace. This project replaces the {0} that another project imports.", address.name)
         : vscode.l10n.t("Folder in the west workspace"),
     value: replaced?.path ?? defaultProjectPath(address.name),
-    ignoreFocusOut: true,
-    validateInput: value => checkProjectPath(value.trim(), usedPaths),
+    validate: value => checkProjectPath(value.trim(), usedPaths),
   });
   return folder ? { name: address.name, url: address.url, revision: revision.trim(), path: folder.trim() } : undefined;
 }

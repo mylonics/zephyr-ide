@@ -16,6 +16,7 @@ limitations under the License.
 */
 
 import * as vscode from "vscode";
+import * as path from "upath";
 
 // ─── Output Channel ──────────────────────────────────────────────────────────
 
@@ -237,9 +238,11 @@ export function outputRaw(label: string, text?: string): void {
  *
  * Always delegates to the unwrapped real channel so that VS Code's internal
  * channel-identity lookup succeeds (the Proxy wrapper must not be used here).
+ *
+ * The focus stays where it is: setup shows the log while it asks for input.
  */
 export function showOutput(): void {
-  _rawOutputChannel?.show();
+  _rawOutputChannel?.show(true);
 }
 
 // ─── Convenience Notification Wrappers ───────────────────────────────────────
@@ -271,6 +274,29 @@ export function notifyWarning(
 }
 
 /**
+ * Ask before an action that is hard to undo. The button names the action;
+ * VS Code adds Cancel itself.
+ */
+export async function confirmAction(message: string, action: string, detail?: string): Promise<boolean> {
+  return await vscode.window.showWarningMessage(message, { modal: true, detail }, action) === action;
+}
+
+/** Ask before the open folder leaves its workspace. */
+export function confirmDeactivateWorkspace(): Promise<boolean> {
+  return confirmAction(vscode.l10n.t("Deactivate this workspace?"), vscode.l10n.t("Deactivate"),
+    vscode.l10n.t("The folder will no longer be bound to a Zephyr workspace. The workspace itself (including .west/) is kept."));
+}
+
+/** Ask before a workspace leaves the registry of Zephyr IDE. */
+export function confirmRemoveFromRegistry(installPath: string): Promise<boolean> {
+  return confirmAction(
+    vscode.l10n.t("Remove \"{0}\" from the registry?", path.basename(installPath)),
+    vscode.l10n.t("Remove from Registry"),
+    vscode.l10n.t("{0}\nIts files stay on disk.", installPath),
+  );
+}
+
+/**
  * Show a **warning** notification with custom action buttons, *and* log the
  * details to the output channel.
  *
@@ -278,11 +304,7 @@ export function notifyWarning(
  */
 const warningActions = {
   Reinitialize: () => vscode.l10n.t("Reinitialize"),
-  Cancel: () => vscode.l10n.t("Cancel"),
   "Use Existing": () => vscode.l10n.t("Use Existing"),
-  Switch: () => vscode.l10n.t("Switch"),
-  Deactivate: () => vscode.l10n.t("Deactivate"),
-  "Remove from Registry": () => vscode.l10n.t("Remove from Registry"),
 } as const;
 
 export function notifyWarningWithActions(

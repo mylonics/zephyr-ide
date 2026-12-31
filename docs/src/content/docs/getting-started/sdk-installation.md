@@ -3,11 +3,11 @@ title: Zephyr SDK Installation
 description: Install and manage the Zephyr SDK for ARM Cortex-M, RISC-V, x86, and Xtensa architectures using west SDK commands. Multi-version support with IDE for Zephyr in VS Code.
 ---
 
-![SDK Management](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/sdk_install.png)
+![Zephyr SDK](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/sdk_install.png)
 
-Click the Zephyr SDK Management card to access SDK installation. The SDK provides cross-compilation toolchains for various architectures (ARM, x86, RISC-V, etc.).
+Click the **Zephyr SDK** card in the Overview panel to access SDK installation. The SDK provides cross-compilation toolchains for various architectures (ARM, x86, RISC-V, etc.).
 
-## SDK Management
+## SDK Versions
 
 The extension uses West's SDK integration for version management:
 
@@ -19,7 +19,7 @@ The extension uses West's SDK integration for version management:
 
 For new users:
 
-1. Click the **Zephyr SDK Management** card
+1. Click the **Zephyr SDK** card
 2. Select the latest SDK version
 3. Choose architectures to install (or select all for convenience)
 4. Click **Install SDK**
@@ -71,7 +71,7 @@ any missing toolchains automatically once the Zephyr SDK is in place.
 
 The same operations are available from the command palette:
 
-- `Zephyr IDE: Modify zephyr-ide.json Toolchains`
+- `Zephyr IDE: Modify Required Toolchains (zephyr-ide.json)`
 - `Zephyr IDE: Install Toolchains from zephyr-ide.json`
 
 See the full field reference at [`.vscode/zephyr-ide.json` schema](../reference/configuration.md#vscodezephyr-idejson-reference).
@@ -93,7 +93,7 @@ requires can be listed under the `blobs` key:
 When the workspace is set up the extension runs `west blobs fetch <module>` for
 each declared module. You can also manage blobs interactively via:
 
-- `Zephyr IDE: Modify zephyr-ide.json Blobs` — opens a quick-pick listing
+- `Zephyr IDE: Modify Required Blobs (zephyr-ide.json)` — opens a quick-pick listing
   modules that declare blobs (discovered via `west blobs list`); already
   declared modules are pre-checked.
 - `Zephyr IDE: Install Blobs from zephyr-ide.json` — fetches any blobs declared
@@ -137,8 +137,8 @@ After that, if `zephyr-ide.json` declares `pipPackages` and/or
 To manage these fields interactively, open the Zephyr IDE Manager panel or use
 the command palette commands:
 
-- **Zephyr IDE: Modify zephyr-ide.json Pip Packages**
-- **Zephyr IDE: Modify zephyr-ide.json Pip Requirements**
+- **Zephyr IDE: Modify Pip Packages (zephyr-ide.json)**
+- **Zephyr IDE: Modify Pip Requirements Files (zephyr-ide.json)**
 - **Zephyr IDE: Install Pip Packages and Requirements from zephyr-ide.json**
 
 ## Next Steps

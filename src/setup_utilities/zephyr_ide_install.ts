@@ -56,7 +56,8 @@ import {
     ZephyrIdeCommands,
 } from "./zephyr_ide_json";
 import { executeShellCommandInPythonEnv, executeTaskHelper, executeTaskHelperInPythonEnv, getPlatformNameAsync } from "../utilities/utils";
-import { outputInfo, outputError, outputWarning, notifyError } from "../utilities/output";
+import { confirmAction, outputInfo, outputError, outputWarning, notifyError } from "../utilities/output";
+import { showInputBox, showQuickPick, showQuickPickMany } from "../utilities/multistepQuickPick";
 import { VALID_MODULE_NAME } from "./modules";
 import { getSetupStateOrNotify } from "./workspace-config";
 import { setGlobalState } from "./state-management";
@@ -140,11 +141,10 @@ export async function modifyZephyrIdeToolchainsInteractive(wsConfig: WorkspaceCo
         items.push(...otherItems);
     }
 
-    const picked = await vscode.window.showQuickPick(items, {
-        canPickMany: true,
-        ignoreFocusOut: true,
-        placeHolder: vscode.l10n.t("Select toolchains to require in zephyr-ide.json (already-included items are checked)"),
+    const picked = await showQuickPickMany({
         title: vscode.l10n.t("Modify Required Toolchains (zephyr-ide.json)"),
+        placeholder: vscode.l10n.t("Select the toolchains to require in zephyr-ide.json"),
+        items,
     });
 
     if (!picked) {
@@ -239,7 +239,7 @@ export async function installZephyrIdeToolchains(
     if (declared.length === 0) {
         if (!silentIfEmpty) {
             void vscode.window.showInformationMessage(
-                vscode.l10n.t("No toolchains declared in .vscode/zephyr-ide.json. Run 'Modify zephyr-ide.json toolchains' first.")
+                vscode.l10n.t("No toolchains declared in .vscode/zephyr-ide.json. Run 'Modify Required Toolchains (zephyr-ide.json)' first.")
             );
         }
         return true;
@@ -424,11 +424,10 @@ export async function modifyZephyrIdeBlobsInteractive(
         }
     }
 
-    const picked = await vscode.window.showQuickPick(items, {
-        canPickMany: true,
-        ignoreFocusOut: true,
-        placeHolder: vscode.l10n.t("Select modules whose blobs should be required (already-included items are checked)"),
+    const picked = await showQuickPickMany({
         title: vscode.l10n.t("Modify Required Blobs (zephyr-ide.json)"),
+        placeholder: vscode.l10n.t("Select the modules whose blobs are required"),
+        items,
     });
 
     if (!picked) {
@@ -457,7 +456,7 @@ export async function installZephyrIdeBlobs(
     if (declared.length === 0) {
         if (!silentIfEmpty) {
             void vscode.window.showInformationMessage(
-                vscode.l10n.t("No blobs declared in .vscode/zephyr-ide.json. Run 'Modify zephyr-ide.json blobs' first.")
+                vscode.l10n.t("No blobs declared in .vscode/zephyr-ide.json. Run 'Modify Required Blobs (zephyr-ide.json)' first.")
             );
         }
         return true;
@@ -541,12 +540,11 @@ export async function modifyZephyrIdePipPackagesInteractive(wsConfig: WorkspaceC
     }
 
     const current = getZephyrIdePipPackages(wsConfig);
-    const value = await vscode.window.showInputBox({
+    const value = await showInputBox({
         title: vscode.l10n.t("Modify Pip Packages (zephyr-ide.json)"),
         prompt: vscode.l10n.t("Enter package specifiers separated by spaces, commas, or new lines."),
-        placeHolder: "west pyelftools==0.31 cryptography>=42",
+        placeholder: "west pyelftools==0.31 cryptography>=42",
         value: current.join(" "),
-        ignoreFocusOut: true,
     });
 
     if (value === undefined) {
@@ -581,7 +579,7 @@ export async function installZephyrIdePipPackages(
     if (declared.length === 0) {
         if (!silentIfEmpty) {
             void vscode.window.showInformationMessage(
-                vscode.l10n.t("No pip packages declared in .vscode/zephyr-ide.json. Run 'Modify zephyr-ide.json pip packages' first."),
+                vscode.l10n.t("No pip packages declared in .vscode/zephyr-ide.json. Run 'Modify Pip Packages (zephyr-ide.json)' first."),
             );
         }
         return true;
@@ -643,12 +641,11 @@ export async function modifyZephyrIdePipRequirementsInteractive(wsConfig: Worksp
     }
 
     const current = getZephyrIdePipRequirements(wsConfig);
-    const value = await vscode.window.showInputBox({
+    const value = await showInputBox({
         title: vscode.l10n.t("Modify Pip Requirements Files (zephyr-ide.json)"),
         prompt: vscode.l10n.t("Enter relative or absolute paths to requirements.txt files, separated by commas or new lines."),
-        placeHolder: "external/nrf/scripts/requirements.txt, scripts/requirements.txt",
+        placeholder: "external/nrf/scripts/requirements.txt, scripts/requirements.txt",
         value: current.join(", "),
-        ignoreFocusOut: true,
     });
 
     if (value === undefined) {
@@ -683,7 +680,7 @@ export async function installZephyrIdePipRequirements(
     if (declared.length === 0) {
         if (!silentIfEmpty) {
             void vscode.window.showInformationMessage(
-                vscode.l10n.t("No requirements files declared in .vscode/zephyr-ide.json. Run 'Modify zephyr-ide.json pip requirements' first."),
+                vscode.l10n.t("No requirements files declared in .vscode/zephyr-ide.json. Run 'Modify Pip Requirements Files (zephyr-ide.json)' first."),
             );
         }
         return true;
@@ -1003,11 +1000,10 @@ export async function modifyZephyrIdeSampleProjectsInteractive(
         items.push(...newItems);
     }
 
-    const picked = await vscode.window.showQuickPick(items, {
-        canPickMany: true,
-        ignoreFocusOut: true,
-        placeHolder: vscode.l10n.t("Select projects to include in sampleProjects (zephyr-ide.json)"),
+    const picked = await showQuickPickMany({
         title: vscode.l10n.t("Modify Sample Projects (zephyr-ide.json)"),
+        placeholder: vscode.l10n.t("Select the projects to include in sampleProjects"),
+        items,
     });
 
     if (!picked) {
@@ -1078,31 +1074,25 @@ export async function modifyZephyrIdeCommandsInteractive(wsConfig: WorkspaceConf
 
     const current = getZephyrIdeCommands(wsConfig);
 
-    const targetPlatform = await vscode.window.showQuickPick(
-        getCommandPlatformLabels().map(p => ({ label: p.label, platform: p.key })),
-        {
-            ignoreFocusOut: true,
-            title: vscode.l10n.t("Manage zephyr-ide.json Commands"),
-            placeHolder: vscode.l10n.t("Select target OS"),
-        },
-    );
+    const targetPlatform = await showQuickPick({
+        title: vscode.l10n.t("Modify Commands (zephyr-ide.json)"),
+        placeholder: vscode.l10n.t("Select the operating system"),
+        items: getCommandPlatformLabels().map(p => ({ label: p.label, platform: p.key })),
+    });
     if (!targetPlatform) {
         outputInfo("Zephyr IDE Commands", "Manage cancelled");
         return undefined;
     }
 
-    const action = await vscode.window.showQuickPick(
-        [
-            { label: vscode.l10n.t("Add"), description: vscode.l10n.t("Add a command for {0}", targetPlatform.label), value: "add" as const },
-            { label: vscode.l10n.t("Modify"), description: vscode.l10n.t("Modify one command for {0}", targetPlatform.label), value: "modify" as const },
-            { label: vscode.l10n.t("Delete"), description: vscode.l10n.t("Delete one command for {0}", targetPlatform.label), value: "delete" as const },
+    const action = await showQuickPick({
+        title: vscode.l10n.t("Modify Commands for {0} (zephyr-ide.json)", targetPlatform.label),
+        placeholder: vscode.l10n.t("Select an action"),
+        items: [
+            { label: vscode.l10n.t("$(add) Add"), description: vscode.l10n.t("Add a command for {0}", targetPlatform.label), value: "add" as const },
+            { label: vscode.l10n.t("$(edit) Modify"), description: vscode.l10n.t("Modify one command for {0}", targetPlatform.label), value: "modify" as const },
+            { label: vscode.l10n.t("$(trash) Delete"), description: vscode.l10n.t("Delete one command for {0}", targetPlatform.label), value: "delete" as const },
         ],
-        {
-            ignoreFocusOut: true,
-            title: vscode.l10n.t("Manage Commands - {0}", targetPlatform.label),
-            placeHolder: vscode.l10n.t("Choose action"),
-        },
-    );
+    });
     if (!action) {
         outputInfo("Zephyr IDE Commands", "Manage cancelled");
         return undefined;
@@ -1117,11 +1107,10 @@ export async function modifyZephyrIdeCommandsInteractive(wsConfig: WorkspaceConf
     };
 
     if (action.value === "add") {
-        const value = await vscode.window.showInputBox({
-            title: vscode.l10n.t("Add Command - {0}", targetPlatform.label),
-            prompt: vscode.l10n.t("Enter a single terminal command to add"),
-            placeHolder: "west --version",
-            ignoreFocusOut: true,
+        const value = await showInputBox({
+            title: vscode.l10n.t("Add Command for {0}", targetPlatform.label),
+            prompt: vscode.l10n.t("Enter a terminal command"),
+            placeholder: "west --version",
         });
         if (value === undefined) {
             outputInfo("Zephyr IDE Commands", "Add cancelled");
@@ -1150,18 +1139,15 @@ export async function modifyZephyrIdeCommandsInteractive(wsConfig: WorkspaceConf
             return current;
         }
 
-        const picked = await vscode.window.showQuickPick(
-            existing.map(cmd => ({ label: cmd })),
-            {
-                ignoreFocusOut: true,
-                title: action.value === "modify"
-                    ? vscode.l10n.t("Modify Command - {0}", targetPlatform.label)
-                    : vscode.l10n.t("Delete Command - {0}", targetPlatform.label),
-                placeHolder: action.value === "modify" ? vscode.l10n.t("Select a command to modify") : vscode.l10n.t("Select a command to delete"),
-            },
-        );
+        const picked = await showQuickPick({
+            title: action.value === "modify"
+                ? vscode.l10n.t("Modify Command for {0}", targetPlatform.label)
+                : vscode.l10n.t("Delete Command for {0}", targetPlatform.label),
+            placeholder: action.value === "modify" ? vscode.l10n.t("Select a command to modify") : vscode.l10n.t("Select a command to delete"),
+            items: existing.map(cmd => ({ label: cmd })),
+        });
         if (!picked) {
-            outputInfo("Zephyr IDE Commands", `${action.label} cancelled`);
+            outputInfo("Zephyr IDE Commands", `${action.value} cancelled`);
             return undefined;
         }
 
@@ -1173,12 +1159,11 @@ export async function modifyZephyrIdeCommandsInteractive(wsConfig: WorkspaceConf
                 updated[platformKey] = next;
             }
         } else {
-            const replacement = await vscode.window.showInputBox({
-                title: vscode.l10n.t("Modify Command - {0}", targetPlatform.label),
-                prompt: vscode.l10n.t("Update the selected command"),
+            const replacement = await showInputBox({
+                title: vscode.l10n.t("Modify Command for {0}", targetPlatform.label),
+                prompt: vscode.l10n.t("Enter the new command"),
                 value: picked.label,
-                placeHolder: "west --version",
-                ignoreFocusOut: true,
+                placeholder: "west --version",
             });
             if (replacement === undefined) {
                 outputInfo("Zephyr IDE Commands", "Modify cancelled");
@@ -1220,13 +1205,7 @@ export async function runSingleZephyrIdeCommandInteractive(
     }
 
     const platformLabel = getCommandPlatformLabels().find(p => p.key === platform)?.label ?? platform;
-    const answer = await vscode.window.showWarningMessage(
-        vscode.l10n.t("Run this {0} command from zephyr-ide.json?\n\n{1}", platformLabel, normalized),
-        { modal: false },
-        vscode.l10n.t("Run Command"),
-        vscode.l10n.t("Cancel"),
-    );
-    if (answer !== vscode.l10n.t("Run Command")) {
+    if (!await confirmAction(vscode.l10n.t("Run this {0} command from zephyr-ide.json?", platformLabel), vscode.l10n.t("Run Command"), normalized)) {
         outputInfo("Zephyr IDE Commands", "User cancelled single-command execution.");
         return true;
     }
@@ -1252,26 +1231,35 @@ export async function runSingleZephyrIdeCommandInteractive(
  *
  * Commands are run one at a time in the workspace root, maintaining the order
  * from the JSON file.  Returns true if all selected commands succeeded.
+ *
+ * `requestedByUser` is for the command itself: it goes straight to the list,
+ * since the user has already asked for it, and says so when there is nothing
+ * to run.
  */
 export async function runZephyrIdeCommandsInteractive(
     wsConfig: WorkspaceConfig,
     context: vscode.ExtensionContext,
+    requestedByUser = false,
 ): Promise<boolean> {
     const platformCmds = getPlatformSpecificCommands(wsConfig);
     if (platformCmds.length === 0) {
         outputInfo("Zephyr IDE Commands", "No commands declared for this platform in zephyr-ide.json.");
+        if (requestedByUser) {
+            void vscode.window.showInformationMessage(
+                vscode.l10n.t("No commands declared for this platform in .vscode/zephyr-ide.json. Run 'Modify Commands (zephyr-ide.json)' first."));
+        }
         return true;
     }
 
-    const answer = await vscode.window.showInformationMessage(
-        "zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace.",
-        { modal: false },
-        vscode.l10n.t("Select Commands"),
-        vscode.l10n.t("Skip"),
-    );
-    if (answer !== vscode.l10n.t("Select Commands")) {
-        outputInfo("Zephyr IDE Commands", "User skipped command review.");
-        return true;
+    if (!requestedByUser) {
+        const select = vscode.l10n.t("Select Commands");
+        const answer = await vscode.window.showInformationMessage(
+            vscode.l10n.t("zephyr-ide.json would like to run additional terminal commands. Only run commands you understand and ensure you trust the origin of this workspace."),
+            { modal: false }, select, vscode.l10n.t("Skip"));
+        if (answer !== select) {
+            outputInfo("Zephyr IDE Commands", "User skipped command review.");
+            return true;
+        }
     }
 
     const items: vscode.QuickPickItem[] = platformCmds.map(cmd => ({
@@ -1279,11 +1267,10 @@ export async function runZephyrIdeCommandsInteractive(
         picked: false,
     }));
 
-    const picked = await vscode.window.showQuickPick(items, {
-        canPickMany: true,
-        ignoreFocusOut: true,
-        placeHolder: vscode.l10n.t("Select commands to approve and run, then press Enter"),
-        title: vscode.l10n.t("Run zephyr-ide.json Commands (select commands to approve)"),
+    const picked = await showQuickPickMany({
+        title: vscode.l10n.t("Run Commands (zephyr-ide.json)"),
+        placeholder: vscode.l10n.t("Select the commands to approve and run"),
+        items,
     });
 
     if (!picked || picked.length === 0) {
@@ -1294,13 +1281,8 @@ export async function runZephyrIdeCommandsInteractive(
     // Maintain JSON-file order by filtering against the original ordered list.
     const selectedSet = new Set(picked.map(p => p.label));
     const toRun = platformCmds.filter(cmd => selectedSet.has(cmd));
-    const confirmRun = await vscode.window.showWarningMessage(
-        vscode.l10n.t("Run {0} selected command(s) from zephyr-ide.json now?", toRun.length),
-        { modal: true },
-        vscode.l10n.t("Run Selected"),
-        vscode.l10n.t("Cancel"),
-    );
-    if (confirmRun !== vscode.l10n.t("Run Selected")) {
+    if (!await confirmAction(vscode.l10n.t("Run {0} selected command(s) from zephyr-ide.json now?", toRun.length), vscode.l10n.t("Run Selected"),
+        vscode.l10n.t("Only run commands you understand, from a workspace you trust."))) {
         outputInfo("Zephyr IDE Commands", "User cancelled command execution.");
         return true;
     }

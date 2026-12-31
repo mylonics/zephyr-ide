@@ -70,7 +70,7 @@ export class ZephyrIDEManagerPanel {
 
     const panel = vscode.window.createWebviewPanel(
       "zephyrIDEManager",
-      vscode.l10n.t("Zephyr IDE: Manager"),
+      vscode.l10n.t("Zephyr IDE Manager"),
       column || vscode.ViewColumn.One,
       {
         enableScripts: true,

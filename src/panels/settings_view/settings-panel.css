@@ -1,199 +1,50 @@
-/* Zephyr IDE Settings Panel Styles */
+/* Settings panel. The shared design is in webview-base.css. */
 @import url("../webview_shared/webview-base.css");
 
-.settings-group {
-    margin-bottom: 18px;
-}
-
 .setting-row {
-    padding: 14px 16px;
-    margin-bottom: 8px;
-    background-color: var(--vscode-sideBar-background);
-    border: 1px solid var(--vscode-panel-border);
-    border-radius: var(--zephyr-webview-radius);
-    transition:
-        border-color var(--zephyr-webview-transition-fast),
-        background-color var(--zephyr-webview-transition-fast),
-        box-shadow var(--zephyr-webview-transition-fast),
-        transform var(--zephyr-webview-transition-fast);
-    box-shadow: var(--zephyr-webview-surface-shadow);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
 }
 
-.setting-row:hover,
-.setting-row:focus-within {
-    border-color: var(--vscode-focusBorder);
-    background-color: var(--vscode-list-hoverBackground);
-    box-shadow: var(--zephyr-webview-surface-shadow-hover);
-    transform: translateY(-1px);
+.setting-info {
+  display: flex;
+  flex: 1 1 340px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.setting-header {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 4px;
+.setting-row .button-row {
+  flex-wrap: nowrap;
 }
 
-.setting-label {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--vscode-foreground);
+/* Text fields get a line of their own, because paths are long. */
+.setting-row .button-row.is-wide {
+  flex: 1 1 100%;
 }
 
-.setting-description {
-    font-size: 12px;
-    color: var(--vscode-descriptionForeground);
-    margin-bottom: 12px;
-    line-height: 1.4;
+.is-wide > vscode-textfield {
+  flex: 1;
+  width: auto;
+  min-width: 0;
 }
 
-.setting-scope-badge {
-    font-size: 10px;
-    font-weight: 600;
-    text-transform: uppercase;
-    padding: 2px 8px;
-    border-radius: 10px;
-    letter-spacing: 0.3px;
+.setting-row vscode-single-select {
+  width: 170px;
 }
 
-.scope-default {
-    background-color: var(--vscode-badge-background);
-    color: var(--vscode-badge-foreground);
+.setting-row .setting-scope {
+  width: 120px;
 }
-
-.scope-user {
-    background-color: color-mix(in srgb, var(--vscode-terminal-ansiBlue) 25%, var(--vscode-editor-background));
-    color: var(--vscode-terminal-ansiBlue);
-}
-
-.scope-workspace {
-    background-color: color-mix(in srgb, var(--vscode-terminal-ansiGreen) 25%, var(--vscode-editor-background));
-    color: var(--vscode-terminal-ansiGreen);
-}
-
-.setting-controls {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    row-gap: 8px;
-}
-
-.input-group {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 1;
-    min-width: 200px;
-}
-
-.input-group vscode-textfield {
-    flex: 1;
-    min-height: 28px;
-}
-
-.setting-scope-select {
-    min-width: 120px;
-    min-height: 28px;
-}
-
-.setting-enum-select {
-    min-width: 260px;
-    min-height: 28px;
-}
-
-.setting-reset-button,
-.setting-browse-button {
-    min-width: 78px;
-    min-height: 28px;
-    white-space: nowrap;
-}
-
-/* Override warning (shown when user scope is selected but workspace overrides) */
-.setting-override-warning {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    padding: 8px 10px;
-    margin-bottom: 10px;
-    border-radius: var(--zephyr-webview-radius);
-    background-color: color-mix(in srgb, var(--vscode-editorWarning-foreground) 12%, var(--vscode-editor-background));
-    border: 1px solid color-mix(in srgb, var(--vscode-editorWarning-foreground) 40%, transparent);
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--vscode-editorWarning-foreground);
-}
-
-.setting-override-warning .codicon-warning::before {
-    content: "\ea6c";
-    font-family: codicon;
-    font-size: 14px;
-    flex-shrink: 0;
-}
-
-.override-warning-text {
-    color: var(--vscode-foreground);
-}
-
-/* Override info (shown when both user and workspace values exist) */
-.setting-override-info {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    margin-bottom: 10px;
-    border-radius: var(--zephyr-webview-radius);
-    background-color: color-mix(in srgb, var(--vscode-terminal-ansiBlue) 8%, var(--vscode-editor-background));
-    border: 1px solid color-mix(in srgb, var(--vscode-terminal-ansiBlue) 25%, transparent);
-    font-size: 11px;
-    line-height: 1.4;
-    flex-wrap: wrap;
-}
-
-.override-info-label {
-    font-weight: 600;
-    color: var(--vscode-descriptionForeground);
-    text-transform: uppercase;
-    font-size: 10px;
-    letter-spacing: 0.3px;
-}
-
-.override-info-value {
-    color: var(--vscode-foreground);
-    font-family: var(--vscode-editor-font-family), monospace;
-}
-
-.override-info-sep {
-    color: var(--vscode-panel-border);
-    margin: 0 4px;
-}
-
-.override-info-note {
-    color: var(--vscode-descriptionForeground);
-    font-style: italic;
-    margin-left: 4px;
-}
-
-/* Highlight overridden setting row */
-.setting-row-overridden {
-    border-color: color-mix(in srgb, var(--vscode-editorWarning-foreground) 40%, transparent);
-}
-
-/* ===================================================================
-   Responsive breakpoints
-   =================================================================== */
 
 @media (max-width: 600px) {
-    .setting-controls {
-        flex-direction: column;
-        align-items: stretch;
-    }
+  .setting-row .button-row {
+    flex-wrap: wrap;
+  }
 
-    .input-group {
-        min-width: 0;
-    }
-
-    .setting-scope-select {
-        min-width: 0;
-    }
+  .is-wide > vscode-textfield {
+    flex-basis: 100%;
+  }
 }

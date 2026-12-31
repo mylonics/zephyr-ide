@@ -17,121 +17,51 @@ limitations under the License.
 
 import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
-import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { customElement, property } from "lit/decorators.js";
+import { renderIcon } from "../../webview_shared/page-elements";
 import type { WebviewProjectInfo, WebviewVariableCommandInfo } from "../project-build-data";
+import { CollapsibleSectionsElement } from "./collapsible-sections";
 
 import "./config-file-group";
 import "./variables-table";
-import "./variables-help";
 
 @customElement("project-section")
-export class ProjectSection extends ZephyrLitElement {
+export class ProjectSection extends CollapsibleSectionsElement {
   @property({ type: Object }) projectInfo!: WebviewProjectInfo;
   @property({ type: Object }) projectVars: Record<string, string> = {};
   @property({ type: Array }) variableCommands: WebviewVariableCommandInfo[] = [];
-
-  @state() private _expanded = false;
-  @state() private _helpVisible = false;
-
-  private _toggleExpand() {
-    this._expanded = !this._expanded;
-  }
-
-  private _openFolder(path: string) {
-    this.postCommand("openFolder", { file: path });
-  }
-
-  private _openFile(path: string) {
-    this.postCommand("openFile", { file: path });
-  }
 
   render() {
     const info = this.projectInfo;
     if (!info) { return nothing; }
 
-    const kconfigCount = info.confFiles.config.length;
-    const overlayCount = info.confFiles.overlay.length;
-    const varCount = Object.keys(this.projectVars).length;
-
+    const openFile = (file: string) => html`<button type="button" class="link-button" @click=${() => this.postCommand("openFile", { file })}>${file}</button>`;
+    const names = (list: string[]) => list.length ? list.join(", ") : panelText("none");
     return html`
-      <div class="project-summary-card" aria-expanded=${this._expanded ? "true" : "false"}>
-        <div class="project-summary-header">
-          <span class="project-summary-title">
-            <i class="codicon codicon-folder"></i>
-            ${info.name}
-          </span>
-        </div>
-        <div class="project-summary-details">
-          <div class="project-detail-grid">
-            <span class="detail-label">${panelText("Path")}</span>
-            <span class="detail-value clickable"
-              @click=${() => this._openFolder(info.absPath)}
-              title=${info.absPath}>${info.relPath}</span>
-
-            <span class="detail-label">${panelText("Main Source")}</span>
-            <span class="detail-value">${info.mainSourceFile
-        ? html`<span class="clickable" @click=${() => this._openFile(info.mainSourceFile!)}>${info.mainSourceFile}</span>`
-        : html`<em>${panelText("not found")}</em>`}</span>
-
-            ${info.cmakeFile
-        ? html`
-              <span class="detail-label">${panelText("CMakeLists.txt")}</span>
-              <span class="detail-value clickable" @click=${() => this._openFile(info.cmakeFile!)}>${info.cmakeFile}</span>`
-        : nothing}
-
-            <span class="detail-label">${panelText("Builds")}</span>
-            <span class="detail-value">${info.buildNames.length > 0 ? info.buildNames.join(", ") : html`<em>${panelText("none")}</em>`}</span>
-
-            <span class="detail-label">${panelText("Tests")}</span>
-            <span class="detail-value">${info.testNames.length > 0 ? info.testNames.join(", ") : html`<em>${panelText("none")}</em>`}</span>
-          </div>
-          <div class="project-summary-badges">
-            <span class="summary-badge" title="${panelText("Kconfig files")}"><i class="codicon codicon-settings-gear"></i> ${kconfigCount} ${panelText("kconfig")}</span>
-            <span class="summary-badge" title="${panelText("Devicetree overlays")}"><i class="codicon codicon-file-code"></i> ${overlayCount} ${panelText("overlay")}</span>
-            <span class="summary-badge" title="${panelText("Project variables")}"><i class="codicon codicon-symbol-variable"></i> ${varCount === 1 ? panelText("1 var") : panelText("{0} vars", varCount)}</span>
+      <section class="card card-flush">
+        <div class="card-header">
+          <h2 class="card-title">${renderIcon("project")}${info.name}</h2>
+          <div class="button-row">
+            <vscode-button secondary icon="add" @click=${() => this.postCommand("addBuild", { project: info.name })}>${panelText("Add Build")}</vscode-button>
+            <vscode-button secondary icon="beaker" @click=${() => this.postCommand("addTest", { project: info.name })}>${panelText("Add Test")}</vscode-button>
           </div>
         </div>
-
-        ${this._expanded
-        ? html`
-            <div class="project-detail-panel">
-              <config-file-group
-                idPrefix="project-${info.name}"
-                ?isProject=${true}
-                .kconfigFiles=${info.confFiles.config}
-                kconfigAddCmd="addProjectConfigFile"
-                kconfigRemoveCmd="removeProjectConfigFile"
-                .overlayFiles=${info.confFiles.overlay}
-                overlayAddCmd="addProjectOverlayFile"
-                overlayRemoveCmd="removeProjectOverlayFile"
-              ></config-file-group>
-
-              <div class="variables-section">
-                <div class="section-row-header">
-                  <span class="section-row-title">${panelText("Project Variables")}</span>
-                  <vscode-button icon-only icon="question" title="${panelText("Variable help")}"
-                    @click=${() => { this._helpVisible = !this._helpVisible; }}>
-                  </vscode-button>
-                </div>
-                ${this._helpVisible
-            ? html`<variables-help .commands=${this.variableCommands}></variables-help>`
-            : nothing}
-                <variables-table
-                  level="project"
-                  .projectName=${info.name}
-                  .vars=${this.projectVars}
-                ></variables-table>
-              </div>
-            </div>
-          `
-        : nothing}
-
-        <div class="project-summary-toggle" @click=${this._toggleExpand}
-          title=${this._expanded ? panelText("Collapse") : panelText("Expand")}>
-          <span class="project-summary-expand codicon codicon-chevron-down"></span>
-        </div>
-      </div>
+        <dl class="detail-list">
+          <dt>${panelText("Path")}</dt>
+          <dd><button type="button" class="link-button" title=${info.absPath} @click=${() => this.postCommand("openFolder", { file: info.absPath })}>${info.relPath}</button></dd>
+          <dt>${panelText("Main Source")}</dt>
+          <dd>${info.mainSourceFile ? openFile(info.mainSourceFile) : panelText("not found")}</dd>
+          ${info.cmakeFile ? html`<dt>${panelText("CMakeLists.txt")}</dt><dd>${openFile(info.cmakeFile)}</dd>` : nothing}
+          <dt>${panelText("Builds")}</dt><dd>${names(info.buildNames)}</dd>
+          <dt>${panelText("Tests")}</dt><dd>${names(info.testNames)}</dd>
+        </dl>
+        ${this.renderSection("project-config", panelText("Configuration Files"),
+          panelText("{0} Kconfig, {1} overlay", info.confFiles.config.length, info.confFiles.overlay.length),
+          () => html`<config-file-group .files=${info.confFiles}></config-file-group>`)}
+        ${this.renderSection("project-variables", panelText("Variables"),
+          panelText("{0} set", Object.keys(this.projectVars).length),
+          () => html`<variables-table .projectName=${info.name} .vars=${this.projectVars} .commands=${this.variableCommands}></variables-table>`)}
+      </section>
     `;
   }
 }

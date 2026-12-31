@@ -30,10 +30,14 @@ suite("Localization catalogs", () => {
     }
   });
 
-  test("the welcome view links to the same actions in every locale", () => {
+  test("the empty views link to the same actions in every locale", () => {
     const links = (message: string) => Array.from(message.matchAll(/\]\(([^)]+)\)/g), match => match[1]);
+    const views = Object.keys(english).filter(key => key.endsWith(".welcome"));
+    assert.ok(views.length > 0);
     for (const locale of locales) {
-      assert.deepStrictEqual(links(manifest(locale)["welcome.contents"]), links(english["welcome.contents"]), locale);
+      for (const key of views) {
+        assert.deepStrictEqual(links(manifest(locale)[key]), links(english[key]), `${locale}: ${key}`);
+      }
     }
   });
 

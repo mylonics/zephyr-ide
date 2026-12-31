@@ -13,11 +13,11 @@ Build, flash, and debug commands are available from the Active Project Panel, th
 
 If your build uses sysbuild, Flash, Debug, and Debug Attach may need to target a specific image/domain rather than the workspace default.
 
-Use **`Zephyr IDE: Set Active Sysbuild Image`** to choose which sub-image the active build should use. IDE for Zephyr forwards that selection to `west flash --domain <image>` and uses it when resolving `runners.yaml` for debug.
+Use **`Zephyr IDE: Set Sysbuild Image`** to choose which sub-image the active build should use. IDE for Zephyr forwards that selection to `west flash --domain <image>` and uses it when resolving `runners.yaml` for debug.
 
 ### Saving Build Output
 
-In **Zephyr IDE Settings**, select **Configure Build Logging** to open the Project Build panel. Select a build and expand **Build Output Logging** to enable log saving and edit the log directory. Changes are saved automatically to that build's configuration.
+On the **Settings** page, select **Configure Build Logging** to open the Project Details panel. Select a build and expand **Build Output Logging** to enable log saving and edit the log directory. Changes are saved automatically to that build's configuration.
 
 Add these optional fields to a build configuration under `projects.<project>.buildConfigs.<build>` in `.vscode/zephyr-ide.json`:
 
@@ -107,11 +107,11 @@ Each build can optionally reference one **active Runner Profile** that bundles b
 
 When **no** profile is active on a build, all slots fall back to `auto`. This is the default for newly-created builds — `Flash` / `Debug` / `Build and Debug` / `Debug Attach` just work using whatever Zephyr recorded in `runners.yaml`.
 
-Profiles can be defined once (e.g. a Black Magic Probe wired to `/dev/ttyACM0`, or an OpenOCD ST-Link configuration) and shared across builds. The dedicated **`Zephyr IDE: Open Runner Profile Panel`** command gives you a full CRUD UI for both workspace-scope (`.vscode/zephyr-ide.json#runnerProfiles`) and user-scope (`zephyr-ide.runnerProfiles` setting) profiles.
+Profiles can be defined once (e.g. a Black Magic Probe wired to `/dev/ttyACM0`, or an OpenOCD ST-Link configuration) and shared across builds. The dedicated **`Zephyr IDE: Open Runner Profiles`** command gives you a full CRUD UI for both workspace-scope (`.vscode/zephyr-ide.json#runnerProfiles`) and user-scope (`zephyr-ide.runnerProfiles` setting) profiles.
 
 ![Runner Profiles Panel](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/runner_profiles.png)
 
-The **Profile…** button in the Project Build panel opens a QuickPick to select the active profile for the build. Per-build extra-argument overrides can be added with the pencil icon next to any `runner`-kind slot in the Project Build panel.
+The **Select Profile…** button in the Project Details panel opens a QuickPick to select the active profile for the build. Per-build extra-argument overrides can be added with the pencil icon next to any `runner`-kind slot in the Project Details panel.
 
 ### Local Overrides (Per-developer)
 
@@ -119,15 +119,15 @@ When a project is shared with a team, the committed `activeProfile` in `.vscode/
 
 Zephyr IDE supports this with a two-level **local override** system stored entirely in VS Code workspace state (never written to any file on disk):
 
-**1. Select a profile locally** — Click **Profile…** in the Project Build panel (or run `Zephyr IDE: Select Active Runner Profile`) to choose a named profile as a local override. The committed `.vscode/zephyr-ide.json` is never modified. The status bar shows a `*` suffix (e.g. `$(chip) openocd *`) and tree views show `(local)` next to the profile name.
+**1. Select a profile locally** — Click **Select Profile…** in the Project Details panel (or run `Zephyr IDE: Set Runner Profile (Local)`) to choose a named profile as a local override. The committed `.vscode/zephyr-ide.json` is never modified. The status bar shows a `*` suffix (e.g. `$(chip) openocd *`) and tree views show `(local)` next to the profile name.
 
-**2. Override individual slots** — Click **Local Bind…** next to a slot in the Project Build panel (or run `Zephyr IDE: Set Local Slot Runner Bind`) to pick a runner for that slot directly, without switching profiles. An amber `(local)` badge and a clear button (✕) appear on the slot row. Slot-level local binds take priority over the active profile's slot bind.
+**2. Override individual slots** — Click **Local Bind…** next to a slot in the Project Details panel (or run `Zephyr IDE: Set Local Bind`) to pick a runner for that slot directly, without switching profiles. A **Local** badge and a clear button appear on the slot row. Slot-level local binds take priority over the active profile's slot bind.
 
-**3. Share your configuration** — When you're happy with your local profile selection, open the same **Profile…** picker (or the **Change active profile** button on the Runner Profiles page banner) and choose:
-- **Save active profile to workspace…** — commits the effective profile name into `.vscode/zephyr-ide.json` (`BuildConfig.activeProfile`) and clears the local override, so the JSON becomes the source of truth again.
-- **Reset to workspace default…** — discards the local override and reverts to whichever profile is committed in `.vscode/zephyr-ide.json`.
+**3. Share your configuration** — When you're happy with your local profile selection, open the same **Select Profile…** picker (it is also on the Runner Profiles page) and choose:
+- **Save to Workspace** — commits the effective profile name into `.vscode/zephyr-ide.json` (`BuildConfig.activeProfile`) and clears the local override, so the JSON becomes the source of truth again.
+- **Reset to Workspace Default** — discards the local override and reverts to whichever profile is committed in `.vscode/zephyr-ide.json`.
 
-Both actions are also available as standalone commands: `Zephyr IDE: Save Active Runner Profile to Workspace` and `Zephyr IDE: Reset Active Runner Profile to Workspace Default`. To edit the committed workspace default directly (bypassing the local override entirely), use `Zephyr IDE: Select Active Runner Profile (Workspace)`.
+Both actions are also available as standalone commands: `Zephyr IDE: Save Runner Profile to Workspace` and `Zephyr IDE: Reset Runner Profile to Workspace Default`. To edit the committed workspace default directly (bypassing the local override entirely), use `Zephyr IDE: Set Runner Profile (Workspace)`.
 
 The local overrides are preserved across VS Code restarts but never written to any file on disk — they live in VS Code's per-workspace `workspaceState`.
 
@@ -172,7 +172,7 @@ Custom build and project variables are managed with **`Zephyr IDE: Manage Build 
 
 ## Cortex-Debug Options
 
-A profile's Debug, Debug Attach and Build & Debug slots can carry `cortexDebugOptions`: [Cortex-Debug settings](https://github.com/Marus/cortex-debug/blob/master/debug_attributes.md) that are added to the configuration Zephyr IDE generates. Use them for SWO output, your own RTT channels, an SVD file and so on, without writing a `launch.json`. All kinds but `launch` accept them.
+A profile's Debug, Debug Attach and Build and Debug slots can carry `cortexDebugOptions`: [Cortex-Debug settings](https://github.com/Marus/cortex-debug/blob/master/debug_attributes.md) that are added to the configuration Zephyr IDE generates. Use them for SWO output, your own RTT channels, an SVD file and so on, without writing a `launch.json`. All kinds but `launch` accept them.
 
 In the Runner Profiles panel, choose **Options** in a slot to add **SWO output**, an **SVD file** or **Run to main**, or **Other** to type any setting as JSON. You can also paste fields from a `launch.json`. The panel points out mistakes and only saves valid options.
 

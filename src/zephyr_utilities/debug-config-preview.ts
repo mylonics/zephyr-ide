@@ -27,6 +27,7 @@ import { DebugMode, EffectiveDebugBind, isSeparateBuildDebugEnabled, resolveEffe
 import { formatBindLabel } from "../project_utilities/runner_profiles";
 import { getLaunchConfigurationByName } from "../utilities/utils";
 import { notifyError } from "../utilities/output";
+import { showQuickPick } from "../utilities/multistepQuickPick";
 import {
   createDebugConfiguration,
   getDebugWorkspaceFolder,
@@ -144,7 +145,9 @@ export class DebugConfigPreview implements vscode.TextDocumentContentProvider {
     if (isSeparateBuildDebugEnabled()) {
       items.splice(1, 0, { label: vscode.l10n.t("Build and Debug"), mode: "build-debug" });
     }
-    const pick = await vscode.window.showQuickPick(items, { title: vscode.l10n.t("Show the configuration of which action?") });
+    const pick = await showQuickPick({
+      title: vscode.l10n.t("Show Debug Configuration"), placeholder: vscode.l10n.t("Select the action to show"), items,
+    });
     return pick?.mode;
   }
 }

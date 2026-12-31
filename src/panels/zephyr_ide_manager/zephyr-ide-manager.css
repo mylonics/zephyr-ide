@@ -1,118 +1,25 @@
+/* Zephyr IDE Manager panel. The shared design is in webview-base.css. */
 @import url("../webview_shared/webview-base.css");
 @import url("../webview_shared/module-list.css");
 
 .manager-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(260px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
 }
 
-.manager-card {
-  border: 1px solid var(--vscode-panel-border);
-  border-radius: var(--zephyr-webview-radius);
-  background-color: var(--vscode-editor-background);
-  padding: 14px;
-  box-shadow: var(--zephyr-webview-surface-shadow);
-}
-
-.manager-card.full-width {
+.manager-grid > .is-wide {
   grid-column: 1 / -1;
 }
 
-.manager-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.manager-title {
-  font-size: 14px;
-  font-weight: 700;
-  margin: 0;
-}
-
-.manager-actions {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.manager-subtext {
-  margin-top: 0;
-  margin-bottom: 10px;
-  color: var(--vscode-descriptionForeground);
-  font-size: 12px;
-}
-
-.token-list {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.token {
-  font-size: 11px;
-  border: 1px solid var(--vscode-panel-border);
-  border-radius: 999px;
-  padding: 2px 8px;
-  color: var(--vscode-foreground);
-  background-color: var(--vscode-badge-background);
-}
-
-.token.success {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiGreen) 16%, transparent);
-  color: var(--vscode-terminal-ansiGreen);
-  border-color: color-mix(in srgb, var(--vscode-terminal-ansiGreen) 32%, transparent);
-}
-
-.token.warning {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiYellow) 16%, transparent);
-  color: var(--vscode-terminal-ansiYellow);
-  border-color: color-mix(in srgb, var(--vscode-terminal-ansiYellow) 32%, transparent);
-}
-
-.inline-status {
+.manager-grid .chip-list + .chip-list,
+.manager-grid .chip-list + .empty-hint,
+.manager-grid .hint + .toolbar {
   margin-top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--vscode-descriptionForeground);
-  font-size: 12px;
 }
 
-@media (max-width: 900px) {
-  .manager-grid {
-    grid-template-columns: 1fr;
-  }
+.command-group {
+  margin-top: 10px;
 }
 
-.commands-platform {
-  margin-bottom: 10px;
-}
-
-.commands-platform-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--vscode-descriptionForeground);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  display: block;
-  margin-bottom: 4px;
-}
-
-.command-chip {
-  font-size: 11px;
-  border: 1px solid var(--vscode-panel-border);
-  border-radius: 999px;
-  padding: 3px 10px;
-  color: var(--vscode-foreground);
-  background-color: var(--vscode-badge-background);
-  cursor: pointer;
-}
-
-.command-chip:hover {
-  border-color: color-mix(in srgb, var(--vscode-terminal-ansiBlue) 32%, transparent);
-  color: var(--vscode-terminal-ansiBlue);
+.command-group .chip-list {
+  margin-top: 4px;
 }

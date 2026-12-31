@@ -41,41 +41,28 @@ export class VariablesHelp extends ZephyrLitElement {
     );
   }
 
-  private _renderTable(cmds: WebviewVariableCommandInfo[]) {
+  private _renderTable(commands: WebviewVariableCommandInfo[]) {
     return html`
-      <vscode-table zebra bordered-rows>
-        <vscode-table-header slot="header">
-          <vscode-table-header-cell>${panelText("Variable")}</vscode-table-header-cell>
-          <vscode-table-header-cell>${panelText("Description")}</vscode-table-header-cell>
-        </vscode-table-header>
-        <vscode-table-body slot="body">
-          ${cmds.map(
-      (c) => html`
-            <vscode-table-row>
-              <vscode-table-cell><code>${c.command}</code></vscode-table-cell>
-              <vscode-table-cell>${c.description}</vscode-table-cell>
-            </vscode-table-row>
-          `,
-    )}
-        </vscode-table-body>
-      </vscode-table>
+      <table class="data-table">
+        <thead><tr><th>${panelText("Variable")}</th><th>${panelText("Description")}</th></tr></thead>
+        <tbody>${commands.map(({ command, description }) => html`<tr><td><code>${command}</code></td><td>${description}</td></tr>`)}</tbody>
+      </table>
     `;
   }
 
   render() {
     return html`
-      <div class="variables-help-content">
+      <div class="variables-help">
         <p>
           ${panelParts(panelText("Zephyr IDE exposes project and build information as VS Code command variables. Use them in {0} and {1} with the {2} syntax."),
             html`<code>launch.json</code>`, html`<code>tasks.json</code>`, html`<code>\${command:...}</code>`)}
         </p>
 
-        <h4>${panelText("Built-in Variables")}</h4>
+        <h3>${panelText("Built-in Variables")}</h3>
         ${this._renderTable(this._builtInCommands)}
 
-        <div class="help-example">
-          <h4>${panelText("Example: launch.json")}</h4>
-          <pre><code>{
+        <h3>${panelText("Example: launch.json")}</h3>
+        <pre><code>{
   "version": "0.2.0",
   "configurations": [
     {
@@ -87,17 +74,15 @@ export class VariablesHelp extends ZephyrLitElement {
     }
   ]
 }</code></pre>
-        </div>
 
-        <h4>${panelText("Custom Variables")}</h4>
+        <h3>${panelText("Custom Variables")}</h3>
         <p>
           ${panelText("Define custom key-value pairs in the project or build variable tables and reference them with these commands.")}
         </p>
         ${this._renderTable(this._customVarCommands)}
 
-        <div class="help-example">
-          <h4>${panelText("Example: tasks.json")}</h4>
-          <pre><code>{
+        <h3>${panelText("Example: tasks.json")}</h3>
+        <pre><code>{
   "version": "2.0.0",
   "inputs": [
     {
@@ -114,11 +99,9 @@ export class VariablesHelp extends ZephyrLitElement {
     }
   ]
 }</code></pre>
-        </div>
 
-        <div class="help-example">
-          <h4>${panelText("Example: launch.json using custom variables")}</h4>
-          <pre><code>{
+        <h3>${panelText("Example: launch.json using custom variables")}</h3>
+        <pre><code>{
   "version": "0.2.0",
   "configurations": [
     {
@@ -130,7 +113,6 @@ export class VariablesHelp extends ZephyrLitElement {
     }
   ]
 }</code></pre>
-        </div>
       </div>
     `;
   }

@@ -53,8 +53,8 @@ import * as fs from "fs-extra";
 import * as path from "upath";
 import { isDeepStrictEqual } from "node:util";
 import { executeTaskHelper, validateGitUrl, compareWorkspacePathsByLocality, isWorkspaceLocal } from "../utilities/utils";
-import { outputInfo, outputError, notifyError, showOutput } from "../utilities/output";
-import { MultiStepInput } from "../utilities/multistepQuickPick";
+import { confirmRemoveFromRegistry, outputInfo, outputError, notifyError, showOutput } from "../utilities/output";
+import { MultiStepInput, showInputBox, showQuickPick } from "../utilities/multistepQuickPick";
 import { westSelector, WestLocation } from "./west_selector";
 import { WorkspaceConfig, GlobalConfig, formatZephyrVersion } from "./types";
 import { setSetupState, loadExternalSetupState, setWorkspaceState, setGlobalState, setExternalSetupState } from "./state-management";
@@ -329,9 +329,10 @@ async function selectWestConfiguration(baseDir: string, westYmlFiles: string[]) 
       description: dir,
     }));
 
-    const selectedSubdir = await vscode.window.showQuickPick(subdirOptions, {
-      placeHolder: vscode.l10n.t("Multiple west.yml files found. Select the west manifest:"),
-      ignoreFocusOut: true,
+    const selectedSubdir = await showQuickPick({
+      title: vscode.l10n.t("Select west.yml"),
+      placeholder: vscode.l10n.t("Several west.yml files were found. Select the one to use"),
+      items: subdirOptions,
     });
 
     if (!selectedSubdir) {
@@ -341,6 +342,8 @@ async function selectWestConfiguration(baseDir: string, westYmlFiles: string[]) 
     return selectedSubdir.description!;
   }
 }
+
+const GIT_URL_EXAMPLE = "https://github.com/user/repo.git";
 
 /**
  * Called at the start of each setup flow to reset readiness flags so a fresh
@@ -360,20 +363,19 @@ async function clearWorkspaceSetupContextFlags(context: vscode.ExtensionContext,
 }
 
 export async function workspaceSetupFromGit(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig) {
-  // Clear all context flags at start
-  await clearWorkspaceSetupContextFlags(context, wsConfig, globalConfig);
-
-  const gitUrl = await vscode.window.showInputBox({
-    prompt: vscode.l10n.t("Enter the Git repository URL/clone string"),
-    placeHolder:
-      "https://github.com/user/repo.git or git@github.com:user/repo.git",
-    ignoreFocusOut: true,
-    validateInput: validateGitUrl,
+  const gitUrl = await showInputBox({
+    title: vscode.l10n.t("Zephyr IDE Workspace from Git"),
+    prompt: vscode.l10n.t("Enter the URL of the Git repository. Options for git clone can go before it."),
+    placeholder: GIT_URL_EXAMPLE,
+    validate: validateGitUrl,
   });
 
   if (!gitUrl) {
     return false;
   }
+
+  // Clear all context flags, now that the setup really starts
+  await clearWorkspaceSetupContextFlags(context, wsConfig, globalConfig);
 
   const currentDir = wsConfig.rootPath;
   if (!currentDir) {
@@ -442,9 +444,6 @@ export async function workspaceSetupFromGit(context: vscode.ExtensionContext, ws
 }
 
 export async function workspaceSetupFromWestGit(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, installDir?: string) {
-  // Clear all context flags at start
-  await clearWorkspaceSetupContextFlags(context, wsConfig, globalConfig);
-
   // Two-step wizard: git URL, then additional west args. Using MultiStepInput
   // so the Back button appears on step 2 and the user can correct the URL
   // without re-running the command.
@@ -457,9 +456,8 @@ export async function workspaceSetupFromWestGit(context: vscode.ExtensionContext
       step: 1,
       totalSteps: 2,
       value: state.gitUrl ?? "",
-      prompt: vscode.l10n.t("Enter the Git repository URL for the West workspace"),
-      placeholder: "https://github.com/user/repo.git or git@github.com:user/repo.git",
-      ignoreFocusOut: true,
+      prompt: vscode.l10n.t("Enter the URL of the west manifest repository"),
+      placeholder: GIT_URL_EXAMPLE,
       validate: async (value) => validateGitUrl(value),
     });
     state.gitUrl = url;
@@ -472,10 +470,8 @@ export async function workspaceSetupFromWestGit(context: vscode.ExtensionContext
       step: 2,
       totalSteps: 2,
       value: state.additionalArgs ?? "",
-      prompt: vscode.l10n.t("Enter any additional arguments for west init/update (optional)"),
+      prompt: vscode.l10n.t("Enter west init arguments (optional)"),
       placeholder: "--mr main",
-      ignoreFocusOut: true,
-      validate: async () => undefined,
     });
     state.additionalArgs = args;
     // Mark the wizard as completed only after the final step has accepted.
@@ -489,6 +485,9 @@ export async function workspaceSetupFromWestGit(context: vscode.ExtensionContext
   if (!state.completed || !state.gitUrl) {
     return false;
   }
+
+  // Clear all context flags, now that the setup really starts
+  await clearWorkspaceSetupContextFlags(context, wsConfig, globalConfig);
 
   const gitUrl = state.gitUrl;
   const additionalArgs = state.additionalArgs;
@@ -843,16 +842,16 @@ export async function manageWorkspaces(context: vscode.ExtensionContext, wsConfi
 
   // Two-step wizard: pick installation, then action. Using MultiStepInput so
   // that Back on the action step returns to installation selection.
-  const title = vscode.l10n.t("Manage Installations");
-  const wizardState: { installPath?: string; installName?: string; action?: string } = {};
+  const title = vscode.l10n.t("Manage Workspace Installations");
+  type Action = "reconfigure" | "west-update" | "remove";
+  const wizardState: { installPath?: string; installName?: string; action?: Action } = {};
 
   async function pickInstallation(input: MultiStepInput) {
     const selected = await input.showQuickPick({
       title,
       step: 1,
       totalSteps: 2,
-      placeholder: vscode.l10n.t("Select an installation to manage"),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select an installation"),
       items: allOptions,
     });
     wizardState.installPath = selected.detail;
@@ -865,34 +864,32 @@ export async function manageWorkspaces(context: vscode.ExtensionContext, wsConfi
       return;
     }
     const isValidPath = fs.pathExistsSync(wizardState.installPath);
-    const actionOptions: vscode.QuickPickItem[] = [];
+    const actionOptions: (vscode.QuickPickItem & { action: Action })[] = [];
     if (isValidPath) {
       actionOptions.push({
-        label: vscode.l10n.t("$(tools) Reconfigure"),
+        label: vscode.l10n.t("$(gear) Reconfigure"),
         description: vscode.l10n.t("Reconfigure this installation"),
-        detail: "reconfigure",
-      });
-      actionOptions.push({
-        label: vscode.l10n.t("$(tools) West Update"),
+        action: "reconfigure",
+      }, {
+        label: vscode.l10n.t("$(sync) West Update"),
         description: vscode.l10n.t("Run west update and reinstall requirements"),
-        detail: "west-update",
+        action: "west-update",
       });
     }
     actionOptions.push({
-      label: vscode.l10n.t("$(trash) Delete"),
-      description: vscode.l10n.t("Remove this installation from the registry"),
-      detail: "delete",
+      label: vscode.l10n.t("$(trash) Remove from Registry"),
+      description: vscode.l10n.t("Files on disk are not deleted"),
+      action: "remove",
     });
 
     const selected = await input.showQuickPick({
       title,
       step: 2,
       totalSteps: 2,
-      placeholder: vscode.l10n.t("What would you like to do with \"{0}\"?", String(wizardState.installName)),
-      ignoreFocusOut: true,
+      placeholder: vscode.l10n.t("Select an action for \"{0}\"", String(wizardState.installName)),
       items: actionOptions,
     });
-    wizardState.action = selected.detail;
+    wizardState.action = selected.action;
   }
 
   // MultiStepInput.run consumes cancel internally; we rely on wizardState
@@ -910,7 +907,7 @@ export async function manageWorkspaces(context: vscode.ExtensionContext, wsConfi
     await handleReconfigureInstallation(context, wsConfig, globalConfig, installPath);
   } else if (wizardState.action === "west-update") {
     await postWorkspaceSetup(context, wsConfig, globalConfig, installPath, undefined);
-  } else if (wizardState.action === "delete") {
+  } else if (wizardState.action === "remove") {
     await handleDeleteInstallation(context, globalConfig, installPath, installName);
   }
 }
@@ -949,13 +946,7 @@ export async function handleReconfigureInstallation(context: vscode.ExtensionCon
 
 async function handleDeleteInstallation(context: vscode.ExtensionContext, globalConfig: GlobalConfig, installPath: string, installName: string) {
   // Confirm deletion
-  const confirm = await vscode.window.showWarningMessage(
-    vscode.l10n.t("Are you sure you want to remove \"{0}\" from the installation registry?\n\nPath: {1}\n\nNote: This will only remove it from the registry, not delete the files.", installName, installPath),
-    vscode.l10n.t("Remove from Registry"),
-    vscode.l10n.t("Cancel")
-  );
-
-  if (confirm !== vscode.l10n.t("Remove from Registry")) {
+  if (!await confirmRemoveFromRegistry(installPath)) {
     return;
   }
 
@@ -998,9 +989,10 @@ export async function showWorkspaceSetupPicker(context: vscode.ExtensionContext,
     },
   ];
 
-  const selectedOption = await vscode.window.showQuickPick(setupOptions, {
-    placeHolder: vscode.l10n.t("Select workspace setup option"),
-    ignoreFocusOut: true,
+  const selectedOption = await showQuickPick({
+    title: vscode.l10n.t("Set Up Workspace"),
+    placeholder: vscode.l10n.t("Select how to set up the workspace"),
+    items: setupOptions,
   });
 
   if (!selectedOption) {
@@ -1052,7 +1044,8 @@ export async function workspaceSetupFromExternalDirectory(context: vscode.Extens
     }
   } else {
     const folderUris = await vscode.window.showOpenDialog({
-      openLabel: vscode.l10n.t("Select Folder for Zephyr Installation"),
+      title: vscode.l10n.t("Select Folder for Zephyr Installation"),
+      openLabel: vscode.l10n.t("Select Folder"),
       canSelectFiles: false,
       canSelectFolders: true,
       canSelectMany: false,
@@ -1136,7 +1129,8 @@ export async function showCreateWorkspaceMenu(context: vscode.ExtensionContext, 
     // Case 1: Current workspace is already registered - directly open folder selector
     if (isCurrentFolderRegistered) {
       const folderUris = await vscode.window.showOpenDialog({
-        openLabel: vscode.l10n.t("Select Folder for New Zephyr Installation"),
+        title: vscode.l10n.t("Select Folder for New Zephyr Installation"),
+        openLabel: vscode.l10n.t("Select Folder"),
         canSelectFiles: false,
         canSelectFolders: true,
         canSelectMany: false
@@ -1149,35 +1143,33 @@ export async function showCreateWorkspaceMenu(context: vscode.ExtensionContext, 
     }
     // Case 2: Current workspace is not registered - ask user
     else if (currentFolder) {
-      const menuOptions: vscode.QuickPickItem[] = [
-        {
-          label: vscode.l10n.t("$(folder) Use Current Folder"),
-          description: vscode.l10n.t("Use the current workspace folder as a Zephyr installation"),
-          detail: "current-folder"
-        },
-        {
-          label: vscode.l10n.t("$(folder-opened) Select Other Folder"),
-          description: vscode.l10n.t("Choose a different folder for Zephyr installation"),
-          detail: "other-folder"
-        }
-      ];
+      const useCurrent: vscode.QuickPickItem = {
+        label: vscode.l10n.t("$(folder) Use Current Folder"),
+        description: vscode.l10n.t("Use the current workspace folder as a Zephyr installation"),
+      };
+      const useOther: vscode.QuickPickItem = {
+        label: vscode.l10n.t("$(folder-opened) Select Other Folder…"),
+        description: vscode.l10n.t("Choose a different folder for Zephyr installation"),
+      };
 
-      const selected = await vscode.window.showQuickPick(menuOptions, {
-        placeHolder: vscode.l10n.t("Create Zephyr workspace"),
-        ignoreFocusOut: true
+      const selected = await showQuickPick({
+        title: vscode.l10n.t("New Workspace"),
+        placeholder: vscode.l10n.t("Select the folder for the workspace"),
+        items: [useCurrent, useOther],
       });
 
-      if (!selected || !selected.detail) {
+      if (!selected) {
         return;
       }
 
-      if (selected.detail === "current-folder") {
+      if (selected === useCurrent) {
         chosenPath = currentFolder;
         needsSetup = true;
       } else {
         // Select other folder
         const folderUris = await vscode.window.showOpenDialog({
-          openLabel: vscode.l10n.t("Select Folder for New Zephyr Installation"),
+          title: vscode.l10n.t("Select Folder for New Zephyr Installation"),
+          openLabel: vscode.l10n.t("Select Folder"),
           canSelectFiles: false,
           canSelectFolders: true,
           canSelectMany: false
@@ -1192,7 +1184,8 @@ export async function showCreateWorkspaceMenu(context: vscode.ExtensionContext, 
     // Case 3: No workspace folder open - just open folder selector
     else {
       const folderUris = await vscode.window.showOpenDialog({
-        openLabel: vscode.l10n.t("Select Folder for New Zephyr Installation"),
+        title: vscode.l10n.t("Select Folder for New Zephyr Installation"),
+        openLabel: vscode.l10n.t("Select Folder"),
         canSelectFiles: false,
         canSelectFolders: true,
         canSelectMany: false
@@ -1347,7 +1340,7 @@ export async function westConfig(
   // Option 3: Create new west.yml from template (if option is enabled)
   if (configOptions.showCreateNewWestYml) {
     setupOptions.push({
-      label: vscode.l10n.t("$(new-file) Create new west.yml"),
+      label: vscode.l10n.t("$(new-file) Create new west.yml…"),
       description: vscode.l10n.t("Create west.yml from template using west selector"),
       id: "create-new-west-yml",
     });
@@ -1356,7 +1349,7 @@ export async function westConfig(
   // Option 4: Use external Zephyr installation (if available and option is enabled)
   if (configOptions.showUseExternalInstallation) { // always allow; submenu will handle availability
     setupOptions.push({
-      label: vscode.l10n.t("$(link) Use external Zephyr installation"),
+      label: vscode.l10n.t("$(link) Use external Zephyr installation…"),
       description: vscode.l10n.t("Use an existing Zephyr installation from another workspace"),
       id: "use-external-installation",
     });
@@ -1390,9 +1383,10 @@ export async function westConfig(
     outputInfo("West Configuration", `Preselected option: ${optionId}`);
   } else {
     // Show options to user
-    const selectedOption = await vscode.window.showQuickPick(setupOptions, {
-      placeHolder: vscode.l10n.t("How would you like to configure west for this workspace?"),
-      ignoreFocusOut: true,
+    const selectedOption = await showQuickPick({
+      title: vscode.l10n.t("West Config"),
+      placeholder: vscode.l10n.t("Select how to configure west for this workspace"),
+      items: setupOptions,
     });
 
     if (!selectedOption) {
@@ -1458,44 +1452,36 @@ export async function westConfig(
 
     case 'use-external-installation':
       // Build external installation submenu: New, Existing
-      const externalOptions: vscode.QuickPickItem[] = [];
-
-      externalOptions.push({
-        label: vscode.l10n.t("$(folder-opened) New Installation"),
+      const newInstall: vscode.QuickPickItem = {
+        label: vscode.l10n.t("$(folder-opened) New Installation…"),
         description: vscode.l10n.t("Create a new Zephyr installation in a chosen folder"),
-        detail: "new-install"
-      });
+      };
+      const externalOptions: vscode.QuickPickItem[] = [newInstall];
 
       const existingInstalls = await getExistingInstallationPicks(wsConfig, globalConfig);
       if (existingInstalls && existingInstalls.length > 0) {
-        externalOptions.push({
-          label: vscode.l10n.t("──────── Existing Installations ────────"),
-          description: "",
-          detail: "__separator__"
-        });
-        for (const opt of existingInstalls) {
-          externalOptions.push({
-            label: `$(file-directory) ${opt.label}`,
-            description: opt.description,
-            detail: opt.detail
-          });
-        }
+        externalOptions.push(
+          { label: vscode.l10n.t("Existing Installations"), kind: vscode.QuickPickItemKind.Separator },
+          ...existingInstalls,
+        );
       }
 
-      const pickedExternal = await vscode.window.showQuickPick(
-        externalOptions.filter(o => o.detail !== "__separator__"),
-        { placeHolder: vscode.l10n.t("Select or create an external Zephyr installation"), ignoreFocusOut: true }
-      );
+      const pickedExternal = await showQuickPick({
+        title: vscode.l10n.t("Use External Zephyr Installation"),
+        placeholder: vscode.l10n.t("Select or create an external Zephyr installation"),
+        items: externalOptions,
+      });
 
       if (!pickedExternal) {
         return { cancelled: true, option: null };
       }
 
-      let chosenPath = pickedExternal.detail!;
+      let chosenPath: string;
       let needsSetup = false;
-      if (chosenPath === "new-install") {
+      if (pickedExternal === newInstall) {
         const folderUris = await vscode.window.showOpenDialog({
-          openLabel: vscode.l10n.t("Select Folder for New Zephyr Installation"),
+          title: vscode.l10n.t("Select Folder for New Zephyr Installation"),
+          openLabel: vscode.l10n.t("Select Folder"),
           canSelectFiles: false,
           canSelectFolders: true,
           canSelectMany: false,
@@ -1507,6 +1493,7 @@ export async function westConfig(
         chosenPath = folderUris[0].fsPath;
         needsSetup = true;
       } else {
+        chosenPath = pickedExternal.detail!;
         needsSetup = !(globalConfig.setupStateDictionary && globalConfig.setupStateDictionary[chosenPath]);
       }
 
@@ -1548,9 +1535,10 @@ export async function selectExistingWestWorkspace(
   }
 
   // Show quickpick to user
-  const selectedInstall = await vscode.window.showQuickPick(installOptions, {
-    placeHolder: vscode.l10n.t("Select an existing Zephyr installation to use for this workspace"),
-    ignoreFocusOut: true,
+  const selectedInstall = await showQuickPick({
+    title: vscode.l10n.t("Select Existing West Workspace"),
+    placeholder: vscode.l10n.t("Select an existing Zephyr installation to use for this workspace"),
+    items: installOptions,
   });
 
   if (!selectedInstall || !selectedInstall.detail) {

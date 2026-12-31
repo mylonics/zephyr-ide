@@ -154,22 +154,22 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
     const items: ConfigItem[] = [];
 
     // Project group
-    const projectItem = new ConfigItem(activeProject.name, 'symbol-folder', true, 'configProject');
+    const projectItem = new ConfigItem(activeProject.name, 'folder', true, 'configProject');
     projectItem.id = 'config-project';
     projectItem.data = { project: activeProject.name };
     projectItem.collapsibleState = this.projectConfigState.projectOpenState
       ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
 
-    const mainItem = new ConfigItem('main', 'folder-library', false, 'configClickable');
+    const mainItem = new ConfigItem('main', 'file-code', false, 'configClickable');
     mainItem.id = 'config-project.main';
     mainItem.description = activeProject.relPath;
     mainItem.data = { project: activeProject.name };
-    mainItem.command = { command: 'zephyr-ide.config-view.open-main', title: vscode.l10n.t("Open main"), arguments: [mainItem] };
+    mainItem.command = { command: 'zephyr-ide.config-view.open-main', title: vscode.l10n.t("Open Main File"), arguments: [mainItem] };
 
-    const cmakeItem = new ConfigItem(vscode.l10n.t("CMake File"), 'folder-library', false, 'configClickable');
+    const cmakeItem = new ConfigItem(vscode.l10n.t("CMakeLists.txt"), 'file', false, 'configClickable');
     cmakeItem.id = 'config-project.cmake';
     cmakeItem.data = { project: activeProject.name };
-    cmakeItem.command = { command: 'zephyr-ide.config-view.open-cmake', title: vscode.l10n.t("Open CMakeLists"), arguments: [cmakeItem] };
+    cmakeItem.command = { command: 'zephyr-ide.config-view.open-cmake', title: vscode.l10n.t("Open CMakeLists.txt"), arguments: [cmakeItem] };
 
     const projKConfig = this.makeConfigGroup(activeProject.name, undefined, activeProject.confFiles, true);
     if (projKConfig.children.length > 0) {
@@ -201,9 +201,9 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
       boardItem.id = 'config-build.board';
       boardItem.description = activeBuild.board + (activeBuild.revision ? '@' + activeBuild.revision : "");
       boardItem.data = { project: activeProject.name, build: activeBuild.name };
-      boardItem.command = { command: 'zephyr-ide.config-view.open-board-dtc', title: vscode.l10n.t("Open Board DTS"), arguments: [boardItem] };
+      boardItem.command = { command: 'zephyr-ide.config-view.open-board-dtc', title: vscode.l10n.t("Open Board Devicetree"), arguments: [boardItem] };
 
-      const boardDirItem = new ConfigItem(vscode.l10n.t("Board Dir"), 'file-submodule', false, 'configClickable', activeBuild.relBoardSubDir);
+      const boardDirItem = new ConfigItem(vscode.l10n.t("Board Directory"), 'file-submodule', false, 'configClickable', activeBuild.relBoardSubDir);
       boardDirItem.id = 'config-build.boarddir';
       boardDirItem.data = { project: activeProject.name, build: activeBuild.name };
       boardDirItem.command = { command: 'zephyr-ide.config-view.open-board-dir', title: vscode.l10n.t("Open Board Directory"), arguments: [boardDirItem] };
@@ -220,15 +220,15 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
           ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
       }
 
-      const westArgsItem = new ConfigItem(vscode.l10n.t("West Args"), 'circuit-board', false, 'configClickable', joinBuildArgs(activeBuild.westBuildArgs));
+      const westArgsItem = new ConfigItem(vscode.l10n.t("West Arguments"), 'terminal', false, 'configClickable', joinBuildArgs(activeBuild.westBuildArgs));
       westArgsItem.id = 'config-build.westargs';
       westArgsItem.data = { project: activeProject.name, build: activeBuild.name };
-      westArgsItem.command = { command: 'zephyr-ide.config-view.modify-build-args', title: vscode.l10n.t("Modify Build Args"), arguments: [westArgsItem] };
+      westArgsItem.command = { command: 'zephyr-ide.config-view.modify-build-args', title: vscode.l10n.t("Modify Build Arguments"), arguments: [westArgsItem] };
 
-      const cmakeArgsItem = new ConfigItem(vscode.l10n.t("CMake Args"), 'circuit-board', false, 'configClickable', joinBuildArgs(activeBuild.westBuildCMakeArgs));
+      const cmakeArgsItem = new ConfigItem(vscode.l10n.t("CMake Arguments"), 'terminal', false, 'configClickable', joinBuildArgs(activeBuild.westBuildCMakeArgs));
       cmakeArgsItem.id = 'config-build.cmakeargs';
       cmakeArgsItem.data = { project: activeProject.name, build: activeBuild.name };
-      cmakeArgsItem.command = { command: 'zephyr-ide.config-view.modify-build-args', title: vscode.l10n.t("Modify Build Args"), arguments: [cmakeArgsItem] };
+      cmakeArgsItem.command = { command: 'zephyr-ide.config-view.modify-build-args', title: vscode.l10n.t("Modify Build Arguments"), arguments: [cmakeArgsItem] };
 
       buildItem.children = [boardItem, boardDirItem, buildKConfig, buildOverlay, westArgsItem, cmakeArgsItem];
       for (const child of buildItem.children) {
@@ -237,8 +237,8 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
       items.push(buildItem);
 
       // Runner Profile group
-      // Shows bind slots (Flash / [Build & Debug /] Debug / Attach); the
-      // Build & Debug slot is only shown when `separateBuildDebugProfile` is enabled.
+      // Shows bind slots (Flash / [Build and Debug /] Debug / Attach); the
+      // Build and Debug slot is only shown when `separateBuildDebugProfile` is enabled.
       if (activeProfile && activeBuild && resolved) {
         const separateBuildDebug = !!vscode.workspace.getConfiguration().get<boolean>("zephyr-ide.separateBuildDebugProfile");
         const { scope: profileScope } = getEffectiveActiveProfileName(this.wsConfig, resolved);
@@ -252,7 +252,7 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
         runnerItem.collapsibleState = this.projectConfigState.runnerOpenState
           ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
         if (profileScope === "local") {
-          runnerItem.tooltip = vscode.l10n.t("Local override — not committed to zephyr-ide.json.\nWorkspace default: {0}", resolved.build.activeProfile ?? '(none)');
+          runnerItem.tooltip = vscode.l10n.t("Local override — not committed to zephyr-ide.json.\nWorkspace default: {0}", resolved.build.activeProfile ?? vscode.l10n.t("None"));
         }
 
         const flashItem = new ConfigItem(vscode.l10n.t("Flash"), 'zap', false, undefined,
@@ -268,14 +268,14 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
         const children = [flashItem];
         if (separateBuildDebug) {
           const effectiveBuildDebug = getEffectiveBuildDebugBind(activeProfile, activeBuild);
-          const buildDebugItem = new ConfigItem(vscode.l10n.t("Build & Debug"), 'debug-all', false, undefined,
+          const buildDebugItem = new ConfigItem(vscode.l10n.t("Build and Debug"), 'debug-all', false, undefined,
             formatBindLabel(effectiveBuildDebug.bind, effectiveBuildDebug.override));
           buildDebugItem.id = 'config-runner.buildDebug';
-          buildDebugItem.tooltip = vscode.l10n.t("Used for Build-and-Debug (separateBuildDebugProfile is on)");
+          buildDebugItem.tooltip = vscode.l10n.t("Used for Build and Debug (separateBuildDebugProfile is on)");
           children.push(buildDebugItem);
           debugItem.tooltip = vscode.l10n.t("Used for Debug only (separateBuildDebugProfile is on)");
         } else {
-          debugItem.tooltip = vscode.l10n.t("Drives both Debug and Build-and-Debug");
+          debugItem.tooltip = vscode.l10n.t("Used for Debug and for Build and Debug");
         }
         children.push(debugItem, attachItem);
         runnerItem.children = children;
@@ -285,12 +285,12 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
         items.push(runnerItem);
       } else if (activeBuild) {
         // No profile selected — show a placeholder that opens the profile picker.
-        const placeholder = new ConfigItem(vscode.l10n.t("(no runner profile) — click to pick"), 'chip', false);
+        const placeholder = new ConfigItem(vscode.l10n.t("Select a runner profile"), 'chip', false);
         placeholder.id = 'config-runner';
-        placeholder.tooltip = 'Flash/Debug/Attach fall back to runners.yaml defaults. Click to select a Runner Profile.';
+        placeholder.tooltip = vscode.l10n.t("No runner profile set — west/runners.yaml defaults apply. Click to select one.");
         placeholder.command = {
           command: 'zephyr-ide.set-active-profile',
-          title: vscode.l10n.t("Select Active Runner Profile"),
+          title: vscode.l10n.t("Set Runner Profile (Local)"),
         };
         items.push(placeholder);
       }
@@ -304,16 +304,16 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
       twisterItem.collapsibleState = this.projectConfigState.twisterOpenState
         ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
 
-      const platformItem = new ConfigItem('platform', 'tools', false, undefined, activeTest.platform);
+      const platformItem = new ConfigItem(vscode.l10n.t("Platform"), 'server-environment', false, undefined, activeTest.platform);
       platformItem.id = 'config-twister.platform';
-      const testsItem = new ConfigItem(vscode.l10n.t("Tests"), 'file-code', false, undefined, activeTest.tests.join(', '));
+      const testsItem = new ConfigItem(vscode.l10n.t("Tests"), 'beaker', false, undefined, activeTest.tests.join(', '));
       testsItem.id = 'config-twister.tests';
       twisterItem.children = [platformItem, testsItem];
 
-      const argsItem = new ConfigItem(vscode.l10n.t("Args"), 'file-code', false, 'configClickable', activeTest.args);
+      const argsItem = new ConfigItem(vscode.l10n.t("Arguments"), 'terminal', false, 'configClickable', activeTest.args);
       argsItem.id = 'config-twister.args';
       argsItem.data = { project: activeProject.name, test: activeTest.name };
-      argsItem.command = { command: 'zephyr-ide.config-view.modify-test-args', title: vscode.l10n.t("Modify Test Args"), arguments: [argsItem] };
+      argsItem.command = { command: 'zephyr-ide.config-view.modify-test-args', title: vscode.l10n.t("Modify Test Arguments"), arguments: [argsItem] };
       twisterItem.children.push(argsItem);
 
       if (activeTest.boardConfig) {
@@ -322,16 +322,16 @@ export class ProjectConfigView implements vscode.TreeDataProvider<ConfigItem> {
         boardItem.id = 'config-twister.board';
         twisterItem.children.push(boardItem);
 
-        const portItem = new ConfigItem(vscode.l10n.t("Port"), 'symbol-string', false, 'configClickable', activeTest.serialPort ?? "");
+        const portItem = new ConfigItem(vscode.l10n.t("Serial Port"), 'plug', false, 'configClickable', activeTest.serialPort ?? "");
         portItem.id = 'config-twister.port';
         portItem.data = { project: activeProject.name, test: activeTest.name };
-        portItem.command = { command: 'zephyr-ide.config-view.modify-test-args', title: vscode.l10n.t("Modify Test Args"), arguments: [portItem] };
+        portItem.command = { command: 'zephyr-ide.config-view.modify-test-args', title: vscode.l10n.t("Modify Test Arguments"), arguments: [portItem] };
         twisterItem.children.push(portItem);
 
-        const baudItem = new ConfigItem(vscode.l10n.t("Baud"), 'pulse', false, 'configClickable', activeTest.serialBaud ?? "");
+        const baudItem = new ConfigItem(vscode.l10n.t("Baud Rate"), 'pulse', false, 'configClickable', activeTest.serialBaud ?? "");
         baudItem.id = 'config-twister.baud';
         baudItem.data = { project: activeProject.name, test: activeTest.name };
-        baudItem.command = { command: 'zephyr-ide.config-view.modify-test-args', title: vscode.l10n.t("Modify Test Args"), arguments: [baudItem] };
+        baudItem.command = { command: 'zephyr-ide.config-view.modify-test-args', title: vscode.l10n.t("Modify Test Arguments"), arguments: [baudItem] };
         twisterItem.children.push(baudItem);
       }
 

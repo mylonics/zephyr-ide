@@ -1,454 +1,75 @@
-/*
- * Workspace Panel styles.
- * Base styles (status, buttons, info-box, etc.) are inherited from webview-base.css.
- */
+/* Workspace panel. The shared design is in webview-base.css. */
 @import url("../webview_shared/webview-base.css");
 @import url("../webview_shared/module-list.css");
 
-/* ===================================================================
-   Activation banner (non-active workspace)
-   =================================================================== */
-
-.activation-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 12px 16px;
-    margin-bottom: 20px;
-    border: 1px solid var(--vscode-textLink-foreground);
-    border-radius: var(--zephyr-webview-radius);
-    background-color: color-mix(in srgb, var(--vscode-textLink-foreground) 8%, var(--vscode-editor-background));
-}
-
-.activation-banner-content {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    color: var(--vscode-foreground);
-}
-
-.muted {
-    opacity: 0.7;
-    font-style: italic;
-}
-
-/* Directory shown in header beneath the title row */
-.page-header {
-    flex-direction: column;
-    align-items: flex-start;
-}
-
-.header-directory {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--vscode-descriptionForeground);
-}
-
-.header-directory .codicon {
-    opacity: 0.7;
-}
-
-.activation-banner-content > .codicon {
-    color: var(--vscode-textLink-foreground);
-    flex-shrink: 0;
+.section-actions {
+  margin-top: 12px;
 }
 
 /* ===================================================================
-   Workspace option cards (setup-required state)
+   west.yml editor
    =================================================================== */
-
-.workspace-options-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 18px;
-    margin-top: 15px;
-}
-
-.workspace-option-card {
-    border: 1px solid var(--vscode-panel-border);
-    border-radius: var(--zephyr-webview-radius);
-    padding: 18px;
-    cursor: pointer;
-    transition:
-        border-color var(--zephyr-webview-transition-fast),
-        background-color var(--zephyr-webview-transition-fast),
-        box-shadow var(--zephyr-webview-transition-fast),
-        transform var(--zephyr-webview-transition-fast);
-    background-color: var(--vscode-editor-background);
-    box-shadow: var(--zephyr-webview-surface-shadow);
-    /* When rendered as <button>, reset native button styling so it inherits
-       the page typography and width like the original <div>. */
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    width: 100%;
-    display: block;
-}
-
-.workspace-option-card:hover,
-.workspace-option-card:focus-visible {
-    border-color: var(--vscode-focusBorder);
-    background-color: var(--vscode-list-hoverBackground);
-    box-shadow: var(--zephyr-webview-surface-shadow-hover);
-    transform: translateY(-1px);
-}
-
-.workspace-option-card.disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    pointer-events: none;
-}
-
-.option-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 10px;
-}
-
-.option-icon {
-    font-size: 24px;
-}
-
-.option-header h4 {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.option-description {
-    margin: 0 0 10px 0;
-    font-size: 12px;
-    color: var(--vscode-descriptionForeground);
-    line-height: 1.4;
-}
-
-.option-usage {
-    margin: 0;
-    font-size: 11px;
-    color: var(--vscode-descriptionForeground);
-    font-style: italic;
-    opacity: 0.8;
-}
-
-/* ===================================================================
-   Workspace information
-   =================================================================== */
-
-.workspace-paths {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 6px 16px;
-    align-items: baseline;
-}
-
-.workspace-paths dt {
-    color: var(--vscode-descriptionForeground);
-}
-
-.workspace-paths dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-}
-
-@media (max-width: 480px) {
-    .workspace-paths {
-        grid-template-columns: minmax(0, 1fr);
-        row-gap: 2px;
-    }
-
-    .workspace-paths dd {
-        margin-bottom: 8px;
-    }
-}
-
-/* ===================================================================
-   West.yml editor
-   =================================================================== */
-
-.west-yml-editor {
-    margin-top: 10px;
-}
-
-.editor-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-}
-
-.editor-title {
-    font-weight: 600;
-    font-size: 12px;
-    color: var(--vscode-foreground);
-}
-
-.west-yml-notice {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-    padding: 8px 12px;
-    border: 1px solid var(--vscode-inputValidation-warningBorder);
-    border-radius: var(--zephyr-webview-radius);
-    background-color: var(--vscode-inputValidation-warningBackground);
-}
-
-.west-yml-notice > span:not(.codicon) {
-    flex: 1 1 240px;
-    overflow-wrap: anywhere;
-}
-
-.west-yml-notice-error {
-    border-color: var(--vscode-inputValidation-errorBorder);
-    background-color: var(--vscode-inputValidation-errorBackground);
-}
 
 .west-yml-textarea {
-    width: 100%;
-    min-height: 360px;
-    max-height: 60vh;
-    font-family: var(--vscode-editor-font-family, monospace);
-    font-size: 12px;
-    padding: 10px;
-    background-color: var(--vscode-editor-background);
-    color: var(--vscode-editor-foreground);
-    border: 1px solid var(--vscode-input-border);
-    border-radius: var(--zephyr-webview-radius);
-    resize: vertical;
-    box-sizing: border-box;
-    transition:
-        border-color var(--zephyr-webview-transition-fast),
-        box-shadow var(--zephyr-webview-transition-fast);
+  display: block;
+  width: 100%;
+  min-height: 360px;
+  max-height: 60vh;
+  margin: 10px 0 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-panel-border));
+  border-radius: var(--zephyr-webview-radius-small);
+  background-color: var(--vscode-settings-textInputBackground, var(--vscode-input-background));
+  color: var(--vscode-settings-textInputForeground, var(--vscode-input-foreground));
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 12px);
+  resize: vertical;
 }
 
 .west-yml-textarea:focus {
-    outline: 1px solid var(--vscode-focusBorder);
-    border-color: var(--vscode-focusBorder);
-    box-shadow: var(--zephyr-webview-focus-ring);
+  border-color: var(--vscode-focusBorder);
+  outline: none;
 }
 
 .west-projects {
-    padding: 8px 0;
+  padding-top: 10px;
 }
 
 .west-project {
-    padding: 10px 12px;
-    border: 1px solid var(--vscode-panel-border);
-    border-radius: var(--zephyr-webview-radius);
-}
-
-.west-project + .west-project {
-    margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px;
 }
 
 .west-project-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 12px;
-}
-
-.west-project-row + * {
-    margin-top: 10px;
-}
-
-.west-project-row label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
 }
 
 .west-project-row vscode-textfield {
-    width: 180px;
+  width: 180px;
 }
 
-.west-project-row .west-project-remove {
-    margin-left: auto;
-}
-
-.west-projects > vscode-button {
-    margin-top: 8px;
-}
-
-.west-module {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    padding: 0 2px 0 8px;
-    border-radius: 4px;
-    background-color: var(--vscode-textCodeBlock-background);
-    font-family: var(--vscode-editor-font-family, monospace);
-    font-size: 12px;
-}
-
-.west-module:not(:has(vscode-button)) {
-    padding-right: 8px;
-}
-
-.muted-text {
-    color: var(--vscode-descriptionForeground);
+.west-project-remove {
+  margin-inline-start: auto;
 }
 
 .west-yml-issues {
-    margin: 8px 0 0;
-    padding: 0;
-    list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .west-yml-issues li {
-    margin: 4px 0;
+  display: flex;
+  gap: 8px;
+  margin: 4px 0;
 }
 
 .west-yml-issues .codicon {
-    color: var(--vscode-errorForeground);
-    vertical-align: text-bottom;
+  margin-top: 1px;
+  color: var(--vscode-errorForeground);
 }
-
-.editor-actions {
-    margin-top: 10px;
-    display: flex;
-    gap: 10px;
-}
-
-/* ===================================================================
-   Action sections
-   =================================================================== */
-
-.action-section {
-    margin-bottom: 30px;
-}
-
-.action-section h3 {
-    margin: 0 0 15px 0;
-    font-size: 15px;
-    font-weight: 600;
-}
-
-/* ===================================================================
-   Choice screen (no active workspace, no specific path)
-   =================================================================== */
-
-.choice-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 18px;
-    margin-top: 15px;
-}
-
-.choice-card {
-    border: 1px solid var(--vscode-panel-border);
-    border-radius: var(--zephyr-webview-radius);
-    padding: 24px;
-    cursor: pointer;
-    background-color: var(--vscode-editor-background);
-    box-shadow: var(--zephyr-webview-surface-shadow);
-    transition:
-        border-color var(--zephyr-webview-transition-fast),
-        background-color var(--zephyr-webview-transition-fast),
-        box-shadow var(--zephyr-webview-transition-fast);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.choice-card:hover,
-.choice-card:focus-visible {
-    border-color: var(--vscode-focusBorder);
-    background-color: var(--vscode-list-hoverBackground);
-    box-shadow: var(--zephyr-webview-surface-shadow-hover);
-    outline: none;
-}
-
-.choice-card.disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-}
-
-.choice-card .choice-icon {
-    font-size: 28px;
-    line-height: 1;
-}
-
-.choice-card h4 {
-    margin: 4px 0 4px 0;
-    font-size: 15px;
-    font-weight: 600;
-}
-
-.choice-card p {
-    margin: 0;
-    font-size: 13px;
-    color: var(--vscode-descriptionForeground);
-}
-
-/* ===================================================================
-   Back button + external-directory banner
-   =================================================================== */
-
-.back-button-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
-}
-
-.external-dir-banner {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
-    margin-bottom: 16px;
-    border: 1px dashed var(--vscode-panel-border);
-    border-radius: var(--zephyr-webview-radius);
-    background-color: color-mix(in srgb, var(--vscode-textLink-foreground) 5%, var(--vscode-editor-background));
-}
-
-.external-dir-banner code {
-    font-size: 12px;
-    color: var(--vscode-foreground);
-}
-
-/* ===================================================================
-   Workspace sub-page state containers
-   Visibility is controlled in Lit (via nothing/null guards), so these
-   containers render only when the component decides to include them.
-   A small fade-in animation is applied when the "initializing" panel
-   appears to preserve the original transition feel.
-   =================================================================== */
-
-.ws-state {
-    display: block;
-}
-
-.ws-state-initializing {
-    animation: fadeIn 0.2s ease-in;
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-/* ===================================================================
-   Setup progress panel — styles inherited from webview-base.css
-   =================================================================== */
-
-/* ===================================================================
-   Header status badge — styles inherited from webview-base.css
-   =================================================================== */
-
-/* ===================================================================
-   Empty state — styles inherited from webview-base.css
-   =================================================================== */
-
-/* ===================================================================
-   Choice screen (no active workspace, no specific path)
-   =================================================================== */
-

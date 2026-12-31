@@ -16,10 +16,5 @@ limitations under the License.
 */
 
 // Zephyr IDE Setup Panel — Webview entry point
-// Registers @vscode-elements custom elements and Lit components.
 
-import '@vscode-elements/elements/dist/vscode-button/index.js';
-import '@vscode-elements/elements/dist/vscode-icon/index.js';
-
-// Import Lit components — side-effect registrations via @customElement
 import './components/setup-app';

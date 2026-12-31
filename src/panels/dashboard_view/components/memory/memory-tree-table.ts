@@ -8,6 +8,7 @@ import { panelText } from "../../../webview_shared/panel-text";
 import { html, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../../webview_shared/lit-base";
+import { renderBadge, renderIcon } from "../../../webview_shared/page-elements";
 
 import type { DashboardMemoryNode } from "../../dashboard-data";
 import {
@@ -66,6 +67,11 @@ export class MemoryTreeTable extends ZephyrLitElement {
         }
       });
     }
+  }
+
+  /** A search opens everything that leads to a match. */
+  private _isExpanded(key: string) {
+    return !!this.query || this._expanded.has(key);
   }
 
   private _toggleExpand(key: string) {
@@ -195,7 +201,7 @@ export class MemoryTreeTable extends ZephyrLitElement {
           hasChildren,
           pct: this.total > 0 ? (n.data.size * 100) / this.total : 0,
         });
-        if (hasChildren && this._expanded.has(key)) {
+        if (hasChildren && this._isExpanded(key)) {
           walk(n.children!, [...ancestors, n.data.name], depth + 1);
         }
       }
@@ -205,66 +211,49 @@ export class MemoryTreeTable extends ZephyrLitElement {
   }
 
   private _renderHeader() {
-    const arrow = (k: SortKey) => {
-      if (this._sortKey !== k) { return html`<span class="tt-sort-icon"></span>`; }
-      return html`<span class="tt-sort-icon codicon ${this._sortDir === "asc" ? "codicon-arrow-up" : "codicon-arrow-down"}"></span>`;
+    const column = (key: SortKey, label: string) => {
+      const sorted = this._sortKey === key;
+      return html`
+        <button type="button" class="tt-cell ${key === "name" ? "" : "num"}" role="columnheader"
+          aria-sort=${!sorted ? "none" : this._sortDir === "asc" ? "ascending" : "descending"} @click=${() => this._setSort(key)}>
+          ${label}${sorted ? renderIcon(this._sortDir === "asc" ? "arrow-up" : "arrow-down") : nothing}
+        </button>`;
     };
     return html`
       <div class="tt-header" role="row">
-        <button class="tt-th tt-th-name" role="columnheader" @click=${() => this._setSort("name")}>
-          ${panelText("Symbol")} ${arrow("name")}
-        </button>
-        <button class="tt-th tt-th-size" role="columnheader" @click=${() => this._setSort("size")}>
-          ${panelText("Size")} ${arrow("size")}
-        </button>
-        <button class="tt-th tt-th-pct" role="columnheader" @click=${() => this._setSort("pct")}>
-          % ${arrow("pct")}
-        </button>
-        <div class="tt-th tt-th-region" role="columnheader">${panelText("Region")}</div>
+        ${column("name", panelText("Symbol"))}
+        ${column("size", panelText("Size"))}
+        ${column("pct", "%")}
+        <div class="tt-cell" role="columnheader">${panelText("Region")}</div>
       </div>
     `;
   }
 
   private _renderRow(row: FlatRow, rows: FlatRow[]) {
-    const expanded = this._expanded.has(row.key);
+    const expanded = this._isExpanded(row.key);
     const selected = row.key === this.selectedKey;
-    const indent = row.depth * 10;
-    const tags = (row.node.data.memoryType ?? []).map(
-      (t) => html`<span class="tt-pill">${t}</span>`,
-    );
     const barW = Math.min(100, Math.max(0.4, row.pct)).toFixed(1);
     const pctLabel = row.pct < 0.1 ? "<0.1%" : `${row.pct.toFixed(1)}%`;
-    const nameHtml = highlightMatch(row.node.data.name, this.query);
+    const { name, identifier, displaySize, memoryType } = row.node.data;
+    // Without a selection, Tab goes to the first row.
+    const isTabStop = this.selectedKey && rows.some(r => r.key === this.selectedKey) ? selected : row === rows[0];
 
     return html`
-      <div
-        class="tt-row ${selected ? "is-selected" : ""}"
-        role="row"
-        tabindex=${selected ? 0 : -1}
-        data-key=${row.key}
+      <div class="tt-row ${selected ? "is-selected" : ""}" role="row" tabindex=${isTabStop ? 0 : -1} data-key=${row.key}
+        aria-expanded=${row.hasChildren ? (expanded ? "true" : "false") : nothing}
         @click=${(e: MouseEvent) => this._onRowClick(row, e)}
         @dblclick=${() => this._onRowDblClick(row)}
-        @keydown=${(e: KeyboardEvent) => this._onKeydown(e, row, rows)}
-      >
-        <div class="tt-cell tt-cell-name" style="padding-left:${indent}px">
-          ${row.hasChildren
-        ? html`<span class="tt-chevron codicon ${expanded ? "codicon-chevron-down" : "codicon-chevron-right"}" aria-hidden="true"></span>`
-        : html`<span class="tt-chevron tt-chevron-empty" aria-hidden="true"></span>`}
-          <span class="tt-name" title=${row.node.data.name}>${nameHtml}</span>
-          ${row.node.data.identifier && looksLikeSourceFile(row.node.data.identifier)
-        ? html`<span
-              class="tt-link-icon codicon codicon-go-to-file"
-              title="${panelText("Open:")} ${row.node.data.identifier}"
-              @click=${(e: MouseEvent) => this._onIconClick(e, row)}
-            ></span>`
-        : nothing}
+        @keydown=${(e: KeyboardEvent) => this._onKeydown(e, row, rows)}>
+        <div class="tt-cell tt-name" style="padding-inline-start:${10 + row.depth * 12}px">
+          <span class="tt-chevron">${row.hasChildren ? renderIcon(expanded ? "chevron-down" : "chevron-right") : nothing}</span>
+          <span class="tt-label" title=${name}>${highlightMatch(name, this.query)}</span>
+          ${identifier && looksLikeSourceFile(identifier) ? html`
+            <button type="button" class="tt-open codicon codicon-go-to-file" tabindex="-1"
+              title="${panelText("Open:")} ${identifier}" @click=${(e: MouseEvent) => this._onIconClick(e, row)}></button>` : nothing}
         </div>
-        <div class="tt-cell tt-cell-size">
-          <span class="tt-bar-wrap"><span class="tt-bar" style="width:${barW}%"></span></span>
-          <span class="tt-size">${row.node.data.displaySize}</span>
-        </div>
-        <div class="tt-cell tt-cell-pct">${pctLabel}</div>
-        <div class="tt-cell tt-cell-region">${tags.length ? tags : nothing}</div>
+        <div class="tt-cell num"><span class="tt-bar" aria-hidden="true"><span style="width:${barW}%"></span></span>${displaySize}</div>
+        <div class="tt-cell num hint">${pctLabel}</div>
+        <div class="tt-cell">${(memoryType ?? []).map(type => renderBadge(type))}</div>
       </div>
     `;
   }
@@ -276,7 +265,7 @@ export class MemoryTreeTable extends ZephyrLitElement {
         ${this._renderHeader()}
         <div class="tt-body" role="rowgroup">
           ${rows.length === 0
-        ? html`<div class="tt-empty">${panelText("No symbols match the filter.")}</div>`
+        ? html`<p class="empty-hint">${panelText("No symbols match the filter.")}</p>`
         : rows.map((r) => this._renderRow(r, rows))}
         </div>
       </div>
@@ -305,5 +294,5 @@ function highlightMatch(text: string, query: string): unknown {
   if (!query) { return text; }
   const i = text.toLowerCase().indexOf(query.toLowerCase());
   if (i === -1) { return text; }
-  return html`${text.slice(0, i)}<mark class="tt-mark">${text.slice(i, i + query.length)}</mark>${text.slice(i + query.length)}`;
+  return html`${text.slice(0, i)}<mark>${text.slice(i, i + query.length)}</mark>${text.slice(i + query.length)}`;
 }

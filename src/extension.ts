@@ -65,7 +65,7 @@ import {
   getEffectiveZephyrBase,
   syncActiveRunnerDiscoveryKey,
 } from "./utilities/utils";
-import { notifyError, notifyWarningWithActions, outputInfo, outputError, outputLine, outputCommandFailure, getDebugOutput, clearDebugOutput } from "./utilities/output";
+import { notifyError, confirmAction, confirmDeactivateWorkspace, confirmRemoveFromRegistry, notifyWarningWithActions, outputInfo, outputError, outputLine, outputCommandFailure, getDebugOutput, clearDebugOutput } from "./utilities/output";
 import * as project from "./project_utilities/project";
 import {
   buildHelper,
@@ -189,6 +189,7 @@ import {
 import { getZephyrIdeSampleProjects } from "./setup_utilities/zephyr_ide_json";
 import { isZephyrIdeJsonBeingWrittenByExtension } from "./setup_utilities/zephyr-ide-json-write-guard";
 import { stopLoggedBuilds } from "./utilities/build-log";
+import { showQuickPick } from "./utilities/multistepQuickPick";
 import { checkWindowsEnvironment, checkWindowsEnvironmentAutomatically } from "./setup_utilities/environment-check";
 import {
   installPackageManagerHeadless,
@@ -715,7 +716,7 @@ export async function activate(context: vscode.ExtensionContext) {
           const debugLabel = formatBindLabel(p.debug, getBindOverride(resolved.build, "debug"));
           const attachLabel = formatBindLabel(p.attach, getBindOverride(resolved.build, "attach"));
           const scopeNote = profileScope === "local"
-            ? `\n⚠ Local override (workspace default: ${resolved.build.activeProfile ?? "(none)"})`
+            ? `\nLocal override (workspace default: ${resolved.build.activeProfile ?? vscode.l10n.t("None")})`
             : "";
           activeRunnerDisplay.tooltip =
             `Runner Profile: ${profileName}${scopeNote}` +
@@ -732,7 +733,7 @@ export async function activate(context: vscode.ExtensionContext) {
     } else {
       activeBuildDisplay.text = ``;
       activeRunnerDisplay.text = ``;
-      activeRunnerDisplay.tooltip = vscode.l10n.t("Select Active Runner Profile");
+      activeRunnerDisplay.tooltip = vscode.l10n.t("Zephyr IDE: Set Runner Profile (Local)");
     }
     return resolved;
   }
@@ -852,36 +853,28 @@ export async function activate(context: vscode.ExtensionContext) {
     }),
     vscode.commands.registerCommand("zephyr-ide.active-view.set-runner-binding", async (item: any) => {
       const slot = resolveLocalBindSlot(item?.contextValue ?? "");
-      const LOCAL_BIND_LABEL = vscode.l10n.t("$(target)  Set Local Bind for This Action…");
-      const PROFILE_WORKSPACE_LABEL = vscode.l10n.t("$(save)  Set Runner Profile (Workspace)…");
-      const PROFILE_LOCAL_LABEL = vscode.l10n.t("$(edit)  Set Runner Profile (Local Override)…");
-      const items: vscode.QuickPickItem[] = [
-        {
-          label: LOCAL_BIND_LABEL,
-          detail: vscode.l10n.t("Pick a runner for just this action's slot, without switching profiles. Stored per-developer, never committed."),
-        },
-        {
-          label: PROFILE_WORKSPACE_LABEL,
-          detail: vscode.l10n.t("Pick a Runner Profile (bundles flash, debug, and attach) and commit it into .vscode/zephyr-ide.json — shared with the team."),
-        },
-        {
-          label: PROFILE_LOCAL_LABEL,
-          detail: vscode.l10n.t("Pick a Runner Profile (bundles flash, debug, and attach) as a per-developer override — never written to .vscode/zephyr-ide.json."),
-        },
-      ];
-      const pick = await vscode.window.showQuickPick(items, {
+      const pick = await showQuickPick({
         title: vscode.l10n.t("Set Runner Binding"),
-        placeHolder: vscode.l10n.t("What do you want to change?"),
-        ignoreFocusOut: true,
+        placeholder: vscode.l10n.t("Select what to set"),
+        items: [
+          {
+            label: vscode.l10n.t("$(target) Set Local Bind…"),
+            detail: vscode.l10n.t("Pick a runner for just this action's slot, without switching profiles. Stored per-developer, never committed."),
+            run: () => project.setLocalBind(context, wsConfig, slot),
+          },
+          {
+            label: vscode.l10n.t("$(save) Set Runner Profile (Workspace)…"),
+            detail: vscode.l10n.t("Pick a Runner Profile (bundles flash, debug, and attach) and commit it into .vscode/zephyr-ide.json — shared with the team."),
+            run: () => project.setWorkspaceActiveProfile(context, wsConfig),
+          },
+          {
+            label: vscode.l10n.t("$(edit) Set Runner Profile (Local)…"),
+            detail: vscode.l10n.t("Pick a Runner Profile (bundles flash, debug, and attach) as a per-developer override — never written to .vscode/zephyr-ide.json."),
+            run: () => project.setActiveProfile(context, wsConfig),
+          },
+        ],
       });
-      if (!pick) { return; }
-      if (pick.label === LOCAL_BIND_LABEL) {
-        await project.setLocalBind(context, wsConfig, slot);
-      } else if (pick.label === PROFILE_WORKSPACE_LABEL) {
-        await project.setWorkspaceActiveProfile(context, wsConfig);
-      } else if (pick.label === PROFILE_LOCAL_LABEL) {
-        await project.setActiveProfile(context, wsConfig);
-      }
+      await pick?.run();
     }),
     vscode.commands.registerCommand("zephyr-ide.active-view.clean-test-dirs", () => {
       const resolved = resolveActiveProject(wsConfig, { caller: "Clean Test Dirs" });
@@ -1063,12 +1056,12 @@ export async function activate(context: vscode.ExtensionContext) {
   );
 
   activeProjectDisplay = createStatusBarButton(context,
-    "zephyr-ide.set-active-project", activeProjectStatusText(wsConfig), vscode.l10n.t("Zephyr IDE Select Active Project"));
+    "zephyr-ide.set-active-project", activeProjectStatusText(wsConfig), vscode.l10n.t("Zephyr IDE: Set Active Project"));
 
   activeBuildDisplay = createStatusBarButton(context,
-    "zephyr-ide.set-active-build", ``, vscode.l10n.t("Select Active Build"));
+    "zephyr-ide.set-active-build", ``, vscode.l10n.t("Zephyr IDE: Set Active Build"));
   activeRunnerDisplay = createStatusBarButton(context,
-    "zephyr-ide.set-active-profile", ``, vscode.l10n.t("Select Active Runner Profile"));
+    "zephyr-ide.set-active-profile", ``, vscode.l10n.t("Zephyr IDE: Set Runner Profile (Local)"));
   {
     refreshStatusBar();
   }
@@ -1076,22 +1069,22 @@ export async function activate(context: vscode.ExtensionContext) {
   {
     const cfg = vscode.workspace.getConfiguration();
     if (cfg.get<boolean>("zephyr-ide.statusBar.showBuildPristine") ?? true) {
-      createStatusBarButton(context, "zephyr-ide.build-pristine", `$(debug-rerun)`, vscode.l10n.t("Zephyr IDE Build Pristine"));
+      createStatusBarButton(context, "zephyr-ide.build-pristine", `$(debug-rerun)`, vscode.l10n.t("Zephyr IDE: Build Pristine"));
     }
     if (cfg.get<boolean>("zephyr-ide.statusBar.showBuild") ?? true) {
-      createStatusBarButton(context, "zephyr-ide.build", `$(play)`, vscode.l10n.t("Zephyr IDE Build"));
+      createStatusBarButton(context, "zephyr-ide.build", `$(play)`, vscode.l10n.t("Zephyr IDE: Build"));
     }
     if (cfg.get<boolean>("zephyr-ide.statusBar.showFlash") ?? false) {
-      createStatusBarButton(context, "zephyr-ide.flash", `$(arrow-circle-up)`, vscode.l10n.t("Zephyr IDE Flash"));
+      createStatusBarButton(context, "zephyr-ide.flash", `$(zap)`, vscode.l10n.t("Zephyr IDE: Flash"));
     }
     if (cfg.get<boolean>("zephyr-ide.statusBar.showBuildFlash") ?? true) {
-      createStatusBarButton(context, "zephyr-ide.build-flash", `$(cloud-upload)`, vscode.l10n.t("Zephyr IDE Build and Flash"));
+      createStatusBarButton(context, "zephyr-ide.build-flash", `$(cloud-upload)`, vscode.l10n.t("Zephyr IDE: Build and Flash"));
     }
     if (cfg.get<boolean>("zephyr-ide.statusBar.showDebug") ?? false) {
-      createStatusBarButton(context, "zephyr-ide.debug", `$(debug-alt)`, vscode.l10n.t("Zephyr IDE Debug"));
+      createStatusBarButton(context, "zephyr-ide.debug", `$(debug-alt)`, vscode.l10n.t("Zephyr IDE: Debug"));
     }
     if (cfg.get<boolean>("zephyr-ide.statusBar.showBuildDebug") ?? true) {
-      createStatusBarButton(context, "zephyr-ide.build-debug", `$(debug-all)`, vscode.l10n.t("Zephyr IDE Build and Debug"));
+      createStatusBarButton(context, "zephyr-ide.build-debug", `$(debug-all)`, vscode.l10n.t("Zephyr IDE: Build and Debug"));
     }
   }
 
@@ -1196,7 +1189,7 @@ export async function activate(context: vscode.ExtensionContext) {
       } else if (zephyrFound) {
         void vscode.window.showWarningMessage(vscode.l10n.t("Zephyr directory detected ({0}), but no Python virtual environment was found. Set up a virtual environment, then run this command again.", setupState.zephyrDir));
       } else {
-        void vscode.window.showErrorMessage(vscode.l10n.t("Could not detect a Python virtual environment or a Zephyr install. Verify the workspace layout, or run Setup West Environment instead."));
+        void vscode.window.showErrorMessage(vscode.l10n.t("Could not detect a Python virtual environment or a Zephyr install. Verify the workspace layout, or run Set Up West Environment instead."));
       }
       return venvConfigured && zephyrFound;
     })
@@ -1212,7 +1205,7 @@ export async function activate(context: vscode.ExtensionContext) {
         extensionSetupView.updateWebView(wsConfig, globalConfig);
       } else {
         notifyError("West Init",
-          vscode.l10n.t("Run `Zephyr IDE: Setup West Environment` first.")
+          vscode.l10n.t("Run `Zephyr IDE: Set Up West Environment` first.")
         );
       }
     })
@@ -1243,11 +1236,8 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.reset-workspace", async () => {
       const workspacePath = wsConfig.activeSetupState?.setupPath ?? "the active workspace";
-      const confirm = await vscode.window.showWarningMessage(
-        vscode.l10n.t("Reset workspace at {0}? This marks it as uninitialized. Files on disk (including .west/) are preserved.", workspacePath),
-        vscode.l10n.t("Reset")
-      );
-      if (confirm !== vscode.l10n.t("Reset")) { return; }
+      if (!await confirmAction(vscode.l10n.t("Reset workspace at {0}?", workspacePath), vscode.l10n.t("Reset"),
+        vscode.l10n.t("This marks it as uninitialized. Files on disk (including .west/) are preserved."))) { return; }
       await clearWorkspaceState(context, wsConfig, globalConfig);
       // After a workspace reset, re-check the toolchains directory so the SDK
       // state reflects whatever is actually on disk.
@@ -1264,11 +1254,7 @@ export async function activate(context: vscode.ExtensionContext) {
   // any workspace, so the Initial Setup options re-appear.
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.deactivate-workspace", async () => {
-      const confirm = await vscode.window.showWarningMessage(
-        vscode.l10n.t("Deactivate this workspace? The folder will no longer be bound to a Zephyr workspace. The workspace itself (including .west/) is kept."),
-        vscode.l10n.t("Deactivate")
-      );
-      if (confirm !== vscode.l10n.t("Deactivate")) { return; }
+      if (!await confirmDeactivateWorkspace()) { return; }
       await clearSetupState(context, wsConfig);
       void vscode.commands.executeCommand("zephyr-ide.update-web-view");
     })
@@ -1278,11 +1264,8 @@ export async function activate(context: vscode.ExtensionContext) {
   // without touching `initialized`. Then trigger the west setup flow again.
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.rerun-west-setup", async () => {
-      const confirm = await vscode.window.showWarningMessage(
-        vscode.l10n.t("Re-run west setup? This clears the python environment and west-update state, then re-runs setup. The workspace stays initialized."),
-        vscode.l10n.t("Re-run")
-      );
-      if (confirm !== vscode.l10n.t("Re-run")) { return; }
+      if (!await confirmAction(vscode.l10n.t("Re-run west setup?"), vscode.l10n.t("Re-run"),
+        vscode.l10n.t("This clears the python environment and west-update state, then re-runs setup. The workspace stays initialized."))) { return; }
       await clearWorkspaceReadiness(context, wsConfig, globalConfig);
       await vscode.commands.executeCommand("zephyr-ide.setup-west-environment");
       void vscode.commands.executeCommand("zephyr-ide.update-web-view");
@@ -1298,11 +1281,7 @@ export async function activate(context: vscode.ExtensionContext) {
         void vscode.window.showInformationMessage(vscode.l10n.t("No active workspace to unregister."));
         return;
       }
-      const confirm = await vscode.window.showWarningMessage(
-        vscode.l10n.t("Unregister workspace at {0}? It will be removed from Zephyr IDE's registry. Files on disk are not deleted.", activePath),
-        vscode.l10n.t("Unregister")
-      );
-      if (confirm !== vscode.l10n.t("Unregister")) { return; }
+      if (!await confirmRemoveFromRegistry(activePath)) { return; }
       if (globalConfig.setupStateDictionary && globalConfig.setupStateDictionary[activePath]) {
         delete globalConfig.setupStateDictionary[activePath];
         await setGlobalState(context, globalConfig);
@@ -1314,12 +1293,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.clear-projects", async () => {
-      const selection = await vscode.window.showWarningMessage(
-        vscode.l10n.t("Are you sure you want to clear all projects?"),
-        vscode.l10n.t("Yes"),
-        vscode.l10n.t("Cancel")
-      );
-      if (selection !== vscode.l10n.t("Yes")) {
+      if (!await confirmAction(vscode.l10n.t("Remove all projects from this workspace?"), vscode.l10n.t("Remove"), vscode.l10n.t("Their files stay on disk."))) {
         return;
       }
       wsConfig.projects = {};
@@ -1486,6 +1460,7 @@ export async function activate(context: vscode.ExtensionContext) {
   registerCommandWithRefresh(context, "zephyr-ide.reconfigure-active-test", async () => {
     const resolved = resolveActiveProject(wsConfig, { caller: "Reconfigure Test" });
     if (resolved) {
+      if (!project.getResolvedTestConfig(wsConfig, resolved)) { await project.setActiveTest(context, wsConfig); }
       const activeTest = project.getResolvedTestConfig(wsConfig, resolved);
       if (activeTest) {
         await reconfigureTest(activeTest);
@@ -1542,13 +1517,17 @@ export async function activate(context: vscode.ExtensionContext) {
       );
       return;
     }
-    const items = domains.map(d => ({ label: d.name, description: d.buildDir }));
-    const picked = await vscode.window.showQuickPick(items, {
-      placeHolder: vscode.l10n.t("Select sysbuild image to use for flash/debug"),
-      ignoreFocusOut: true,
+    const bs = wsConfig.projectStates[resolved.projectName]?.buildStates[resolved.buildName];
+    const items = domains.map(d => ({
+      label: d.name, detail: d.buildDir, description: d.name === bs?.sysbuildImage ? vscode.l10n.t("current") : undefined,
+    }));
+    const picked = await showQuickPick({
+      title: vscode.l10n.t("Set Sysbuild Image"),
+      placeholder: vscode.l10n.t("Select the image to flash and debug"),
+      items,
+      activeItem: items.find(item => item.description),
     });
     if (!picked) { return; }
-    const bs = wsConfig.projectStates[resolved.projectName]?.buildStates[resolved.buildName];
     if (bs) {
       bs.sysbuildImage = picked.label;
       await setWorkspaceState(context, wsConfig);
@@ -1960,7 +1939,7 @@ export async function activate(context: vscode.ExtensionContext) {
               defaultUri,
               filters: { "Kconfig fragment": ["conf"] },
               saveLabel: vscode.l10n.t("Save Kconfig Fragment"),
-              title: vscode.l10n.t("Save Kconfig fragment (attached to {0})", scope),
+              title: vscode.l10n.t("Save Kconfig Fragment (attached to {0})", scope),
             });
             if (!target) { return undefined; }
             await writeFragment(target.fsPath);
@@ -2360,7 +2339,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand("zephyr-ide.run-zephyr-ide-commands", async () => {
-      return await runZephyrIdeCommandsInteractive(wsConfig, context);
+      return await runZephyrIdeCommandsInteractive(wsConfig, context, true);
     })
   );
 

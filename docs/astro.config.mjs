@@ -40,7 +40,7 @@ export default defineConfig({
           label: 'Getting Started',
           items: [
             { label: 'Installation', slug: 'getting-started/installation' },
-            { label: 'Setup Panel', slug: 'getting-started/setup-panel' },
+            { label: 'Overview Panel', slug: 'getting-started/setup-panel' },
             { label: 'Host Tools Installation', slug: 'getting-started/host-tools' },
             {
               label: 'Workspace Configuration',

@@ -21,6 +21,8 @@ import { customElement, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
 import { formatOptions, optionPresets, parseOptions } from "../cortex-debug-options";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderBadge, renderEmptyState, renderIcon, renderLoading, renderPageHeader } from "../../webview_shared/page-elements";
+import { renderTextList } from "../../webview_shared/text-list";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -31,9 +33,10 @@ type BindKind = "auto" | "west-flash" | "launch" | "cortex-debug" | "west-debug"
 /** How a debug slot starts its session. */
 type DebugMethod = Exclude<BindKind, "west-flash">;
 type DebugSlot = "buildDebug" | "debug" | "attach";
+type Slot = "flash" | DebugSlot;
 const DEBUG_SLOTS: DebugSlot[] = ["buildDebug", "debug", "attach"];
 
-/** Whether cortex-debug options have an effect. A Build & Debug slot on "auto" uses the Debug slot instead. */
+/** Whether cortex-debug options have an effect. A Build and Debug slot on "auto" uses the Debug slot instead. */
 const hasOptions = (slot: DebugSlot, method: DebugMethod) => method !== "launch" && !(slot === "buildDebug" && method === "auto");
 
 interface ProfileBind {
@@ -225,8 +228,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
     this.vscodeApi.postMessage({ command: "duplicateProfile", scope, name });
   }
 
-  private _openBuildDebugSetting(e: Event) {
-    e.preventDefault();
+  private _openBuildDebugSetting() {
     this.postCommand("openBuildDebugSetting");
   }
 
@@ -258,12 +260,19 @@ export class RunnerProfileApp extends ZephyrLitElement {
     this._updateDraft(scope, originalName, (p) => ({ ...p, name: value }));
   }
 
-  private _onFlashSelectChange(scope: Scope, originalName: string, e: Event) {
-    const [kind, runner] = stringFromEvent(e).split(":");
-    this._updateDraft(scope, originalName, (p) => ({
-      ...p,
-      flash: kind === "west-flash" ? { kind, runner, extraArgs: p.flash.extraArgs ?? [] } : { kind: "auto" },
-    }));
+  private _onFlashMethodChange(scope: Scope, originalName: string, e: Event) {
+    const kind = stringFromEvent(e);
+    this._updateDraft(scope, originalName, (p) => {
+      if (p.flash.kind === kind) { return p; }
+      const runners = this._runnersFor("west-flash");
+      const runner = runners.find(name => name === this._data!.activeBuildRunners?.flash) ?? runners[0];
+      return { ...p, flash: kind === "west-flash" ? { kind, runner, extraArgs: [] } : { kind: "auto" } };
+    });
+  }
+
+  private _onFlashRunnerChange(scope: Scope, originalName: string, e: Event) {
+    const runner = stringFromEvent(e);
+    this._updateDraft(scope, originalName, (p) => ({ ...p, flash: { ...p.flash, runner } }));
   }
 
   private _onDebugMethodChange(scope: Scope, originalName: string, slot: DebugSlot, e: Event) {
@@ -298,19 +307,18 @@ export class RunnerProfileApp extends ZephyrLitElement {
     });
   }
 
-
   // -- cortex-debug options --
 
   private _setOptionText(scope: Scope, originalName: string, slot: DebugSlot, text: string | undefined) {
     const next = new Map(this._optionTexts);
-    const key = this._argPickerKey(scope, originalName, slot);
+    const key = this._slotKey(scope, originalName, slot);
     if (text === undefined) { next.delete(key); } else { next.set(key, text); }
     this._optionTexts = next;
   }
 
   private _hasOptionErrors(scope: Scope, originalName: string): boolean {
     return DEBUG_SLOTS.some(slot => {
-      const text = this._optionTexts.get(this._argPickerKey(scope, originalName, slot));
+      const text = this._optionTexts.get(this._slotKey(scope, originalName, slot));
       return text !== undefined && "error" in parseOptions(text, this._data!.reservedOptions);
     });
   }
@@ -360,7 +368,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
 
   private _renderOptions(scope: Scope, originalName: string, slot: DebugSlot, bind: ProfileBind) {
     const options = bind.cortexDebugOptions ?? {};
-    const typed = this._optionTexts.get(this._argPickerKey(scope, originalName, slot));
+    const typed = this._optionTexts.get(this._slotKey(scope, originalName, slot));
     const text = typed ?? formatOptions(options);
     const parsed = parseOptions(text, this._data!.reservedOptions);
     const error = "error" in parsed ? parsed.error : undefined;
@@ -368,27 +376,24 @@ export class RunnerProfileApp extends ZephyrLitElement {
     const label = panelText("Options");
 
     return html`
-      <div class="slot-secondary-select">
-        <span class="slot-secondary-label">${label}</span>
-        <vscode-single-select class="profile-slot-select slot-secondary-dropdown" label=${label} ?disabled=${!!error}
-          @change=${(e: Event) => this._onAddOption(scope, originalName, slot, bind, e)}>
+      ${this._renderField(label, html`
+        <vscode-single-select label=${label} ?disabled=${!!error} @change=${(e: Event) => this._onAddOption(scope, originalName, slot, bind, e)}>
           <vscode-option value="" selected>${panelText("Add an option…")}</vscode-option>
           ${optionPresets(slot, bind.runner).map(preset => html`
             <vscode-option value=${preset.id} description=${preset.description} ?disabled=${preset.id in options}>${preset.label}</vscode-option>`)}
           <vscode-option value="json" description=${panelText("Type any cortex-debug setting as JSON.")} ?disabled=${isShown}>${panelText("Other")}</vscode-option>
-        </vscode-single-select>
-      </div>
+        </vscode-single-select>`)}
       ${isShown ? html`
         <vscode-textarea class="options-editor" monospace resize="vertical" label=${panelText("cortex-debug options as JSON")}
           rows=${Math.min(text.split("\n").length + 2, 20)} ?invalid=${!!error} .value=${live(text)}
           @input=${(e: Event) => this._onOptionsInput(scope, originalName, slot, e)}
           @change=${(e: Event) => this._onOptionsChange(scope, originalName, slot, e)}></vscode-textarea>` : nothing}
-      ${error ? html`<span class="options-error" role="alert">${error}</span>` : nothing}
-      ${"swoConfig" in options ? html`<span class="scope-section-hint">${panelParts(
-      panelText("The build needs {0} and an SWO speed that your probe supports, for example {1}."),
-      html`<code>CONFIG_LOG_BACKEND_SWO=y</code>`, html`<code>CONFIG_LOG_BACKEND_SWO_FREQ_HZ=2000000</code>`)}</span>` : nothing}
+      ${error ? html`<p class="hint-error" role="alert">${error}</p>` : nothing}
+      ${"swoConfig" in options ? html`<p class="hint">${panelParts(
+        panelText("The build needs {0} and an SWO speed that your probe supports, for example {1}."),
+        html`<code>CONFIG_LOG_BACKEND_SWO=y</code>`, html`<code>CONFIG_LOG_BACKEND_SWO_FREQ_HZ=2000000</code>`)}</p>` : nothing}
       ${bind.runner === "external" && !("gdbTarget" in options)
-        ? html`<span class="no-launch-warning">${panelText("Start the GDB server yourself, and add its address as an option.")}</span>` : nothing}`;
+        ? html`<p class="hint-warning">${panelText("Start the GDB server yourself, and add its address as an option.")}</p>` : nothing}`;
   }
 
   private _onLaunchConfigChange(scope: Scope, originalName: string, slot: DebugSlot, e: Event) {
@@ -396,79 +401,38 @@ export class RunnerProfileApp extends ZephyrLitElement {
     this._updateDraft(scope, originalName, (p) => ({ ...p, [slot]: { kind: "launch", name } }));
   }
 
-  private _runnersFor(kind: DebugMethod): string[] {
+  private _runnersFor(kind: BindKind): string[] {
     const d = this._data!;
+    if (kind === "west-flash") { return d.knownRunners.length ? d.knownRunners : ["openocd"]; }
     if (kind === "west-debug") { return d.knownWestDebugRunners; }
     return d.knownCortexDebugRunners.length ? d.knownCortexDebugRunners : ["openocd"];
   }
 
-  private _onArgItemChange(
-    scope: Scope, originalName: string,
-    slot: "flash" | "buildDebug" | "debug" | "attach", index: number, e: Event,
-  ) {
-    const value = stringFromEvent(e);
+  private _updateArgs(scope: Scope, originalName: string, slot: Slot, change: (args: string[]) => void) {
     this._updateDraft(scope, originalName, (p) => {
       const current: ProfileBind = p[slot] ?? { kind: "auto" };
-      const args = [...(current.extraArgs ?? [])];
-      if (value.trim()) {
-        args[index] = value.trim();
-      } else {
-        args.splice(index, 1);
-      }
-      return { ...p, [slot]: { ...current, extraArgs: args } };
+      const extraArgs = [...(current.extraArgs ?? [])];
+      change(extraArgs);
+      return { ...p, [slot]: { ...current, extraArgs } };
     });
   }
 
-  private _onArgItemDelete(
-    scope: Scope, originalName: string,
-    slot: "flash" | "buildDebug" | "debug" | "attach", index: number,
-  ) {
-    this._updateDraft(scope, originalName, (p) => {
-      const current: ProfileBind = p[slot] ?? { kind: "auto" };
-      const args = [...(current.extraArgs ?? [])];
-      args.splice(index, 1);
-      return { ...p, [slot]: { ...current, extraArgs: args } };
-    });
-  }
-
-  private _onNewArgCommit(
-    scope: Scope, originalName: string,
-    slot: "flash" | "buildDebug" | "debug" | "attach", e: Event,
-  ) {
-    const value = stringFromEvent(e).trim();
-    if (!value) { return; }
-    this._updateDraft(scope, originalName, (p) => {
-      const current: ProfileBind = p[slot] ?? { kind: "auto" };
-      const args = [...(current.extraArgs ?? [])];
-      args.push(value);
-      return { ...p, [slot]: { ...current, extraArgs: args } };
-    });
-  }
-
-  // -- Arg picker helpers --
-
-  private _argPickerKey(scope: Scope, originalName: string, slot: string): string {
+  /** Identifies a slot of a profile, for the state that is kept per slot. */
+  private _slotKey(scope: Scope, originalName: string, slot: string): string {
     return `${scope}:${originalName}:${slot}`;
   }
 
   private _toggleVarHelp(scope: Scope, originalName: string, slot: string) {
-    const key = this._argPickerKey(scope, originalName, slot);
+    const key = this._slotKey(scope, originalName, slot);
     const next = new Set(this._showVarHelp);
     if (next.has(key)) { next.delete(key); } else { next.add(key); }
     this._showVarHelp = next;
   }
 
-  private _closeVarHelp(scope: Scope, originalName: string, slot: string) {
-    const key = this._argPickerKey(scope, originalName, slot);
-    const next = new Set(this._showVarHelp);
-    next.delete(key);
-    this._showVarHelp = next;
-  }
-
   private _copySlot(
     scope: Scope, originalName: string,
-    fromSlot: "flash" | "buildDebug" | "debug" | "attach",
-    toSlot: "flash" | "buildDebug" | "debug" | "attach",
+    fromSlot: Slot,
+    toSlot: Slot,
     draft: Profile,
   ) {
     const sourceBind = (draft[fromSlot] as ProfileBind | undefined) ?? { kind: "auto" as const };
@@ -481,7 +445,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
 
   private _onRttToggle(
     scope: Scope, originalName: string,
-    slot: "flash" | "buildDebug" | "debug" | "attach",
+    slot: Slot,
     checked: boolean,
   ) {
     this._updateDraft(scope, originalName, (p) => {
@@ -498,7 +462,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
 
   private _onProbeChange(
     scope: Scope, originalName: string,
-    slot: "flash" | "buildDebug" | "debug" | "attach",
+    slot: Slot,
     e: Event,
   ) {
     const value = stringFromEvent(e);
@@ -513,403 +477,269 @@ export class RunnerProfileApp extends ZephyrLitElement {
     });
   }
 
-  private _renderVarHelpPanel(scope: Scope, originalName: string, slot: string) {
+  private _renderVariableHelp() {
     return html`
-      <div class="var-help-panel">
-        <div class="arg-picker-header">
-          <span>${panelText("Available variable substitutions")}</span>
-          <vscode-button icon-only icon="close"
-            @click=${() => this._closeVarHelp(scope, originalName, slot)}>
-          </vscode-button>
-        </div>
-        <table class="var-help-table">
-          <thead><tr><th>${panelText("Expression")}</th><th>${panelText("Resolves to")}</th></tr></thead>
-          <tbody>
-            <tr><td><code>\${workspaceFolder}</code></td><td>${panelText("Workspace root path")}</td></tr>
-            <tr><td><code>\${buildFolder}</code></td><td>${panelText("Build output directory")}</td></tr>
-            <tr><td><code>\${board}</code></td><td>${panelParts(panelText("Board name (e.g. {0})"), html`<code>nucleo_f401re</code>`)}</td></tr>
-            <tr><td><code>\${boardRevision}</code></td><td>${panelParts(panelText("Board revision, or {0} when not set"), html`<code>""</code>`)}</td></tr>
-            <tr><td><code>\${project}</code></td><td>${panelText("Project name")}</td></tr>
-            <tr><td><code>\${build}</code></td><td>${panelText("Build configuration name")}</td></tr>
-            <tr><td><code>\${buildvar:<em>key</em>}</code></td><td>${panelParts(panelText("Per-build custom variable ({0})"), html`<code>BuildConfig.customVars</code>`)}</td></tr>
-            <tr><td><code>\${projectvar:<em>key</em>}</code></td><td>${panelParts(panelText("Per-project custom variable ({0})"), html`<code>ProjectConfig.customVars</code>`)}</td></tr>
-            <tr><td><code>\${cmake:<em>VAR</em>}</code></td><td>${panelParts(panelText("Value from {0} (case-insensitive)"), html`<code>CMakeCache.txt</code>`)}</td></tr>
-            <tr><td><code>\${kconfig:<em>VAR</em>}</code></td><td>${panelParts(panelText("Kconfig value from {0} (strings unquoted; {1} prefix optional)"), html`<code>zephyr/.config</code>`, html`<code>CONFIG_</code>`)}</td></tr>
-            <tr><td><code>\${env:<em>VAR</em>}</code></td><td>${panelParts(panelText("{0} value, or {1} when unset"), html`<code>process.env</code>`, html`<code>""</code>`)}</td></tr>
-            <tr><td><code>\${config:<em>some.key</em>}</code></td><td>${panelText("VS Code workspace/user configuration value")}</td></tr>
-            <tr class="var-help-row-muted"><td><em>${panelText("anything else")}</em></td><td>${panelText("Left unchanged (VS Code resolves later)")}</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <table class="data-table">
+        <thead><tr><th>${panelText("Expression")}</th><th>${panelText("Resolves to")}</th></tr></thead>
+        <tbody>
+          <tr><td><code>\${workspaceFolder}</code></td><td>${panelText("Workspace root path")}</td></tr>
+          <tr><td><code>\${buildFolder}</code></td><td>${panelText("Build output directory")}</td></tr>
+          <tr><td><code>\${board}</code></td><td>${panelParts(panelText("Board name (e.g. {0})"), html`<code>nucleo_f401re</code>`)}</td></tr>
+          <tr><td><code>\${boardRevision}</code></td><td>${panelParts(panelText("Board revision, or {0} when not set"), html`<code>""</code>`)}</td></tr>
+          <tr><td><code>\${project}</code></td><td>${panelText("Project name")}</td></tr>
+          <tr><td><code>\${build}</code></td><td>${panelText("Build configuration name")}</td></tr>
+          <tr><td><code>\${buildvar:<em>key</em>}</code></td><td>${panelParts(panelText("Per-build custom variable ({0})"), html`<code>BuildConfig.customVars</code>`)}</td></tr>
+          <tr><td><code>\${projectvar:<em>key</em>}</code></td><td>${panelParts(panelText("Per-project custom variable ({0})"), html`<code>ProjectConfig.customVars</code>`)}</td></tr>
+          <tr><td><code>\${cmake:<em>VAR</em>}</code></td><td>${panelParts(panelText("Value from {0} (case-insensitive)"), html`<code>CMakeCache.txt</code>`)}</td></tr>
+          <tr><td><code>\${kconfig:<em>VAR</em>}</code></td><td>${panelParts(panelText("Kconfig value from {0} (strings unquoted; {1} prefix optional)"), html`<code>zephyr/.config</code>`, html`<code>CONFIG_</code>`)}</td></tr>
+          <tr><td><code>\${env:<em>VAR</em>}</code></td><td>${panelParts(panelText("{0} value, or {1} when unset"), html`<code>process.env</code>`, html`<code>""</code>`)}</td></tr>
+          <tr><td><code>\${config:<em>some.key</em>}</code></td><td>${panelText("VS Code workspace/user configuration value")}</td></tr>
+          <tr><td>${panelText("anything else")}</td><td>${panelText("Left unchanged (VS Code resolves later)")}</td></tr>
+        </tbody>
+      </table>
     `;
   }
 
-  /** Render per-arg rows + add-argument row for west-flash / west-debug binds. */
-  private _renderArgEditor(
-    scope: Scope, originalName: string,
-    slot: "flash" | "buildDebug" | "debug" | "attach",
-    bind: ProfileBind,
-    _currentRunner: string,
-  ) {
-    const key = this._argPickerKey(scope, originalName, slot);
-    const varHelpOpen = this._showVarHelp.has(key);
-    const allArgs = bind.extraArgs ?? [];
-
+  /** The extra arguments of a west-flash / west-debug bind. */
+  private _renderArgEditor(scope: Scope, originalName: string, slot: Slot, bind: ProfileBind) {
+    const varHelpOpen = this._showVarHelp.has(this._slotKey(scope, originalName, slot));
     return html`
-      <div class="arg-editor">
-        ${allArgs.map((arg, realIdx) => html`
-          <div class="arg-row">
-            <vscode-textfield class="arg-row-input"
-              .value=${arg}
-              placeholder="${panelText("argument")}"
-              @change=${(e: Event) => this._onArgItemChange(scope, originalName, slot, realIdx, e)}>
-            </vscode-textfield>
-            <vscode-button icon-only icon="close"
-              title="${panelText("Remove argument")}"
-              @click=${() => this._onArgItemDelete(scope, originalName, slot, realIdx)}>
-            </vscode-button>
-          </div>
-        `)}
-        <div class="arg-row arg-row-new">
-          <vscode-textfield class="arg-row-input"
-            .value=${""}
-            placeholder="${panelText("Add argument…")}"
-            @change=${(e: Event) => this._onNewArgCommit(scope, originalName, slot, e)}>
-          </vscode-textfield>
-          <vscode-button icon-only icon="question"
-            title="${panelText("Variable substitution reference")}"
-            @click=${() => this._toggleVarHelp(scope, originalName, slot)}>
-          </vscode-button>
-        </div>
-        ${varHelpOpen ? this._renderVarHelpPanel(scope, originalName, slot) : nothing}
-      </div>
+      ${renderTextList({
+        label: panelText("argument"),
+        placeholder: panelText("Add argument…"),
+        values: bind.extraArgs ?? [],
+        onChange: (index, value) => this._updateArgs(scope, originalName, slot, args => value ? args.splice(index, 1, value) : args.splice(index, 1)),
+        onAdd: value => this._updateArgs(scope, originalName, slot, args => args.push(value)),
+      })}
+      <button type="button" class="link-button hint" aria-expanded=${varHelpOpen ? "true" : "false"}
+        @click=${() => this._toggleVarHelp(scope, originalName, slot)}>${panelText("Variable help")}</button>
+      ${varHelpOpen ? this._renderVariableHelp() : nothing}
     `;
   }
 
-  /** Render RTT checkbox + probe dropdown for a cortex-debug bind. */
-  private _renderCortexDebugOptions(
-    scope: Scope, originalName: string,
-    slot: "flash" | "buildDebug" | "debug" | "attach",
-    bind: ProfileBind,
-  ) {
-    if (bind.kind !== "cortex-debug" || !bind.runner) { return nothing; }
-    const runner = bind.runner;
-    const rttEnabled = bind.enableRtt === true;
+  /** RTT checkbox + probe dropdown of a cortex-debug bind. */
+  private _renderCortexDebugOptions(scope: Scope, originalName: string, slot: DebugSlot, bind: ProfileBind) {
+    const runner = bind.runner!;
     const currentProbe = bind.probe ?? "";
-    const probeCfgs = RUNNER_SECONDARY_SELECTS[runner];
-    const isCustomProbe = !!currentProbe && probeCfgs && !probeCfgs[0].options.some(o => o.value === currentProbe);
-
     return html`
-      <div class="arg-editor">
-        ${RTT_CAPABLE_RUNNERS.has(runner) ? html`
-        <div class="arg-row arg-row--rtt">
-          <vscode-checkbox
-            ?checked=${rttEnabled}
-            @change=${(e: Event) => this._onRttToggle(scope, originalName, slot, (e.target as HTMLInputElement).checked)}>
-            ${panelText("Enable RTT")}
-          </vscode-checkbox>
-        </div>
-        ${rttEnabled ? html`<span class="scope-section-hint">${panelParts(
-      panelText("Shows RTT output in a terminal while debugging. The build needs {0}."), html`<code>CONFIG_USE_SEGGER_RTT=y</code>`)}</span>` : nothing}` : nothing}
-        ${probeCfgs ? probeCfgs.map(cfg => html`
-          <div class="slot-secondary-select">
-            <span class="slot-secondary-label" title=${cfg.hint}>
-              ${cfg.label}
-              ${cfg.required && !currentProbe
-          ? html`<i class="codicon codicon-warning slot-secondary-req-icon"></i>`
-          : nothing}
-            </span>
-            <vscode-single-select class="profile-slot-select slot-secondary-dropdown"
-              .value=${currentProbe}
-              @change=${(e: Event) => this._onProbeChange(scope, originalName, slot, e)}>
-              <vscode-option value="" ?selected=${!currentProbe}>${cfg.placeholder}</vscode-option>
-              ${cfg.options.map(o => html`
-                <vscode-option
-                  value=${o.value}
-                  ?selected=${currentProbe === o.value}
-                  title=${o.description ?? o.label}>${o.label}</vscode-option>
-              `)}
-              ${isCustomProbe ? html`
-                <vscode-option value=${currentProbe} ?selected=${true}>${currentProbe} ${panelText("(custom)")}</vscode-option>
-              ` : nothing}
-            </vscode-single-select>
-          </div>
-        `) : nothing}
-      </div>
+      ${RTT_CAPABLE_RUNNERS.has(runner) ? html`
+        <vscode-checkbox .checked=${live(bind.enableRtt === true)}
+          @change=${(e: Event) => this._onRttToggle(scope, originalName, slot, (e.target as HTMLInputElement).checked)}>
+          ${panelText("Enable RTT")}
+        </vscode-checkbox>
+        ${bind.enableRtt ? html`<p class="hint">${panelParts(
+          panelText("Shows RTT output in a terminal while debugging. The build needs {0}."), html`<code>CONFIG_USE_SEGGER_RTT=y</code>`)}</p>` : nothing}` : nothing}
+      ${(RUNNER_SECONDARY_SELECTS[runner] ?? []).map(cfg => html`
+        ${this._renderSelect(cfg.label, currentProbe, e => this._onProbeChange(scope, originalName, slot, e), html`
+          <vscode-option value="" ?selected=${!currentProbe}>${cfg.placeholder}</vscode-option>
+          ${cfg.options.map(o => html`
+            <vscode-option value=${o.value} description=${o.description ?? ""} ?selected=${currentProbe === o.value}>${o.label}</vscode-option>`)}
+          ${currentProbe && !cfg.options.some(o => o.value === currentProbe) ? html`
+            <vscode-option value=${currentProbe} selected>${currentProbe} ${panelText("(custom)")}</vscode-option>` : nothing}`)}
+        <p class=${cfg.required && !currentProbe ? "hint-warning" : "hint"}>${cfg.hint}</p>`)}
     `;
   }
 
   // -- Render --
 
   render() {
-    if (!this._data) {
-      return html`<div class="panel-container"><p>${panelText("Loading…")}</p></div>`;
-    }
     const d = this._data;
-
     return html`
-      <div class="panel-container">
-        <div class="page-header">
-          <div>
-            <h1 class="page-title">
-              <i class="codicon codicon-debug-alt-small"></i> ${panelText("Runner Profiles")}
-            </h1>
-            <p class="page-subtitle">
-              ${d.separateBuildDebugProfile
-            ? panelParts(panelText("Reusable bundles of {0}, {1}, {2}, and {3} binds."),
-              html`<strong>${panelText("flash")}</strong>`, html`<strong>${panelText("build & debug")}</strong>`,
-              html`<strong>${panelText("debug")}</strong>`, html`<strong>${panelText("attach")}</strong>`)
-            : panelParts(panelText("Reusable bundles of {0}, {1}, and {2} binds."),
-              html`<strong>${panelText("flash")}</strong>`, html`<strong>${panelText("debug")}</strong>`, html`<strong>${panelText("attach")}</strong>`)}
-              ${panelParts(panelText("Workspace profiles live in {0}; user profiles live in the {1} setting. Workspace overrides user on name collision."),
-                html`<code>.vscode/zephyr-ide.json</code>`, html`<code>zephyr-ide.runnerProfiles</code>`)}
-              ${d.separateBuildDebugProfile ? nothing : html`
-                <br><span class="scope-section-hint">${panelParts(panelText("Tip: enable {0} to configure Build & Debug separately from Debug."),
-                  html`<a href="#" @click=${this._openBuildDebugSetting}>zephyr-ide.separateBuildDebugProfile</a>`)}</span>`}
-            </p>
-          </div>
-        </div>
-
-        ${d.activeProfileName || d.activeBuildLabel
-        ? html`
-              <div class="active-build-banner">
-                <i class="codicon codicon-pin"></i>
-                <span>
-                  ${d.activeBuildLabel
-            ? html`${panelText("Active build:")} <strong>${d.activeBuildLabel}</strong>`
-            : html`${panelText("No active build")}`}
-                  ${d.activeProfileName
-            ? html` ${panelText("— using profile")} <strong>${d.activeProfileName}</strong>${d.activeProfileScope === "local"
-              ? html` <span class="scope-local-badge" title="${panelText("Local override — not committed to zephyr-ide.json")}">${panelText("(local)")}</span>`
-              : nothing}`
-            : html` ${panelText("—")} <em>${panelText("no profile selected (auto / runners.yaml defaults)")}</em>`}
-                </span>
-                <vscode-button secondary icon="settings-gear"
-                  @click=${() => this._onSelectActiveProfile()}
-                  ?disabled=${!d.activeBuildLabel}>
-                  ${panelText("Change active profile")}
-                </vscode-button>
-                ${d.activeProfileName
-            ? html`<vscode-button icon-only icon="close"
-                title="${panelText("Clear active profile (revert to runners.yaml defaults)")}"
-                @click=${() => this._onClearActiveBuildProfile()}></vscode-button>`
-            : nothing}
-                ${d.activeProfileScope === "local"
-            ? html`
-                    <vscode-button icon-only icon="save"
-                      title="${panelText("Save local override to workspace (.vscode/zephyr-ide.json)")}"
-                      @click=${() => this._onSaveActiveProfileToWorkspace()}></vscode-button>
-                    <vscode-button icon-only icon="discard"
-                      title="${panelText("Reset to workspace default (discard local override)")}"
-                      @click=${() => this._onResetActiveProfileToWorkspace()}></vscode-button>`
-            : nothing}
-                <vscode-button secondary icon="json"
-                  title="${panelText("See what Debug and Attach start for this build, without starting it")}"
-                  @click=${() => this.vscodeApi.postMessage({ command: "showDebugConfig" })}
-                  ?disabled=${!d.activeBuildLabel}>
-                  ${panelText("Show debug configuration")}
-                </vscode-button>
-              </div>`
-        : nothing}
-
-        ${this._renderScope("workspace", d.workspaceProfiles)}
-        ${this._renderScope("user", d.userProfiles)}
+      <div class="container">
+        ${renderPageHeader({
+          title: panelText("Runner Profiles"),
+          onOverview: () => this.postCommand("openSetupPanel"),
+          subtitle: d ? this._renderSubtitle(d) : undefined,
+        })}
+        ${d ? html`
+          ${this._renderActiveBuild(d)}
+          ${this._renderScope("workspace", d.workspaceProfiles)}
+          ${this._renderScope("user", d.userProfiles)}` : renderLoading()}
       </div>
     `;
   }
 
-  private _renderScope(scope: Scope, profiles: Profile[]) {
-    const d = this._data!;
-    if (scope === "workspace" && !d.hasWorkspace) {
-      return html`
-        <section class="scope-section">
-          <div class="scope-section-header">
-            <h2 class="scope-section-title">
-              <i class="codicon codicon-folder"></i> ${panelText("Workspace")}
-            </h2>
-            <span class="scope-section-hint">${panelText("Open a workspace to add workspace-scoped profiles.")}</span>
+  private _renderSubtitle(d: PanelData) {
+    const [flash, buildDebug, debug, attach] = [panelText("flash"), panelText("build & debug"), panelText("debug"), panelText("attach")]
+      .map(name => html`<strong>${name}</strong>`);
+    return html`
+      ${d.separateBuildDebugProfile
+        ? panelParts(panelText("Reusable bundles of {0}, {1}, {2}, and {3} binds."), flash, buildDebug, debug, attach)
+        : panelParts(panelText("Reusable bundles of {0}, {1}, and {2} binds."), flash, debug, attach)}
+      ${panelText("A workspace profile replaces a user profile with the same name.")}
+      ${d.separateBuildDebugProfile ? nothing : panelParts(panelText("Tip: enable {0} to configure Build and Debug separately from Debug."),
+        html`<button type="button" class="link-button" @click=${() => this._openBuildDebugSetting()}>zephyr-ide.separateBuildDebugProfile</button>`)}`;
+  }
+
+  /** The build that Flash and Debug use now, and its profile. */
+  private _renderActiveBuild(d: PanelData) {
+    if (!d.activeBuildLabel) { return nothing; }
+    return html`
+      <section class="card card-flush">
+        <div class="card-header">
+          <h2 class="card-title">${renderIcon("tools")}${d.activeBuildLabel}${renderBadge(panelText("Active"), "info")}</h2>
+          <div class="button-row">
+            <vscode-button secondary icon="chip" @click=${() => this._onSelectActiveProfile()}>${panelText("Select Profile…")}</vscode-button>
+            <vscode-button secondary icon="json" title="${panelText("See what Debug and Attach start for this build, without starting it")}"
+              @click=${() => this.postCommand("showDebugConfig")}>${panelText("Show Debug Configuration")}</vscode-button>
           </div>
+        </div>
+        <div class="card-header">
+          <dl class="detail-list">
+            <dt>${panelText("Active profile")}</dt>
+            <dd>
+              ${d.activeProfileName ?? panelText("(none — using runners.yaml defaults)")}
+              ${d.activeProfileName && d.activeProfileScope === "local"
+                ? renderBadge(panelText("Local"), "warning", { title: panelText("Local override — not committed to zephyr-ide.json") }) : nothing}
+            </dd>
+          </dl>
+          <div class="button-row">
+            ${d.activeProfileScope === "local" ? html`
+              <vscode-button icon-only icon="save" title="${panelText("Save local override to workspace (.vscode/zephyr-ide.json)")}"
+                @click=${() => this._onSaveActiveProfileToWorkspace()}></vscode-button>
+              <vscode-button icon-only icon="discard" title="${panelText("Reset to workspace default (discard local override)")}"
+                @click=${() => this._onResetActiveProfileToWorkspace()}></vscode-button>` : nothing}
+            ${d.activeProfileName ? html`
+              <vscode-button icon-only icon="close" title="${panelText("Clear active profile (revert to runners.yaml defaults)")}"
+                @click=${() => this._onClearActiveBuildProfile()}></vscode-button>` : nothing}
+          </div>
+        </div>
+      </section>`;
+  }
+
+  private _renderScope(scope: Scope, profiles: Profile[]) {
+    const isWorkspace = scope === "workspace";
+    const title = isWorkspace ? panelText("Workspace") : panelText("User");
+    if (isWorkspace && !this._data!.hasWorkspace) {
+      return html`
+        <section class="section">
+          <div class="section-header"><h2>${title}</h2></div>
+          ${renderEmptyState("folder", panelText("No Folder Open"), {
+            text: panelText("Open a folder to add profiles that are shared with the workspace."),
+          })}
         </section>`;
     }
 
-    const heading = scope === "workspace"
-      ? html`<i class="codicon codicon-folder"></i> ${panelText("Workspace")}`
-      : html`<i class="codicon codicon-account"></i> ${panelText("User")}`;
-    const hint = scope === "workspace"
-      ? panelParts(panelText("Saved to {0}. Shared with anyone who clones the repo."), html`<code>.vscode/zephyr-ide.json</code>`)
-      : panelParts(panelText("Saved to the {0} user setting. Available across all workspaces."), html`<code>zephyr-ide.runnerProfiles</code>`);
-
+    const create = (secondary: boolean) => html`
+      <vscode-button ?secondary=${secondary} icon="add" @click=${() => this._onCreate(scope)}>${panelText("New Profile")}</vscode-button>`;
     return html`
-      <section class="scope-section">
-        <div class="scope-section-header">
-          <h2 class="scope-section-title">${heading}</h2>
-          <span class="scope-section-hint">${hint}</span>
-          <vscode-button icon="add"
-            @click=${() => this._onCreate(scope)}>
-            ${panelText("New profile")}
-          </vscode-button>
+      <section class="section">
+        <div class="section-header">
+          <h2>${title}</h2>
+          <span class="hint">${isWorkspace
+            ? panelParts(panelText("Saved to {0}. Shared with anyone who clones the repo."), html`<code>.vscode/zephyr-ide.json</code>`)
+            : panelParts(panelText("Saved to the {0} user setting. Available across all workspaces."), html`<code>zephyr-ide.runnerProfiles</code>`)}</span>
+          ${profiles.length ? create(true) : nothing}
         </div>
-        ${profiles.length === 0
-        ? html`<div class="scope-section-empty">
-              ${panelParts(scope === "workspace" ? panelText("No workspace profiles yet. Click {0} to add one.") : panelText("No user profiles yet. Click {0} to add one."), html`<strong>${panelText("New profile")}</strong>`)}
-            </div>`
-        : html`<div class="profile-list">
-              ${profiles.map(p => this._renderProfileCard(scope, p))}
-            </div>`}
+        ${profiles.length ? html`<div class="card-grid profile-grid">${profiles.map(p => this._renderProfileCard(scope, p))}</div>`
+          : renderEmptyState("chip", isWorkspace ? panelText("No Workspace Profiles Yet") : panelText("No User Profiles Yet"), { actions: create(false) })}
       </section>
     `;
   }
 
   private _renderProfileCard(scope: Scope, original: Profile) {
-    const draft = this._draftFor(scope, original);
-    const dirty = this._isDirty(scope, original.name);
-    const hasErrors = this._hasOptionErrors(scope, original.name);
-    const isActive = !!this._data?.activeProfileName && this._data.activeProfileName === original.name;
-    const usage = this._data?.usageByName?.[original.name] ?? [];
-    const hasActiveBuild = !!this._data?.activeBuildLabel;
-
-    return html`
-      <div class="profile-card ${isActive ? "active" : ""}"
-        id=${"profile-card--" + original.name}
-        tabindex="-1">
-        <div class="profile-card-header">
-          <vscode-textfield class="profile-card-name"
-            .value=${draft.name}
-            placeholder="${panelText("Profile name")}"
-            @change=${(e: Event) => this._onNameInput(scope, original.name, e)}
-            @input=${(e: Event) => this._onNameInput(scope, original.name, e)}>
-          </vscode-textfield>
-          ${isActive ? html`<span class="profile-active-badge" title="${panelText("Active profile for the current build")}"><i class="codicon codicon-pin"></i> ${panelText("active")}</span>` : nothing}
-          ${usage.length > 0
-        ? html`<span class="profile-usage-badge"
-              title=${usage.length === 1 ? panelText("Used by 1 build:\n{0}", usage[0]) : panelText("Used by {0} builds:\n{1}", usage.length, usage.join("\n"))}>
-              <i class="codicon codicon-link"></i> ${usage.length}
-            </span>`
-        : nothing}
-        </div>
-
-        <div class="profile-slots">
-          ${this._renderSlot(scope, original.name, draft, "flash", "zap")}
-          ${this._data?.separateBuildDebugProfile
-        ? this._renderSlot(scope, original.name, draft, "buildDebug", "debug-all",
-          draft.buildDebug ?? { kind: "auto" })
-        : nothing}
-          ${this._renderSlot(scope, original.name, draft, "debug", "debug-alt")}
-          ${this._renderSlot(scope, original.name, draft, "attach", "debug-console")}
-        </div>
-
-        <div class="profile-card-actions">
-          ${dirty ? html`<span class="dirty-hint">${panelText("Unsaved changes")}</span>` : nothing}
-          ${!dirty && hasActiveBuild && !isActive
-        ? html`<vscode-button secondary icon="pin"
-              title="${panelText("Set as active profile for the current build")}"
-              @click=${() => this._onUseForActiveBuild(original.name)}>
-              ${panelText("Use for active build")}
-            </vscode-button>`
-        : nothing}
-          ${dirty ? html`
-            <vscode-button secondary icon="discard"
-              @click=${() => this._onRevert(scope, original.name)}>
-              ${panelText("Revert")}
-            </vscode-button>
-            <vscode-button icon="save" ?disabled=${hasErrors} title=${hasErrors ? panelText("Correct the options first") : ""}
-              @click=${() => this._onSave(scope, original.name)}>
-              ${panelText("Save")}
-            </vscode-button>
-          ` : nothing}
-          <vscode-button icon-only icon="copy" title="${panelText("Duplicate profile")}"
-            @click=${() => this._onDuplicate(scope, original.name)}>
-          </vscode-button>
-          <vscode-button icon-only icon="trash" title="${panelText("Delete profile")}"
-            @click=${() => this._onDelete(scope, original.name)}>
-          </vscode-button>
-        </div>
-      </div>
-    `;
-  }
-
-  private _renderSlot(
-    scope: Scope, originalName: string, draft: Profile,
-    slot: "flash" | "buildDebug" | "debug" | "attach", icon: string,
-    bindOverride?: ProfileBind,
-  ) {
-    const bind = bindOverride ?? (draft[slot] as ProfileBind | undefined) ?? { kind: "auto" as const };
-    const labelMap: Record<string, string> = {
-      flash: panelText("Flash"),
-      buildDebug: panelText("Build & Debug"),
-      debug: panelText("Debug"),
-      attach: panelText("Attach"),
-    };
-    const label = labelMap[slot] ?? (slot.charAt(0).toUpperCase() + slot.slice(1));
-    const isFlashSlot = slot === "flash";
-    return isFlashSlot
-      ? this._renderFlashSlotBody(scope, originalName, draft, slot, icon, label, bind)
-      : this._renderDebugSlotBody(scope, originalName, draft, slot, icon, label, bind);
-  }
-
-  private _renderFlashSlotBody(
-    scope: Scope, originalName: string, _draft: Profile,
-    slot: "flash", icon: string, label: string, bind: ProfileBind,
-  ) {
+    const { name } = original;
     const d = this._data!;
-    const knownRunners = d.knownRunners.length > 0 ? d.knownRunners : ["openocd"];
+    const draft = this._draftFor(scope, original);
+    const dirty = this._isDirty(scope, name);
+    const hasErrors = this._hasOptionErrors(scope, name);
+    const isActive = d.activeProfileName === name;
+    const usage = d.usageByName?.[name] ?? [];
+    const onName = (e: Event) => this._onNameInput(scope, name, e);
 
     return html`
-      <div class="profile-slot-section">
-        <div class="profile-slot-header">
-          <i class="codicon codicon-${icon}"></i>
-          <span class="profile-slot-title">${label}</span>
+      <section class="card card-flush ${isActive ? "is-active" : ""}" id=${"profile-card--" + name} tabindex="-1">
+        <div class="card-header">
+          <vscode-textfield label=${panelText("Profile name")} placeholder="${panelText("Profile name")}"
+            .value=${live(draft.name)} @change=${onName} @input=${onName}></vscode-textfield>
+          <div class="button-row">
+            ${isActive ? renderBadge(panelText("Active"), "info", { title: panelText("Active profile for the current build") }) : nothing}
+            ${usage.length ? renderBadge(usage.length, "neutral", {
+              icon: "link",
+              title: usage.length === 1 ? panelText("Used by 1 build:\n{0}", usage[0]) : panelText("Used by {0} builds:\n{1}", usage.length, usage.join("\n")),
+            }) : nothing}
+            <vscode-button icon-only icon="copy" title="${panelText("Duplicate profile")}" @click=${() => this._onDuplicate(scope, name)}></vscode-button>
+            <vscode-button icon-only icon="trash" title="${panelText("Delete profile")}" @click=${() => this._onDelete(scope, name)}></vscode-button>
+          </div>
         </div>
-        <div class="profile-slot-body">
-          <vscode-single-select class="profile-slot-select"
-            .value=${bind.kind === "west-flash" ? `west-flash:${bind.runner}` : "auto"}
-            @change=${(e: Event) => this._onFlashSelectChange(scope, originalName, e)}>
-            <vscode-option value="auto" ?selected=${bind.kind === "auto"}>${panelText("Auto (runners.yaml)")}</vscode-option>
-            <vscode-option value="" disabled>${panelText("─── West Flash ───")}</vscode-option>
-            ${knownRunners.map(r => html`
-              <vscode-option
-                value=${"west-flash:" + r}
-                ?selected=${bind.kind === "west-flash" && bind.runner === r}>${r}</vscode-option>
-            `)}
-            ${bind.kind === "west-flash" && bind.runner && !knownRunners.includes(bind.runner) ? html`
-              <vscode-option value=${"west-flash:" + bind.runner} ?selected=${true}>${bind.runner} ${panelText("(custom)")}</vscode-option>
-            ` : nothing}
-          </vscode-single-select>
-          ${bind.kind === "west-flash" && bind.runner
-        ? this._renderArgEditor(scope, originalName, slot, bind, bind.runner)
-        : nothing}
-          ${bind.kind === "auto"
-        ? html`<span class="scope-section-hint">${d.activeBuildRunners?.flash
-          ? panelParts(panelText("Uses {0}, the default flash runner of the active build."), html`<code>${d.activeBuildRunners.flash}</code>`)
-          : panelText("Uses runners.yaml defaults.")}</span>`
-        : this._renderUnlistedWarning(originalName, bind)}
-        </div>
-      </div>
+
+        ${this._renderFlashSlot(scope, name, draft)}
+        ${d.separateBuildDebugProfile ? this._renderDebugSlot(scope, name, draft, "buildDebug", panelText("Build and Debug"), "debug-all") : nothing}
+        ${this._renderDebugSlot(scope, name, draft, "debug", panelText("Debug"), "debug-alt")}
+        ${this._renderDebugSlot(scope, name, draft, "attach", panelText("Attach"), "debug-console")}
+
+        ${dirty ? html`
+          <div class="button-row profile-actions">
+            <span class="hint-warning">${panelText("Unsaved changes")}</span>
+            <vscode-button secondary icon="discard" @click=${() => this._onRevert(scope, name)}>${panelText("Revert")}</vscode-button>
+            <vscode-button icon="save" ?disabled=${hasErrors} title=${hasErrors ? panelText("Correct the options first") : ""}
+              @click=${() => this._onSave(scope, name)}>${panelText("Save")}</vscode-button>
+          </div>`
+          : d.activeBuildLabel && !isActive ? html`
+            <div class="button-row profile-actions">
+              <vscode-button secondary icon="check" title="${panelText("Set as active profile for the current build")}"
+                @click=${() => this._onUseForActiveBuild(name)}>${panelText("Use for Active Build")}</vscode-button>
+            </div>` : nothing}
+      </section>
     `;
+  }
+
+  /** A label with its control. */
+  private _renderField(label: string, control: unknown) {
+    return html`<div class="field"><span class="field-label">${label}</span>${control}</div>`;
+  }
+
+  private _renderSelect(label: string, value: string | undefined, onChange: (e: Event) => void, options: unknown) {
+    return this._renderField(label, html`
+      <vscode-single-select label=${label} .value=${value ?? ""} @change=${onChange}>${options}</vscode-single-select>`);
+  }
+
+  private _renderRunnerSelect(bind: ProfileBind, onChange: (e: Event) => void) {
+    const runners = this._runnersFor(bind.kind);
+    return this._renderSelect(panelText("Runner"), bind.runner, onChange, html`
+      ${runners.map(name => html`<vscode-option value=${name} ?selected=${bind.runner === name}>${name}</vscode-option>`)}
+      ${bind.runner && !runners.includes(bind.runner) ? html`
+        <vscode-option value=${bind.runner} selected>${bind.runner} ${panelText("(custom)")}</vscode-option>` : nothing}`);
+  }
+
+  private _renderSlot(label: string, icon: string, body: unknown, action: unknown = nothing) {
+    return html`
+      <div class="profile-slot">
+        <div class="card-header"><h3 class="card-title">${renderIcon(icon)}${label}</h3>${action}</div>
+        ${body}
+      </div>`;
+  }
+
+  private _renderFlashSlot(scope: Scope, originalName: string, draft: Profile) {
+    const bind = draft.flash;
+    const activeRunner = this._data!.activeBuildRunners?.flash;
+    const methods = [
+      ["auto", panelText("Auto (runners.yaml)"), panelText("Use the board's default flash runner.")],
+      ["west-flash", "west flash", panelText("west flashes the board with the runner you pick.")],
+    ];
+    return this._renderSlot(panelText("Flash"), "zap", html`
+      ${this._renderSelect(panelText("How"), bind.kind, e => this._onFlashMethodChange(scope, originalName, e), methods.map(([value, text, description]) => html`
+        <vscode-option value=${value} description=${description} ?selected=${bind.kind === value}>${text}</vscode-option>`))}
+      ${bind.kind === "west-flash" ? html`
+        ${this._renderRunnerSelect(bind, e => this._onFlashRunnerChange(scope, originalName, e))}
+        ${this._renderArgEditor(scope, originalName, "flash", bind)}
+        ${this._renderUnlistedWarning(originalName, bind)}`
+        : html`<p class="hint">${activeRunner
+          ? panelParts(panelText("Uses {0}, the default flash runner of the active build."), html`<code>${activeRunner}</code>`)
+          : panelText("Uses runners.yaml defaults.")}</p>`}`);
   }
 
   /** The active profile picks a runner that the active build's board doesn't support. */
   private _renderUnlistedWarning(profileName: string, bind: ProfileBind) {
     const d = this._data!;
     return d.activeProfileName === profileName && bind.runner && d.activeBuildRunners?.unlisted.includes(bind.runner)
-      ? html`<span class="no-launch-warning">${panelText("The active build does not list {0} in runners.yaml, so it may not work with this board.", bind.runner)}</span>`
+      ? html`<p class="hint-warning">${panelText("The active build does not list {0} in runners.yaml, so it may not work with this board.", bind.runner)}</p>`
       : nothing;
   }
 
-  private _renderSlotField(label: string, value: string | undefined, onChange: (e: Event) => void, options: unknown) {
-    return html`
-      <div class="slot-secondary-select">
-        <span class="slot-secondary-label">${label}</span>
-        <vscode-single-select class="profile-slot-select slot-secondary-dropdown" label=${label}
-          .value=${value ?? ""} @change=${onChange}>${options}</vscode-single-select>
-      </div>`;
-  }
-
-  private _renderDebugSlotBody(
-    scope: Scope, originalName: string, draft: Profile,
-    slot: DebugSlot, icon: string, label: string, bind: ProfileBind,
-  ) {
-    const d = this._data!;
+  private _renderDebugSlot(scope: Scope, originalName: string, draft: Profile, slot: DebugSlot, label: string, icon: string) {
+    const { launchConfigNames } = this._data!;
+    const bind: ProfileBind = draft[slot] ?? { kind: "auto" };
     const method = bind.kind as DebugMethod;
     const methods: [DebugMethod, string, string][] = [
       ["auto", panelText("Auto (runners.yaml)"), panelText("Use the board's default debug runner.")],
@@ -917,67 +747,47 @@ export class RunnerProfileApp extends ZephyrLitElement {
       ["west-debug", "west debugserver", panelText("west starts the GDB server and cortex-debug connects to it. For runners cortex-debug can't start.")],
       ["launch", "launch.json", panelText("Start a configuration from launch.json as it is.")],
     ];
-    const launchConfigNames = d.launchConfigNames;
     const missingLaunch = method === "launch" && !!bind.name && !launchConfigNames.includes(bind.name);
-    const usesRunner = method === "cortex-debug" || method === "west-debug";
-    const runners = usesRunner ? this._runnersFor(method) : [];
+    const copy = (to: DebugSlot, copyIcon: string, text: string) => html`
+      <vscode-button icon-only icon=${copyIcon} title=${text} @click=${() => this._copySlot(scope, originalName, slot, to, draft)}></vscode-button>`;
 
-    return html`
-      <div class="profile-slot-section">
-        <div class="profile-slot-header">
-          <i class="codicon codicon-${icon}"></i>
-          <span class="profile-slot-title">${label}</span>
-          ${slot === "debug" ? html`
-            <vscode-button class="slot-copy-button" secondary icon="arrow-down"
-              @click=${() => this._copySlot(scope, originalName, "debug", "attach", draft)}>
-              ${panelText("Copy to Attach")}
-            </vscode-button>` : nothing}
-          ${slot === "attach" ? html`
-            <vscode-button class="slot-copy-button" secondary icon="arrow-up"
-              @click=${() => this._copySlot(scope, originalName, "attach", "debug", draft)}>
-              ${panelText("Copy to Debug")}
-            </vscode-button>` : nothing}
-        </div>
-        <div class="profile-slot-body">
-          ${this._renderSlotField(panelText("How"), method, e => this._onDebugMethodChange(scope, originalName, slot, e), html`
-            ${methods.map(([value, text, description]) => html`
-              <vscode-option value=${value} description=${description} ?selected=${method === value}
-                ?disabled=${value === "launch" && method !== "launch" && !launchConfigNames.length}>${text}</vscode-option>`)}`)}
-          ${usesRunner ? this._renderSlotField(panelText("Runner"), bind.runner, e => this._onDebugRunnerChange(scope, originalName, slot, e), html`
-            ${runners.map(name => html`
-              <vscode-option value=${name} ?selected=${bind.runner === name}>${name}</vscode-option>`)}
-            ${bind.runner && !runners.includes(bind.runner) ? html`
-              <vscode-option value=${bind.runner} ?selected=${true}>${bind.runner} ${panelText("(custom)")}</vscode-option>` : nothing}`) : nothing}
-          ${method === "launch" ? this._renderSlotField(panelText("Configuration"), bind.name, e => this._onLaunchConfigChange(scope, originalName, slot, e), html`
-            ${launchConfigNames.map(name => html`
-              <vscode-option value=${name} ?selected=${bind.name === name}>${name}</vscode-option>`)}
-            ${missingLaunch ? html`
-              <vscode-option value=${bind.name!} ?selected=${true}>${bind.name} ${panelText("(not found)")}</vscode-option>` : nothing}`) : nothing}
-          ${bind.kind === "cortex-debug" && bind.runner
-        ? this._renderCortexDebugOptions(scope, originalName, slot, bind)
-        : nothing}
-          ${bind.kind === "west-debug" && bind.runner
-        ? this._renderArgEditor(scope, originalName, slot, bind, bind.runner)
-        : nothing}
-          ${bind.kind === "auto" && slot === "buildDebug"
-        ? html`<span class="scope-section-hint">${panelParts(panelText("Falls back to the {0} slot."), html`<strong>${panelText("Debug")}</strong>`)}</span>`
-        : bind.kind === "auto"
-          ? html`<span class="scope-section-hint">${d.activeBuildRunners?.debug
-            ? panelParts(panelText("Uses {0}, the default debug runner of the active build."), html`<code>${d.activeBuildRunners.debug}</code>`)
-            : panelText("Uses runners.yaml defaults.")}
-            ${slot === "debug" && !d.separateBuildDebugProfile ? panelText("Also used by Build & Debug.") : nothing}</span>`
-          : bind.kind === "launch" && launchConfigNames.length === 0 && !missingLaunch
-            ? html`<span class="no-launch-warning">${panelText("No launch.json configs detected.")}</span>`
-            : bind.kind === "cortex-debug"
-              ? html`<span class="scope-section-hint">${panelText("The ELF file, GDB and target come from the build.")}</span>`
-              : bind.kind === "west-debug"
-                ? html`<span class="scope-section-hint">${panelParts(panelText("Always uses the {0} bridge — connects cortex-debug as external GDB server."), html`<code>west debugserver</code>`)}</span>`
-                : nothing}
-          ${hasOptions(slot, method) ? this._renderOptions(scope, originalName, slot, bind) : nothing}
-          ${this._renderUnlistedWarning(originalName, bind)}
-        </div>
-      </div>
-    `;
+    return this._renderSlot(label, icon, html`
+      ${this._renderSelect(panelText("How"), method, e => this._onDebugMethodChange(scope, originalName, slot, e), methods.map(([value, text, description]) => html`
+        <vscode-option value=${value} description=${description} ?selected=${method === value}
+          ?disabled=${value === "launch" && method !== "launch" && !launchConfigNames.length}>${text}</vscode-option>`))}
+      ${method === "cortex-debug" || method === "west-debug"
+        ? this._renderRunnerSelect(bind, e => this._onDebugRunnerChange(scope, originalName, slot, e)) : nothing}
+      ${method === "launch" ? this._renderSelect(panelText("Configuration"), bind.name, e => this._onLaunchConfigChange(scope, originalName, slot, e), html`
+        ${launchConfigNames.map(name => html`<vscode-option value=${name} ?selected=${bind.name === name}>${name}</vscode-option>`)}
+        ${missingLaunch ? html`<vscode-option value=${bind.name!} selected>${bind.name} ${panelText("(not found)")}</vscode-option>` : nothing}`) : nothing}
+      ${method === "cortex-debug" && bind.runner ? this._renderCortexDebugOptions(scope, originalName, slot, bind) : nothing}
+      ${method === "west-debug" && bind.runner ? this._renderArgEditor(scope, originalName, slot, bind) : nothing}
+      ${this._renderDebugHint(slot, method, missingLaunch)}
+      ${hasOptions(slot, method) ? this._renderOptions(scope, originalName, slot, bind) : nothing}
+      ${this._renderUnlistedWarning(originalName, bind)}`,
+    slot === "debug" ? copy("attach", "arrow-down", panelText("Copy to Attach"))
+      : slot === "attach" ? copy("debug", "arrow-up", panelText("Copy to Debug")) : nothing);
+  }
+
+  private _renderDebugHint(slot: DebugSlot, method: DebugMethod, missingLaunch: boolean) {
+    const d = this._data!;
+    const activeRunner = d.activeBuildRunners?.debug;
+    switch (method) {
+      case "auto":
+        return html`<p class="hint">${slot === "buildDebug"
+          ? panelParts(panelText("Falls back to the {0} slot."), html`<strong>${panelText("Debug")}</strong>`)
+          : html`
+            ${activeRunner ? panelParts(panelText("Uses {0}, the default debug runner of the active build."), html`<code>${activeRunner}</code>`)
+              : panelText("Uses runners.yaml defaults.")}
+            ${slot === "debug" && !d.separateBuildDebugProfile ? panelText("Also used by Build and Debug.") : nothing}`}</p>`;
+      case "launch":
+        return d.launchConfigNames.length || missingLaunch ? nothing
+          : html`<p class="hint-warning">${panelText("No launch.json configs detected.")}</p>`;
+      case "cortex-debug":
+        return html`<p class="hint">${panelText("The ELF file, GDB and target come from the build.")}</p>`;
+      case "west-debug":
+        return html`<p class="hint">${panelParts(panelText("Always uses the {0} bridge — connects cortex-debug as external GDB server."), html`<code>west debugserver</code>`)}</p>`;
+    }
   }
 }
 
@@ -1010,7 +820,7 @@ const RUNNER_SECONDARY_SELECTS: Partial<Record<string, SecondarySelectConfig[]>>
   openocd: [
     {
       label: panelText("Interface / Probe"),
-      hint: "OpenOCD interface config. Leave blank if runners.yaml already specifies one.",
+      hint: panelText("OpenOCD interface config. Leave blank if runners.yaml already specifies one."),
       required: false,
       placeholder: panelText("runners.yaml / auto-detect"),
       options: [
@@ -1027,7 +837,7 @@ const RUNNER_SECONDARY_SELECTS: Partial<Record<string, SecondarySelectConfig[]>>
   pyocd: [
     {
       label: panelText("Probe / Interface"),
-      hint: "pyOCD probe selection. Specify the probe type or leave blank to auto-detect the first available.",
+      hint: panelText("pyOCD probe selection. Specify the probe type or leave blank to auto-detect the first available."),
       required: true,
       placeholder: panelText("— select probe (required) —"),
       options: [
@@ -1041,6 +851,7 @@ const RUNNER_SECONDARY_SELECTS: Partial<Record<string, SecondarySelectConfig[]>>
     },
   ],
 };
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

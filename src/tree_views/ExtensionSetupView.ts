@@ -59,9 +59,9 @@ export class ExtensionSetupView implements vscode.TreeDataProvider<SetupItem> {
     const pythonEnvStatus = this.wsConfig.activeSetupState?.pythonEnvironmentSetup ? vscode.l10n.t("Ready") : vscode.l10n.t("Not Configured");
 
     return [
-      new SetupItem(vscode.l10n.t("Overview"), "preview", "zephyr-ide.open-setup-panel"),
-      new SetupItem(vscode.l10n.t("Host Tools"), "package", "zephyr-ide.open-host-tools-panel", toolsStatus),
-      new SetupItem("Zephyr SDK", "desktop-download", "zephyr-ide.open-sdk-panel", sdkStatus),
+      new SetupItem(vscode.l10n.t("Overview"), "home", "zephyr-ide.open-setup-panel"),
+      new SetupItem(vscode.l10n.t("Host Tools"), "tools", "zephyr-ide.open-host-tools-panel", toolsStatus),
+      new SetupItem("Zephyr SDK", "package", "zephyr-ide.open-sdk-panel", sdkStatus),
       new SetupItem(vscode.l10n.t("Workspace Setup"), "folder-opened", "zephyr-ide.open-workspace-panel", workspaceStatus),
       new SetupItem(vscode.l10n.t("West Update"), "sync", "zephyr-ide.west-update", westUpdatedStatus),
       new SetupItem(vscode.l10n.t("Runner Profiles"), "chip", "zephyr-ide.open-runner-profile-panel"),

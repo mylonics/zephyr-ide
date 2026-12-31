@@ -19,7 +19,7 @@ import * as vscode from "vscode";
 import * as fs from "fs-extra";
 import * as path from "upath";
 import { selectLaunchConfiguration, RUNNER_TARGET_PREFIX, CORTEX_DEBUG_PREFIX } from "../utilities/utils";
-import { notifyError, notifyWarningWithActions, outputWarning } from "../utilities/output";
+import { confirmAction, notifyError, notifyWarningWithActions, outputWarning } from "../utilities/output";
 import { buildSelector, BuildConfig, BuildConfigDictionary, BuildStateDictionary } from "./build_selector";
 import { WorkspaceConfig } from "../setup_utilities/types";
 import { setWorkspaceState } from "../setup_utilities/state-management";
@@ -27,10 +27,10 @@ import { RunnerBind, RunnerProfile, BindOverride, DebugBind, loadRunnerProfiles,
 import { configSelector, configRemover, ConfigFiles, mergeConfigFiles } from "./config_selector";
 import { syncDtsContext } from "../setup_utilities/dts_interface";
 import { getSamples } from "../setup_utilities/modules";
-import { getSetupState } from "../setup_utilities/workspace-config";
+import { getSetupState, getSetupStateOrNotify } from "../setup_utilities/workspace-config";
 import { getZephyrIdeSampleProjects } from "../setup_utilities/zephyr_ide_json";
 import { joinBuildArgs, normalizeBuildArgs, quoteCMakeDef } from "./build_args";
-import { MultiStepInput, noOpValidate } from "../utilities/multistepQuickPick";
+import { MultiStepInput, requireValue, showBusyQuickPick, showInputBox, showQuickPick, showQuickPickMany } from "../utilities/multistepQuickPick";
 import { getRunnersYamlHint, invalidateRunnersYamlCache } from "../zephyr_utilities/runners-yaml";
 
 
@@ -354,11 +354,9 @@ export async function modifyBuildArguments(context: vscode.ExtensionContext, wsC
       title,
       step: 1,
       totalSteps: 2,
-      ignoreFocusOut: true,
       value: argsState.westArgs ?? "",
-      prompt: vscode.l10n.t("West build arguments (e.g., --sysbuild)"),
+      prompt: vscode.l10n.t("Enter west build arguments (optional)"),
       placeholder: "--sysbuild",
-      validate: noOpValidate,
     });
     argsState.westArgs = value;
     return (input: MultiStepInput) => inputCMakeArgs(input);
@@ -369,11 +367,9 @@ export async function modifyBuildArguments(context: vscode.ExtensionContext, wsC
       title,
       step: 2,
       totalSteps: 2,
-      ignoreFocusOut: true,
       value: argsState.cmakeArgs ?? "",
-      prompt: vscode.l10n.t("CMake arguments (e.g., -DCMAKE_VERBOSE_MAKEFILE=ON)"),
+      prompt: vscode.l10n.t("Enter CMake arguments (optional)"),
       placeholder: "-DCMAKE_VERBOSE_MAKEFILE=ON",
-      validate: noOpValidate,
     });
     argsState.cmakeArgs = value;
     // Mark the wizard as completed only after the final step accepts.
@@ -401,27 +397,22 @@ export async function modifyBuildArguments(context: vscode.ExtensionContext, wsC
 
 
 export async function createNewProjectFromSample(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig) {
-  // Show loading QuickPick with no items, just a placeholder
-  const loadingQuickPick = vscode.window.createQuickPick();
-  loadingQuickPick.items = [];
-  loadingQuickPick.busy = true;
-  loadingQuickPick.enabled = false;
-  loadingQuickPick.placeholder = vscode.l10n.t("Loading sample projects... Please wait.");
-  loadingQuickPick.ignoreFocusOut = true;
-  loadingQuickPick.show();
-
-  const setupState = await getSetupState(context, wsConfig);
+  const title = vscode.l10n.t("Create Project from Sample");
+  const setupState = await getSetupStateOrNotify(context, wsConfig, "Project");
   if (!setupState) {
-    loadingQuickPick.dispose();
     return;
   }
-  const samplesDir = await getSamples(setupState);
-
-  loadingQuickPick.dispose();
+  const samplesDir = await showBusyQuickPick(title, vscode.l10n.t("Loading sample projects…"), () => getSamples(setupState));
+  if (!samplesDir) {
+    return; // The failed `west list` has already been reported.
+  }
+  if (!samplesDir.length) {
+    notifyError("Project", vscode.l10n.t("No sample projects found. Set up a workspace and run West Update first."));
+    return;
+  }
 
   // Two-step wizard: pick sample, then choose destination. Back on step 2
   // returns to the sample picker.
-  const title = vscode.l10n.t("Create Project From Sample");
   const projectList: vscode.QuickPickItem[] = samplesDir.map(x => ({ label: x[1], detail: "(" + x[0] + ") " + x[3], description: x[2] }));
 
   const wizardState: { sample?: vscode.QuickPickItem; destination?: string } = {};
@@ -431,8 +422,7 @@ export async function createNewProjectFromSample(context: vscode.ExtensionContex
       title,
       step: 1,
       totalSteps: 2,
-      ignoreFocusOut: true,
-      placeholder: vscode.l10n.t("Select Sample Project"),
+      placeholder: vscode.l10n.t("Select a sample project"),
       items: projectList,
     });
     wizardState.sample = selected;
@@ -449,10 +439,9 @@ export async function createNewProjectFromSample(context: vscode.ExtensionContex
       title,
       step: 2,
       totalSteps: 2,
-      ignoreFocusOut: true,
       value: path.basename(selectedSamplePath),
-      prompt: vscode.l10n.t("Choose Project Destination"),
-      validate: noOpValidate,
+      prompt: vscode.l10n.t("Enter the folder for the new project"),
+      validate: requireValue,
     });
     wizardState.destination = value;
   }
@@ -513,7 +502,7 @@ export async function addConfigFiles(context: vscode.ExtensionContext, wsConfig:
 
 }
 
-export async function removeConfigFiles(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, isKConfig: boolean, isToProject: boolean, projectName?: string, buildName?: string, isPrimary?: boolean) {
+export async function removeConfigFiles(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, isKConfig: boolean, isToProject: boolean, projectName?: string, buildName?: string) {
   const resolvedProject = resolveActiveProject(wsConfig, { caller: "Project", projectName });
   if (!resolvedProject) { return; }
   const { project } = resolvedProject;
@@ -523,21 +512,10 @@ export async function removeConfigFiles(context: vscode.ExtensionContext, wsConf
 
   if (!isToProject) {
     const resolvedBuild = resolveActiveProjectBuild(wsConfig, { caller: "Project", projectName, buildName });
-    if (resolvedBuild) {
-      buildName = resolvedBuild.buildName;
-      confFiles = resolvedBuild.build.confFiles;
-    }
+    if (!resolvedBuild) { return; }
+    confFiles = resolvedBuild.build.confFiles;
   }
-  const result = await configRemover(confFiles, isKConfig, isToProject, isPrimary);
-
-  if (result) {
-    if (isToProject) {
-      wsConfig.projects[projectName].confFiles = result;
-    } else {
-      if (buildName) {
-        wsConfig.projects[projectName].buildConfigs[buildName].confFiles = result;
-      }
-    }
+  if (await configRemover(confFiles, isKConfig, isToProject)) {
     await setWorkspaceState(context, wsConfig);
     void vscode.window.showInformationMessage(vscode.l10n.t("Config files removed"));
   }
@@ -560,32 +538,23 @@ export async function removeConfigFile(context: vscode.ExtensionContext, wsConfi
   void vscode.window.showInformationMessage(vscode.l10n.t("Config files removed"));
 }
 
-/**
- * Generic helper to show a QuickPick from an object's keys.
- * Returns the selected key or undefined if the user cancelled.
- */
-async function askUserForSelection(dict: Record<string, any>, placeholder: string): Promise<string | undefined> {
-  const keys = Object.keys(dict);
-  if (keys.length === 0) {
-    return undefined;
-  }
-  return await vscode.window.showQuickPick(keys, {
-    ignoreFocusOut: true,
-    placeHolder: placeholder,
-  });
+/** Lets the user pick a key of `dict`. */
+async function askUserForSelection(dict: Record<string, any>, title: string, placeholder: string, active?: string): Promise<string | undefined> {
+  const items = Object.keys(dict).map(label => ({ label, description: label === active ? vscode.l10n.t("active") : undefined }));
+  return (await showQuickPick({ title, placeholder, items, activeItem: items.find(item => item.label === active) }))?.label;
 }
 
-export async function askUserForProject(wsConfig: WorkspaceConfig) {
+export async function askUserForProject(wsConfig: WorkspaceConfig, title = vscode.l10n.t("Select Project")) {
   if (Object.keys(wsConfig.projects).length === 0) {
     notifyError("Project", vscode.l10n.t("Add or create a project first"));
     return;
   }
-  return await askUserForSelection(wsConfig.projects, "Select Project");
+  return await askUserForSelection(wsConfig.projects, title, vscode.l10n.t("Select a project"), wsConfig.activeProject);
 }
 
 export async function setActiveProject(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, selectedProject?: string) {
   if (selectedProject === undefined) {
-    selectedProject = await askUserForProject(wsConfig);
+    selectedProject = await askUserForProject(wsConfig, vscode.l10n.t("Set Active Project"));
     if (selectedProject === undefined) {
       return;
     }
@@ -597,25 +566,32 @@ export async function setActiveProject(context: vscode.ExtensionContext, wsConfi
   void syncDtsContext(wsConfig);
 }
 
-export async function askUserForBuild(wsConfig: WorkspaceConfig, projectName: string) {
-  return await askUserForSelection(wsConfig.projects[projectName].buildConfigs, "Select Build");
+export async function askUserForBuild(wsConfig: WorkspaceConfig, projectName: string, title = vscode.l10n.t("Select Build")) {
+  if (Object.keys(wsConfig.projects[projectName].buildConfigs).length === 0) {
+    notifyError("Project", vscode.l10n.t("Add a build to {0} first", projectName));
+    return;
+  }
+  return await askUserForSelection(wsConfig.projects[projectName].buildConfigs, title,
+    vscode.l10n.t("Select a build of {0}", projectName), wsConfig.projectStates[projectName]?.activeBuildConfig);
 }
 
-export async function askUserForTest(wsConfig: WorkspaceConfig, projectName: string) {
-  return await askUserForSelection(wsConfig.projects[projectName].twisterConfigs, "Select Test");
+export async function askUserForTest(wsConfig: WorkspaceConfig, projectName: string, title = vscode.l10n.t("Select Test")) {
+  if (Object.keys(wsConfig.projects[projectName].twisterConfigs).length === 0) {
+    notifyError("Project", vscode.l10n.t("Add a test to {0} first", projectName));
+    return;
+  }
+  return await askUserForSelection(wsConfig.projects[projectName].twisterConfigs, title,
+    vscode.l10n.t("Select a test of {0}", projectName), wsConfig.projectStates[projectName]?.activeTwisterConfig);
 }
 
 export async function setActiveBuild(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, selectedBuild?: string) {
   if (wsConfig.activeProject === undefined) {
     await setActiveProject(context, wsConfig);
-    if (wsConfig.activeProject === undefined) {
-      notifyError("Build Config", vscode.l10n.t("Set Active Project before trying to Set Active Build"));
-      return;
-    }
+    if (wsConfig.activeProject === undefined) { return; }
   }
 
   if (selectedBuild === undefined) {
-    selectedBuild = await askUserForBuild(wsConfig, wsConfig.activeProject);
+    selectedBuild = await askUserForBuild(wsConfig, wsConfig.activeProject, vscode.l10n.t("Set Active Build"));
     if (selectedBuild === undefined) {
       return;
     }
@@ -631,14 +607,11 @@ export async function setActiveBuild(context: vscode.ExtensionContext, wsConfig:
 export async function setActiveTest(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, selectedTest?: string) {
   if (wsConfig.activeProject === undefined) {
     await setActiveProject(context, wsConfig);
-    if (wsConfig.activeProject === undefined) {
-      notifyError("Test Config", vscode.l10n.t("Set Active Project before trying to Set Active Test"));
-      return;
-    }
+    if (wsConfig.activeProject === undefined) { return; }
   }
 
   if (selectedTest === undefined) {
-    selectedTest = await askUserForTest(wsConfig, wsConfig.activeProject);
+    selectedTest = await askUserForTest(wsConfig, wsConfig.activeProject, vscode.l10n.t("Set Active Test"));
     if (selectedTest === undefined) {
       return;
     }
@@ -647,21 +620,18 @@ export async function setActiveTest(context: vscode.ExtensionContext, wsConfig: 
   const twisterConfigs = wsConfig.projects[wsConfig.activeProject].twisterConfigs;
   wsConfig.projectStates[wsConfig.activeProject].activeTwisterConfig = twisterConfigs[selectedTest].name;
   await setWorkspaceState(context, wsConfig);
-  void vscode.window.showInformationMessage(vscode.l10n.t("Successfully Set {0} as Active Test of {1}", selectedTest, wsConfig.activeProject));
+  void vscode.window.showInformationMessage(vscode.l10n.t("Active test set to \"{0}\"", selectedTest));
 }
 
 export async function removeProject(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, projectName?: string) {
   if (projectName === undefined) {
-    projectName = await askUserForProject(wsConfig);
+    projectName = await askUserForProject(wsConfig, vscode.l10n.t("Remove Project"));
     if (projectName === undefined) {
       return;
     }
   }
   if (projectName in wsConfig.projects) {
-    const remove = vscode.l10n.t("Remove");
-    const selection = await vscode.window.showWarningMessage(vscode.l10n.t("Remove project \"{0}\"?", projectName),
-      { modal: true, detail: vscode.l10n.t("Its files stay on disk.") }, remove);
-    if (selection !== remove) {
+    if (!await confirmAction(vscode.l10n.t("Remove project \"{0}\"?", projectName), vscode.l10n.t("Remove"), vscode.l10n.t("Its files stay on disk."))) {
       return;
     }
     delete wsConfig.projects[projectName];
@@ -755,11 +725,10 @@ export async function addSampleProjectsFromFile(wsConfig: WorkspaceConfig, conte
     };
   });
 
-  const selected = await vscode.window.showQuickPick(items, {
-    canPickMany: true,
+  const selected = await showQuickPickMany({
     title: vscode.l10n.t("Add Sample Projects from zephyr-ide.json"),
-    placeHolder: vscode.l10n.t("Select sample projects to add to the workspace"),
-    ignoreFocusOut: true,
+    placeholder: vscode.l10n.t("Select sample projects to add to the workspace"),
+    items,
   });
 
   if (!selected || selected.length === 0) {
@@ -826,14 +795,14 @@ export async function addProject(wsConfig: WorkspaceConfig, context: vscode.Exte
       canSelectFiles: false,
       canSelectFolders: true,
       canSelectMany: false,
-      title: vscode.l10n.t("Select Project Folder")
+      title: vscode.l10n.t("Select Project Folder"),
+      openLabel: vscode.l10n.t("Select Folder"),
     };
 
     // Open file picker for destination directory
     const open = await vscode.window.showOpenDialog(dialogOptions);
     if (open === undefined) {
-      notifyError("Project", vscode.l10n.t("Failed to provide a valid target folder."));
-      return null;
+      return;
     }
 
     projectPath = open[0].fsPath;
@@ -856,9 +825,7 @@ export async function addProject(wsConfig: WorkspaceConfig, context: vscode.Exte
   }
   const projectName = path.basename(projectPath);
   if (wsConfig.projects[projectName]) {
-    const selection = await vscode.window.showWarningMessage(vscode.l10n.t("A project named \"{0}\" already exists", projectName), vscode.l10n.t("Overwrite"), vscode.l10n.t("Cancel"));
-    if (selection !== vscode.l10n.t("Overwrite")) {
-      notifyError("Project", vscode.l10n.t("Failed to add project"));
+    if (!await confirmAction(vscode.l10n.t("A project named \"{0}\" already exists", projectName), vscode.l10n.t("Overwrite"))) {
       return;
     }
   }
@@ -876,7 +843,7 @@ export async function addProject(wsConfig: WorkspaceConfig, context: vscode.Exte
   await setActiveProject(context, wsConfig, projectName);
   await setWorkspaceState(context, wsConfig);
 
-  void vscode.window.showInformationMessage(vscode.l10n.t("Successfully loaded Project {0}", projectPath));
+  void vscode.window.showInformationMessage(vscode.l10n.t("Added project \"{0}\"", projectName));
   return true;
 }
 
@@ -893,14 +860,12 @@ export async function addBuildToProject(
   const result = buildConfig ?? await buildSelector(context, setupState, wsConfig.rootPath);
   if (result && result.name !== undefined) {
     if (wsConfig.projects[projectName].buildConfigs[result.name]) {
-      const selection = await vscode.window.showWarningMessage(vscode.l10n.t("A build configuration named \"{0}\" already exists", result.name), vscode.l10n.t("Overwrite"), vscode.l10n.t("Cancel"));
-      if (selection !== vscode.l10n.t("Overwrite")) {
-        notifyError("Build Config", vscode.l10n.t("Failed to add build configuration"));
+      if (!await confirmAction(vscode.l10n.t("A build configuration named \"{0}\" already exists", result.name), vscode.l10n.t("Overwrite"))) {
         return;
       }
     }
 
-    void vscode.window.showInformationMessage(vscode.l10n.t("Creating Build Configuration: {0}", result.name));
+    void vscode.window.showInformationMessage(vscode.l10n.t("Creating build configuration: {0}", result.name));
     wsConfig.projects[projectName].buildConfigs[result.name] = result;
     wsConfig.projectStates[projectName].buildStates[result.name] = { viewOpen: true };
     // Ensure setActiveBuild operates on the correct project, not wsConfig.activeProject
@@ -962,11 +927,11 @@ export function deletableBuildFolder(wsConfig: WorkspaceConfig, projectName: str
 
 export async function removeBuild(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, projectName?: string, buildName?: string) {
   if (projectName === undefined) {
-    projectName = await askUserForProject(wsConfig);
+    projectName = await askUserForProject(wsConfig, vscode.l10n.t("Remove Build"));
     if (projectName === undefined) { return; }
   }
   if (buildName === undefined) {
-    buildName = await askUserForBuild(wsConfig, projectName);
+    buildName = await askUserForBuild(wsConfig, projectName, vscode.l10n.t("Remove Build"));
     if (buildName === undefined) { return; }
   }
   const project = wsConfig.projects[projectName];
@@ -1020,14 +985,12 @@ export async function addTest(wsConfig: WorkspaceConfig, context: vscode.Extensi
   const result = await twisterSelector(wsConfig.projects[projectName].relPath, context, setupState, wsConfig.rootPath);
   if (result && result.name !== undefined) {
     if (wsConfig.projects[projectName].twisterConfigs[result.name]) {
-      const selection = await vscode.window.showWarningMessage(vscode.l10n.t("A test configuration named \"{0}\" already exists", result.name), vscode.l10n.t("Overwrite"), vscode.l10n.t("Cancel"));
-      if (selection !== vscode.l10n.t("Overwrite")) {
-        notifyError("Test Config", vscode.l10n.t("Failed to add twister configuration"));
+      if (!await confirmAction(vscode.l10n.t("A test configuration named \"{0}\" already exists", result.name), vscode.l10n.t("Overwrite"))) {
         return;
       }
     }
 
-    void vscode.window.showInformationMessage(vscode.l10n.t("Creating Twister Configuration: {0}", result.name));
+    void vscode.window.showInformationMessage(vscode.l10n.t("Creating test configuration: {0}", result.name));
 
     //Remove the following upgrade code eventually
     if (wsConfig.projects[projectName].twisterConfigs === undefined) {
@@ -1047,19 +1010,16 @@ export async function addTest(wsConfig: WorkspaceConfig, context: vscode.Extensi
 
 export async function removeTest(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, projectName?: string, testName?: string) {
   if (projectName === undefined) {
-    projectName = await askUserForProject(wsConfig);
+    projectName = await askUserForProject(wsConfig, vscode.l10n.t("Remove Test"));
     if (projectName === undefined) { return; }
   }
   if (testName === undefined) {
-    testName = await askUserForTest(wsConfig, projectName);
+    testName = await askUserForTest(wsConfig, projectName, vscode.l10n.t("Remove Test"));
     if (testName === undefined) { return; }
   }
   const twisterConfigs = wsConfig.projects[projectName]?.twisterConfigs;
   if (!twisterConfigs || !(testName in twisterConfigs)) { return; }
-  const remove = vscode.l10n.t("Remove");
-  const choice = await vscode.window.showWarningMessage(
-    vscode.l10n.t("Remove test \"{0}\" from project \"{1}\"?", testName, projectName), { modal: true }, remove);
-  if (choice !== remove) { return; }
+  if (!await confirmAction(vscode.l10n.t("Remove test \"{0}\" from project \"{1}\"?", testName, projectName), vscode.l10n.t("Remove"))) { return; }
   const ps = wsConfig.projectStates[projectName];
   await removeItem(context, wsConfig, testName, twisterConfigs, ps.twisterStates,
     { get value() { return ps.activeTwisterConfig; }, set value(v) { ps.activeTwisterConfig = v; } },
@@ -1070,6 +1030,28 @@ export async function removeTest(context: vscode.ExtensionContext, wsConfig: Wor
 // =============================================================================
 // Runner Profile commands
 // =============================================================================
+
+type ProfileItem = vscode.QuickPickItem & { profile?: string | null; run?: () => unknown };
+
+/** The profiles to pick from. `current` is the profile in use, and `currentLabel` marks it. */
+function runnerProfileItems(wsConfig: WorkspaceConfig, current: string | undefined, currentLabel: string): ProfileItem[] {
+  const item = (label: string, profile: string | null, detail?: string): ProfileItem =>
+    ({ label, profile, detail, description: profile === (current ?? null) ? currentLabel : undefined });
+  return [
+    item(vscode.l10n.t("No Profile"), null, vscode.l10n.t("Flash and debug use the defaults from runners.yaml.")),
+    { label: "", kind: vscode.QuickPickItemKind.Separator },
+    ...loadRunnerProfiles(wsConfig).map(p => p.name).sort().map(name => item(name, name)),
+    { label: "", kind: vscode.QuickPickItemKind.Separator },
+  ];
+}
+
+function openRunnerProfilesItem(): ProfileItem {
+  return {
+    label: vscode.l10n.t("$(gear) Open Runner Profiles"),
+    detail: vscode.l10n.t("Create or edit profiles."),
+    run: () => vscode.commands.executeCommand("zephyr-ide.open-runner-profile-panel"),
+  };
+}
 
 /**
  * Pick a `RunnerProfile` name for the active build and store it as a
@@ -1098,74 +1080,35 @@ export async function setActiveProfile(
     return;
   }
 
-  const profiles = loadRunnerProfiles(wsConfig);
-  const NONE_LABEL = vscode.l10n.t("(None) — clear local profile override");
-  const { name: currentEffective, scope: currentScope } = getEffectiveActiveProfileName(wsConfig, resolved);
-  const OPEN_PANEL_LABEL = vscode.l10n.t("$(gear)  Open Runner Profiles Page…");
-  const SAVE_TO_WORKSPACE_LABEL = vscode.l10n.t("$(save)  Save active profile to workspace (.vscode/zephyr-ide.json)…");
-  const RESET_TO_WORKSPACE_LABEL = vscode.l10n.t("$(discard)  Reset to workspace default…");
-  const hasLocalOverride = !!buildState && "localActiveProfile" in buildState;
-  const items: vscode.QuickPickItem[] = [
-    {
-      label: NONE_LABEL,
-      description: currentEffective === undefined ? vscode.l10n.t("current") : undefined,
-      detail: "Flash/debug fall back to runners.yaml defaults (all binds auto).",
-    },
-  ];
-  const names = profiles.map(p => p.name).sort();
-  if (names.length > 0) {
-    items.push({ label: "", kind: vscode.QuickPickItemKind.Separator });
-    for (const name of names) {
-      items.push({
-        label: name,
-        description: currentEffective === name ? vscode.l10n.t("current ({0})", currentScope) : undefined,
-      });
-    }
-  }
-  if (hasLocalOverride) {
-    items.push({ label: "", kind: vscode.QuickPickItemKind.Separator });
+  const { name: current, scope } = getEffectiveActiveProfileName(wsConfig, resolved);
+  const items = runnerProfileItems(wsConfig, current, scope === "local" ? vscode.l10n.t("current (local)") : vscode.l10n.t("current (workspace)"));
+  const workspaceProfile = resolved.build.activeProfile ?? vscode.l10n.t("None");
+  if (buildState && "localActiveProfile" in buildState) {
     items.push({
-      label: SAVE_TO_WORKSPACE_LABEL,
-      detail: vscode.l10n.t("Commit the local override into .vscode/zephyr-ide.json (currently: {0}) and clear the local override.", resolved.build.activeProfile ?? "(none)"),
-    });
-    items.push({
-      label: RESET_TO_WORKSPACE_LABEL,
-      detail: vscode.l10n.t("Discard the local override; go back to the committed workspace default ({0}).", resolved.build.activeProfile ?? "(none)"),
+      label: vscode.l10n.t("$(save) Save to Workspace"),
+      detail: vscode.l10n.t("Commit the local override into .vscode/zephyr-ide.json (currently: {0}) and clear the local override.", workspaceProfile),
+      run: () => saveActiveProfileToWorkspace(context, wsConfig, targetOptions),
+    }, {
+      label: vscode.l10n.t("$(discard) Reset to Workspace Default"),
+      detail: vscode.l10n.t("Discard the local override; go back to the committed workspace default ({0}).", workspaceProfile),
+      run: () => resetActiveProfileToWorkspace(context, wsConfig, targetOptions),
     });
   }
-  items.push({ label: "", kind: vscode.QuickPickItemKind.Separator });
-  items.push({ label: OPEN_PANEL_LABEL, detail: vscode.l10n.t("Open the Runner Profiles editor panel to create or modify profiles.") });
+  items.push(openRunnerProfilesItem());
 
-  const qp = vscode.window.createQuickPick();
-  qp.ignoreFocusOut = true;
-  qp.placeholder = vscode.l10n.t("Select Runner Profile for active build (saved as local override)");
-  qp.items = items;
-  const defaultItem = currentEffective !== undefined
-    ? items.find(i => i.label === currentEffective)
-    : items[0];
-  if (defaultItem) { qp.activeItems = [defaultItem]; }
-
-  const pick = await new Promise<vscode.QuickPickItem | undefined>(resolve => {
-    qp.onDidAccept(() => { resolve(qp.selectedItems[0]); qp.hide(); });
-    qp.onDidHide(() => { resolve(undefined); qp.dispose(); });
-    qp.show();
+  const pick = await showQuickPick({
+    title: vscode.l10n.t("Set Runner Profile (Local)"),
+    placeholder: vscode.l10n.t("Select a runner profile for build \"{0}\", for you only", resolved.buildName),
+    items,
+    activeItem: items.find(item => item.profile === (current ?? null)),
   });
-
-  if (pick === undefined) { return; }
-  if (pick.label === OPEN_PANEL_LABEL) {
-    void vscode.commands.executeCommand("zephyr-ide.open-runner-profile-panel");
-    return;
-  }
-  if (pick.label === SAVE_TO_WORKSPACE_LABEL) {
-    await saveActiveProfileToWorkspace(context, wsConfig, targetOptions);
-    return;
-  }
-  if (pick.label === RESET_TO_WORKSPACE_LABEL) {
-    await resetActiveProfileToWorkspace(context, wsConfig, targetOptions);
+  if (!pick) { return; }
+  if (pick.run) {
+    await pick.run();
     return;
   }
   if (buildState) {
-    buildState.localActiveProfile = pick.label === NONE_LABEL ? null : pick.label;
+    buildState.localActiveProfile = pick.profile;
   }
   await setWorkspaceState(context, wsConfig);
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
@@ -1198,51 +1141,23 @@ export async function setWorkspaceActiveProfile(
     return;
   }
 
-  const profiles = loadRunnerProfiles(wsConfig);
-  const NONE_LABEL = vscode.l10n.t("(None) — clear workspace profile");
-  const OPEN_PANEL_LABEL = vscode.l10n.t("$(gear)  Open Runner Profiles Page…");
   const current = resolved.build.activeProfile;
-  const items: vscode.QuickPickItem[] = [
-    {
-      label: NONE_LABEL,
-      description: current === undefined ? vscode.l10n.t("current") : undefined,
-      detail: "Flash/debug fall back to runners.yaml defaults (all binds auto).",
-    },
+  const items = [
+    ...runnerProfileItems(wsConfig, current, vscode.l10n.t("current (workspace)")),
+    openRunnerProfilesItem(),
   ];
-  const names = profiles.map(p => p.name).sort();
-  if (names.length > 0) {
-    items.push({ label: "", kind: vscode.QuickPickItemKind.Separator });
-    for (const name of names) {
-      items.push({
-        label: name,
-        description: current === name ? vscode.l10n.t("current (workspace)") : undefined,
-      });
-    }
-  }
-  items.push({ label: "", kind: vscode.QuickPickItemKind.Separator });
-  items.push({ label: OPEN_PANEL_LABEL, detail: vscode.l10n.t("Open the Runner Profiles editor panel to create or modify profiles.") });
-
-  const qp = vscode.window.createQuickPick();
-  qp.ignoreFocusOut = true;
-  qp.placeholder = vscode.l10n.t("Select Runner Profile to save into zephyr-ide.json (workspace default)");
-  qp.items = items;
-  const defaultItem = current !== undefined
-    ? items.find(i => i.label === current)
-    : items[0];
-  if (defaultItem) { qp.activeItems = [defaultItem]; }
-
-  const pick = await new Promise<vscode.QuickPickItem | undefined>(resolve => {
-    qp.onDidAccept(() => { resolve(qp.selectedItems[0]); qp.hide(); });
-    qp.onDidHide(() => { resolve(undefined); qp.dispose(); });
-    qp.show();
+  const pick = await showQuickPick({
+    title: vscode.l10n.t("Set Runner Profile (Workspace)"),
+    placeholder: vscode.l10n.t("Select a runner profile for build \"{0}\", for everyone who uses this workspace", resolved.buildName),
+    items,
+    activeItem: items.find(item => item.profile === (current ?? null)),
   });
-
-  if (pick === undefined) { return; }
-  if (pick.label === OPEN_PANEL_LABEL) {
-    void vscode.commands.executeCommand("zephyr-ide.open-runner-profile-panel");
+  if (!pick) { return; }
+  if (pick.run) {
+    await pick.run();
     return;
   }
-  resolved.build.activeProfile = pick.label === NONE_LABEL ? undefined : pick.label;
+  resolved.build.activeProfile = pick.profile ?? undefined;
   if (buildState) { delete buildState.localActiveProfile; }
   await setWorkspaceState(context, wsConfig);
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
@@ -1266,7 +1181,7 @@ export async function saveActiveProfileToWorkspace(
   if (buildState) { delete buildState.localActiveProfile; }
   await setWorkspaceState(context, wsConfig);
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
-  const label = effectiveName ?? "(none)";
+  const label = effectiveName ?? vscode.l10n.t("None");
   void vscode.window.showInformationMessage(vscode.l10n.t("Runner profile \"{0}\" saved to workspace (zephyr-ide.json).", label));
 }
 
@@ -1289,7 +1204,7 @@ export async function resetActiveProfileToWorkspace(
   delete buildState.localActiveProfile;
   await setWorkspaceState(context, wsConfig);
   void vscode.commands.executeCommand("zephyr-ide.update-web-view");
-  const workspaceName = resolved.build.activeProfile ?? "(none)";
+  const workspaceName = resolved.build.activeProfile ?? vscode.l10n.t("None");
   void vscode.window.showInformationMessage(vscode.l10n.t("Local override cleared. Active runner profile is now workspace default: \"{0}\".", workspaceName));
 }
 
@@ -1317,22 +1232,23 @@ export async function setLocalBind(
   const buildState = wsConfig.projectStates[resolved.projectName]?.buildStates?.[resolved.buildName];
   if (!buildState) { return; }
 
+  const title = vscode.l10n.t("Set Local Bind");
+
   // --- Pick slot ---
   type Slot = "flash" | "debug" | "attach";
   let slot: Slot | undefined = presetSlot;
   if (!slot) {
-    const slotItems: vscode.QuickPickItem[] = [
-      { label: "flash", iconPath: new vscode.ThemeIcon("zap"), description: vscode.l10n.t("West flash / Build and Flash") },
-      { label: "debug", iconPath: new vscode.ThemeIcon("debug-alt"), description: vscode.l10n.t("Debug / Build and Debug") },
-      { label: "attach", iconPath: new vscode.ThemeIcon("debug-console"), description: vscode.l10n.t("Debug Attach") },
-    ];
-    const slotPick = await vscode.window.showQuickPick(slotItems, {
-      title: vscode.l10n.t("Local Bind — pick a slot"),
-      placeHolder: vscode.l10n.t("Which slot should use a locally overridden runner?"),
-      ignoreFocusOut: true,
+    const picked = await showQuickPick({
+      title,
+      placeholder: vscode.l10n.t("Select the action to set a runner for"),
+      items: [
+        { label: vscode.l10n.t("Flash"), slot: "flash", iconPath: new vscode.ThemeIcon("zap"), description: vscode.l10n.t("Flash, Build and Flash") },
+        { label: vscode.l10n.t("Debug"), slot: "debug", iconPath: new vscode.ThemeIcon("debug-alt"), description: vscode.l10n.t("Debug, Build and Debug") },
+        { label: vscode.l10n.t("Attach"), slot: "attach", iconPath: new vscode.ThemeIcon("debug-console"), description: vscode.l10n.t("Debug Attach") },
+      ] satisfies (vscode.QuickPickItem & { slot: Slot })[],
     });
-    if (!slotPick) { return; }
-    slot = slotPick.label as Slot;
+    if (!picked) { return; }
+    slot = picked.slot;
   }
 
   // --- Pick runner / launch config ---
@@ -1340,7 +1256,11 @@ export async function setLocalBind(
   if (runner === undefined) {
     const result = await selectLaunchConfiguration(
       wsConfig,
-      "$(discard) Clear local bind — revert to profile",
+      title,
+      {
+        label: vscode.l10n.t("$(discard) Clear Local Bind"),
+        detail: vscode.l10n.t("Go back to the runner profile of the build."),
+      },
       undefined,
       slot === "flash" ? "flash" : "debug",
     );
@@ -1350,24 +1270,23 @@ export async function setLocalBind(
 
     if (runner && runner.startsWith(CORTEX_DEBUG_PREFIX + "openocd")) {
       const probeItems: vscode.QuickPickItem[] = [
-        { label: vscode.l10n.t("runners.yaml / auto-detect"), description: vscode.l10n.t("Use runners.yaml probe configuration") },
-        { label: "ST-LINK v2/v3", detail: "interface/stlink.cfg", description: vscode.l10n.t("Most common for STM32 / nRF52 with SWD") } as vscode.QuickPickItem,
-        { label: "CMSIS-DAP", detail: "interface/cmsis-dap.cfg", description: vscode.l10n.t("DAPLink, ULINK2, MCU-Link, …") } as vscode.QuickPickItem,
-        { label: "SEGGER J-Link", detail: "interface/jlink.cfg", description: vscode.l10n.t("J-Link via OpenOCD") } as vscode.QuickPickItem,
-        { label: "FTDI", detail: "interface/ftdi.cfg", description: vscode.l10n.t("FTDI-based probe (generic)") } as vscode.QuickPickItem,
-        { label: vscode.l10n.t("Raspberry Pi Pico (probe)"), detail: "interface/picoprobe.cfg", description: vscode.l10n.t("RP2040 Pico used as SWD/JTAG probe") } as vscode.QuickPickItem,
-        { label: vscode.l10n.t("Raspberry Pi GPIO SWD"), detail: "interface/raspberrypi-swd.cfg", description: vscode.l10n.t("Bit-banged SWD via RPi GPIO") } as vscode.QuickPickItem,
-        { label: "Bus Pirate", detail: "interface/buspirate.cfg", description: vscode.l10n.t("Bus Pirate USB probe") } as vscode.QuickPickItem,
+        { label: vscode.l10n.t("Automatic"), description: vscode.l10n.t("Use runners.yaml probe configuration") },
+        { label: "ST-LINK v2/v3", detail: "interface/stlink.cfg", description: vscode.l10n.t("Most common for STM32 / nRF52 with SWD") },
+        { label: "CMSIS-DAP", detail: "interface/cmsis-dap.cfg", description: vscode.l10n.t("DAPLink, ULINK2, MCU-Link, …") },
+        { label: "SEGGER J-Link", detail: "interface/jlink.cfg", description: vscode.l10n.t("J-Link via OpenOCD") },
+        { label: "FTDI", detail: "interface/ftdi.cfg", description: vscode.l10n.t("FTDI-based probe (generic)") },
+        { label: vscode.l10n.t("Raspberry Pi Pico (probe)"), detail: "interface/picoprobe.cfg", description: vscode.l10n.t("RP2040 Pico used as SWD/JTAG probe") },
+        { label: vscode.l10n.t("Raspberry Pi GPIO SWD"), detail: "interface/raspberrypi-swd.cfg", description: vscode.l10n.t("Bit-banged SWD via RPi GPIO") },
+        { label: "Bus Pirate", detail: "interface/buspirate.cfg", description: vscode.l10n.t("Bus Pirate USB probe") },
       ];
-      const probePick = await vscode.window.showQuickPick(probeItems, {
-        title: vscode.l10n.t("Select OpenOCD Probe"),
-        placeHolder: vscode.l10n.t("Pick probe/interface config to override runners.yaml (or keep default)"),
-        ignoreFocusOut: true,
+      const probePick = await showQuickPick({
+        title,
+        placeholder: vscode.l10n.t("Select the OpenOCD probe"),
+        items: probeItems,
       });
       if (probePick === undefined) { return; } // user cancelled
-      const probeDetail = (probePick as any).detail;
-      if (probeDetail) {
-        runner = `${runner}?probe=${encodeURIComponent(probeDetail)}`;
+      if (probePick.detail) {
+        runner = `${runner}?probe=${encodeURIComponent(probePick.detail)}`;
       }
     }
   }
@@ -1402,12 +1321,11 @@ export async function setBindOverride(
   if (!resolved) { return; }
   const currentArgs = resolved.build.bindOverrides?.[slot]?.extraArgs ?? [];
   const currentStr = currentArgs.join(" ");
-  const value = argsText ?? await vscode.window.showInputBox({
-    title: vscode.l10n.t("Extra runner args for {0}", slot),
+  const value = argsText ?? await showInputBox({
+    title: vscode.l10n.t("Extra Runner Arguments for {0}", slot),
     value: currentStr,
-    ignoreFocusOut: true,
-    placeHolder: "--erase --speed 4000",
-    prompt: vscode.l10n.t("Appended after the profile's runner args. Leave blank to clear."),
+    placeholder: "--erase --speed 4000",
+    prompt: vscode.l10n.t("Enter the arguments to add after those of the profile. Leave blank to clear."),
   });
   if (value === undefined) { return; }
   const parsed = splitArgs(value);
@@ -1478,50 +1396,40 @@ async function editCustomVars(
   existingVars: Record<string, string>,
   saveVars: (updated: Record<string, string>) => Promise<void>,
 ): Promise<void> {
-  const ADD = vscode.l10n.t("$(add)  Add new variable…");
-  const DONE = vscode.l10n.t("$(check)  Done");
-
+  const title = scope === "build" ? vscode.l10n.t("Manage Build Variables") : vscode.l10n.t("Manage Project Variables");
+  const add: vscode.QuickPickItem = { label: vscode.l10n.t("$(add) Add Variable…") };
+  const done: vscode.QuickPickItem = { label: vscode.l10n.t("$(check) Done") };
   const vars = { ...existingVars };
 
   while (true) {
-    const entries = Object.keys(vars).sort().map(k => ({
-      label: k,
-      description: vars[k],
-      detail: scope === "build"
-        ? vscode.l10n.t("Build variable — click to edit or delete")
-        : vscode.l10n.t("Project variable — click to edit or delete"),
-    }));
-    const pick = await vscode.window.showQuickPick(
-      [...entries, { label: ADD, description: "", detail: "" }, { label: DONE, description: "", detail: "" }],
-      { title: scope === "build" ? vscode.l10n.t("Manage build variables") : vscode.l10n.t("Manage project variables"), placeHolder: vscode.l10n.t("Select a variable to edit/delete, or add a new one"), ignoreFocusOut: true }
-    );
-    if (!pick || pick.label === DONE) { break; }
+    const pick = await showQuickPick({
+      title,
+      placeholder: vscode.l10n.t("Select a variable to edit or delete, or add one"),
+      items: [...Object.keys(vars).sort().map(label => ({ label, description: vars[label] })), add, done],
+    });
+    if (!pick || pick === done) { break; }
 
-    if (pick.label === ADD) {
-      const key = await vscode.window.showInputBox({ prompt: vscode.l10n.t("Variable name"), placeHolder: "bmp_port", ignoreFocusOut: true });
-      if (!key?.trim()) { continue; }
-      const val = await vscode.window.showInputBox({ prompt: vscode.l10n.t("Value for \"{0}\"", key.trim()), ignoreFocusOut: true, value: "" });
-      if (val === undefined) { continue; }
-      vars[key.trim()] = val;
+    let key = pick.label;
+    if (pick === add) {
+      const name = await showInputBox({
+        title, prompt: vscode.l10n.t("Enter the name of the variable"), placeholder: "bmp_port", validate: requireValue,
+      });
+      if (name === undefined) { continue; }
+      key = name.trim();
     } else {
-      const key = pick.label;
-      const action = await vscode.window.showQuickPick(
-        [
-          { label: vscode.l10n.t("$(edit)  Edit value"), id: "edit" },
-          { label: vscode.l10n.t("$(trash)  Delete"), id: "delete" },
-          { label: vscode.l10n.t("$(close)  Cancel"), id: "cancel" },
-        ],
-        { title: vscode.l10n.t("Variable: {0} = {1}", key, vars[key]), ignoreFocusOut: true }
-      );
-      if (!action || action.id === "cancel") { continue; }
-      if (action.id === "delete") {
+      const edit: vscode.QuickPickItem = { label: vscode.l10n.t("$(edit) Edit Value…") };
+      const remove: vscode.QuickPickItem = { label: vscode.l10n.t("$(trash) Delete") };
+      const action = await showQuickPick({
+        title, placeholder: vscode.l10n.t("Select an action for \"{0}\"", key), items: [edit, remove],
+      });
+      if (!action) { continue; }
+      if (action === remove) {
         delete vars[key];
-      } else {
-        const val = await vscode.window.showInputBox({ prompt: vscode.l10n.t("New value for \"{0}\"", key), ignoreFocusOut: true, value: vars[key] });
-        if (val === undefined) { continue; }
-        vars[key] = val;
+        continue;
       }
     }
+    const value = await showInputBox({ title, prompt: vscode.l10n.t("Enter the value of \"{0}\"", key), value: vars[key] });
+    if (value !== undefined) { vars[key] = value; }
   }
 
   await saveVars(vars);

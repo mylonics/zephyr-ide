@@ -20,7 +20,7 @@ import * as fs from 'fs-extra';
 import * as path from 'upath';
 import { WorkspaceConfig, GlobalConfig, formatZephyrVersion } from '../setup_utilities/types';
 import { setSetupState, setGlobalState, clearSetupState } from '../setup_utilities/state-management';
-import { notifyError, notifyWarningWithActions, outputInfo } from '../utilities/output';
+import { notifyError, confirmAction, confirmDeactivateWorkspace, confirmRemoveFromRegistry, outputInfo } from '../utilities/output';
 import { sanitizeTreeId, compareWorkspacePathsByLocality, canonicalizePath } from '../utilities/utils';
 
 export type WestWorkspaceItemContext =
@@ -109,7 +109,7 @@ export class WestWorkspaceView implements vscode.TreeDataProvider<WestWorkspaceI
           icon = 'folder-opened';
         } else {
           contextId = 'westWorkspace.inactive';
-          icon = 'symbol-folder';
+          icon = 'folder';
         }
 
         items.push(new WestWorkspaceItem(
@@ -138,13 +138,7 @@ export class WestWorkspaceView implements vscode.TreeDataProvider<WestWorkspaceI
     try {
       const installName = path.basename(item.installPath);
 
-      const confirm = await notifyWarningWithActions(
-        'West Workspace',
-        vscode.l10n.t("Switch to workspace \"{0}\"?", installName),
-        ['Switch', 'Cancel']
-      );
-
-      if (confirm === 'Switch') {
+      if (await confirmAction(vscode.l10n.t("Switch to workspace \"{0}\"?", installName), vscode.l10n.t("Switch"))) {
         await setSetupState(this.context, this.wsConfig, this.globalConfig, item.installPath);
         void vscode.window.showInformationMessage(vscode.l10n.t("Active workspace set to: {0}", installName));
         void vscode.commands.executeCommand('zephyr-ide.update-web-view');
@@ -156,13 +150,7 @@ export class WestWorkspaceView implements vscode.TreeDataProvider<WestWorkspaceI
 
   async handleDeselect() {
     try {
-      const confirm = await notifyWarningWithActions(
-        'West Workspace',
-        vscode.l10n.t("Deactivate active workspace?"),
-        ['Deactivate', 'Cancel']
-      );
-
-      if (confirm === 'Deactivate') {
+      if (await confirmDeactivateWorkspace()) {
         await clearSetupState(this.context, this.wsConfig);
         void vscode.window.showInformationMessage(vscode.l10n.t("Active workspace deactivated"));
         void vscode.commands.executeCommand('zephyr-ide.update-web-view');
@@ -175,13 +163,7 @@ export class WestWorkspaceView implements vscode.TreeDataProvider<WestWorkspaceI
   async handleDelete(item: WestWorkspaceItem) {
     try {
       const installName = path.basename(item.installPath);
-      const confirm = await notifyWarningWithActions(
-        'West Workspace',
-        vscode.l10n.t("Remove \"{0}\" from the workspace registry?\n\nPath: {1}\n\nFiles on disk will be kept.", installName, item.installPath),
-        ['Remove from Registry', 'Cancel']
-      );
-
-      if (confirm !== 'Remove from Registry') {
+      if (!await confirmRemoveFromRegistry(item.installPath)) {
         return;
       }
 

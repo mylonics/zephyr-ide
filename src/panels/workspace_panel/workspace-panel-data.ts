@@ -55,9 +55,6 @@ export interface WorkspacePanelData {
   /** Composite readiness used by the header badge. */
   readiness: WorkspaceReadiness;
   state: 'ready' | 'setup-required';
-  statusIcon: string;
-  statusLabel: string;
-  statusClass: string;
   /** Not-undefined when viewing a non-active workspace */
   activationBanner?: ActivationBannerData;
   /** Set when workspace is initialized */

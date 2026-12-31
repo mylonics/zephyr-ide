@@ -21,7 +21,7 @@ import * as fs from "fs-extra";
 import * as path from "upath";
 import * as yaml from "js-yaml";
 import { output, executeTaskHelperInPythonEnv, executeTaskHelper, executeShellCommandInPythonEnv, reloadEnvironmentVariables, getPythonVenvBinaryFolder, getPlatformNameAsync, discoverRunnersAsync } from "../utilities/utils";
-import { outputInfo, outputWarning, outputCommandFailure, notifyError, notifyWarningWithActions } from "../utilities/output";
+import { outputInfo, outputWarning, outputCommandFailure, notifyError, confirmAction, notifyWarningWithActions } from "../utilities/output";
 import { listWestProjects, scanAndSetZephyrDirAndVersion, VALID_MODULE_NAME } from "./modules";
 import { initializeDtsExt } from "./dts_interface";
 import { westSelector, WestLocation } from "./west_selector";
@@ -189,8 +189,8 @@ export async function westInit(context: vscode.ExtensionContext, wsConfig: Works
   const westInited = await checkWestInit(setupState);
 
   if (westInited) {
-    const selection = await notifyWarningWithActions('West Init', vscode.l10n.t("Zephyr IDE: West already initialized. Call West Update instead. If you reinitialize, the .west folder will be deleted."), ['Reinitialize', 'Cancel']);
-    if (selection !== 'Reinitialize') {
+    if (!await confirmAction(vscode.l10n.t("West is already initialized. Reinitialize it?"), vscode.l10n.t("Reinitialize"),
+      vscode.l10n.t("This deletes the .west folder. To update the modules, use West Update instead."))) {
       return true;
     }
   }
@@ -498,9 +498,9 @@ export async function setupWestEnvironment(context: vscode.ExtensionContext, wsC
   let westEnvironmentSetup: string | undefined = useExisting ? 'Use Existing' : 'Reinitialize';
   if ((setupState.pythonEnvironmentSetup || env_exists) && !useExisting) {
     if (env_exists) {
-      westEnvironmentSetup = await notifyWarningWithActions('West Environment', vscode.l10n.t("Zephyr IDE: Python Env already exists"), ['Use Existing', 'Reinitialize', 'Cancel']);
+      westEnvironmentSetup = await notifyWarningWithActions('West Environment', vscode.l10n.t("A Python environment already exists."), ['Use Existing', 'Reinitialize']);
     } else {
-      westEnvironmentSetup = await notifyWarningWithActions('West Environment', vscode.l10n.t("Zephyr IDE: Python Env already setup"), ['Reinitialize', 'Cancel']);
+      westEnvironmentSetup = await notifyWarningWithActions('West Environment', vscode.l10n.t("The Python environment is already set up."), ['Reinitialize']);
     }
 
     if (westEnvironmentSetup !== 'Reinitialize' && westEnvironmentSetup !== 'Use Existing') {

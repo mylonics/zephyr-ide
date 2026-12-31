@@ -1310,7 +1310,7 @@ export class ZephyrIdeDebugConfigurationProvider
     if (!setupState) {
       notifyError("Debug",
         `${ZEPHYR_IDE_WEST_DEBUG_TYPE} requires an active Zephyr IDE setup. ` +
-        `Complete workspace setup (Zephyr IDE: Setup Workspace) and try again.`);
+        `Complete workspace setup (Zephyr IDE: Set Up Workspace) and try again.`);
       return undefined;
     }
 

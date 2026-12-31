@@ -1,42 +1,35 @@
 /*
- * Shared base styles for all Zephyr IDE webview panels.
+ * The design language of every Zephyr IDE webview.
  *
- * Every panel CSS file should import this file first so that body resets,
- * typography, color tokens, buttons, info-boxes, sections, and status
- * indicators all look identical across panels.
+ * Every panel stylesheet imports this file first, and only adds what is unique
+ * to that panel. The markup that goes with most of these classes comes from
+ * page-elements.ts, so use those helpers instead of writing the HTML again:
  *
- * VS Code injects its own CSS custom properties (--vscode-*) into every
- * webview. All colors, fonts, and sizes below reference those variables
- * so that the panels automatically respect the active color theme.
+ *   page header, badge, notice, card, action card, empty state, loading state,
+ *   collapsible section, setup progress
+ *
+ * Buttons, inputs, selects, checkboxes, and tabs are <vscode-*> elements. All
+ * colors come from the active theme (--vscode-*).
  */
 
 /* ===================================================================
-   1.  BODY RESET
+   1.  TOKENS & RESET
    =================================================================== */
 
 :root {
+  /* Cards, lists, tables. */
   --zephyr-webview-radius: 8px;
-  --zephyr-webview-surface-shadow: 0 1px 2px color-mix(in srgb, var(--vscode-widget-shadow, #000) 30%, transparent);
-  --zephyr-webview-surface-shadow-hover: 0 3px 10px color-mix(in srgb, var(--vscode-widget-shadow, #000) 25%, transparent);
-  --zephyr-webview-transition-fast: 0.15s ease;
-  --zephyr-webview-focus-ring: 0 0 0 2px color-mix(in srgb, var(--vscode-focusBorder) 55%, transparent);
+  /* Everything inside them: notices, chips, code. */
+  --zephyr-webview-radius-small: 4px;
+  --zephyr-webview-font-size-small: 12px;
+  --zephyr-webview-font-size-tiny: 11px;
+  --zephyr-webview-transition: 0.15s ease;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
-}
-
-/* Icon-only buttons are inline actions (remove, copy, help, ...). VS Code draws
-   those as transparent toolbar buttons, but <vscode-button icon-only> only
-   changes the padding and stays filled. The custom properties reach the
-   button's shadow DOM. */
-vscode-button[icon-only] {
-  --vscode-button-background: transparent;
-  --vscode-button-foreground: var(--vscode-icon-foreground, var(--vscode-foreground));
-  --vscode-button-border: transparent;
-  --vscode-button-hoverBackground: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
 }
 
 /* VS Code sets height:100% on the webview iframe's <html> element which can
@@ -62,12 +55,18 @@ body {
 :focus-visible {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 2px;
-  box-shadow: var(--zephyr-webview-focus-ring);
 }
 
-/* ===================================================================
-   2.  UTILITIES
-   =================================================================== */
+/* Icon-only buttons are inline actions (remove, copy, help, ...). VS Code draws
+   those as transparent toolbar buttons, but <vscode-button icon-only> only
+   changes the padding and stays filled. The custom properties reach the
+   button's shadow DOM. */
+vscode-button[icon-only] {
+  --vscode-button-background: transparent;
+  --vscode-button-foreground: var(--vscode-icon-foreground, var(--vscode-foreground));
+  --vscode-button-border: transparent;
+  --vscode-button-hoverBackground: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
+}
 
 /* Visually hidden but accessible to screen readers */
 .sr-only {
@@ -83,705 +82,761 @@ body {
 }
 
 /* ===================================================================
-   3.  CONTAINER
+   2.  TYPOGRAPHY
    =================================================================== */
 
-.container {
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 20px 24px 28px;
-}
-
-.page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 20px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--vscode-panel-border);
-}
-
-.page-title {
+/* h1 names the page, h2 a section of it, h3 a part of a card. */
+h1,
+h2,
+h3,
+h4 {
   margin: 0;
-  font-size: 20px;
   font-weight: 600;
-}
-
-.page-subtitle {
-  margin: 6px 0 0;
-  color: var(--vscode-descriptionForeground);
-  font-size: 13px;
-}
-
-.page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-/* ===================================================================
-   3.  TYPOGRAPHY
-   =================================================================== */
-
-h1 {
-  font-size: 20px;
-  font-weight: 600;
-  margin: 0 0 20px 0;
+  line-height: 1.4;
   color: var(--vscode-foreground);
 }
 
-h2 {
-  font-size: 16px;
-  font-weight: 600;
-  margin: 20px 0 10px 0;
-  color: var(--vscode-foreground);
-}
+h1 { font-size: 20px; }
+h2 { font-size: 16px; }
+h3 { font-size: 13px; }
+h4 { font-size: 13px; }
 
-h3 {
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0 0 10px 0;
-  color: var(--vscode-foreground);
+p {
+  margin: 0;
 }
 
 code {
   font-family: var(--vscode-editor-font-family, monospace);
   font-size: 0.92em;
+  color: inherit;
   background-color: var(--vscode-textCodeBlock-background);
   padding: 1px 4px;
-  border-radius: 2px;
+  border-radius: var(--zephyr-webview-radius-small);
+  overflow-wrap: anywhere;
 }
 
-/* ===================================================================
-   4.  INFO / WARNING / ERROR BOXES
-   =================================================================== */
-
-.info-box {
-  background-color: var(--vscode-textBlockQuote-background);
-  border-left: 4px solid var(--vscode-textLink-foreground);
-  padding: 12px 15px;
-  margin-bottom: 20px;
-  border-radius: var(--zephyr-webview-radius);
+/* Text that explains what is next to it. */
+.hint {
+  font-size: var(--zephyr-webview-font-size-small);
+  color: var(--vscode-descriptionForeground);
 }
 
-.info-box p {
-  margin: 8px 0;
-  font-size: 13px;
-  line-height: 1.5;
+.hint-warning {
+  font-size: var(--zephyr-webview-font-size-small);
+  color: color-mix(in srgb, var(--vscode-editorWarning-foreground) 70%, var(--vscode-foreground));
 }
 
-.info-box p:first-child {
-  margin-top: 0;
+.hint-error {
+  font-size: var(--zephyr-webview-font-size-small);
+  color: var(--vscode-errorForeground);
 }
 
-.info-box p:last-child {
-  margin-bottom: 0;
-}
-
-.warning-box {
-  background-color: var(--vscode-textBlockQuote-background);
-  border-left: 4px solid var(--vscode-editorWarning-foreground, var(--vscode-terminal-ansiYellow));
-  padding: 12px 15px;
-  margin-bottom: 20px;
-  border-radius: var(--zephyr-webview-radius);
-}
-
-.warning-box p {
-  margin: 8px 0;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.warning-box p:first-child {
-  margin-top: 0;
-}
-
-.warning-box p:last-child {
-  margin-bottom: 0;
-}
-
-/* ===================================================================
-   5.  STATUS BADGES & BANNERS
-   =================================================================== */
-
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.status-success {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiGreen) 20%, transparent);
-  color: var(--vscode-terminal-ansiGreen);
-}
-
-.status-warning {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiYellow) 20%, transparent);
-  color: var(--vscode-terminal-ansiYellow);
-}
-
-.status-error {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiRed) 20%, transparent);
-  color: var(--vscode-terminal-ansiRed);
-}
-
-.status-info {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiBlue) 20%, transparent);
-  color: var(--vscode-terminal-ansiBlue);
-}
-
-/* Banner variant (full-width, bolder) */
-.status-banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: var(--zephyr-webview-radius);
-  margin-bottom: 20px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.status-banner.status-success {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiGreen) 15%, var(--vscode-editor-background));
-  color: var(--vscode-terminal-ansiGreen);
-}
-
-.status-banner.status-warning {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiYellow) 15%, var(--vscode-editor-background));
-  color: var(--vscode-terminal-ansiYellow);
-}
-
-.status-banner.status-error {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiRed) 15%, var(--vscode-editor-background));
-  color: var(--vscode-terminal-ansiRed);
-}
-
-.status-banner.status-info {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiBlue) 15%, var(--vscode-editor-background));
-  color: var(--vscode-terminal-ansiBlue);
-}
-
-/* ===================================================================
-   6.  SECTIONS
-   =================================================================== */
-
-.section-container {
-  margin-bottom: 20px;
-  padding: 16px;
-  background-color: var(--vscode-sideBar-background);
-  border: 1px solid var(--vscode-panel-border);
-  border-radius: var(--zephyr-webview-radius);
-  box-shadow: var(--zephyr-webview-surface-shadow);
-  transition:
-    border-color var(--zephyr-webview-transition-fast),
-    box-shadow var(--zephyr-webview-transition-fast),
-    background-color var(--zephyr-webview-transition-fast);
-}
-
-.section-container.centered {
-  text-align: center;
-}
-
-.section-container h3 {
-  margin: 0 0 12px 0;
-}
-
-/* ===================================================================
-   7.  BUTTONS & FORM ELEMENTS
-   =================================================================== */
-
-.button-group {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-/*
- * Native form elements – keep font inheritance for any remaining
- * <input>, <select>, or <textarea> not yet replaced by vscode-elements.
- */
-input,
-select,
-textarea {
-  font-family: var(--vscode-font-family);
-  font-size: var(--vscode-font-size);
-}
-
-/*
- * Native table styles – kept for any remaining HTML tables.
- * Panels using <vscode-table> no longer need these.
- */
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-th,
-td {
-  text-align: left;
-  padding: 8px;
-  border-bottom: 1px solid var(--vscode-panel-border);
-  vertical-align: top;
-}
-
-th {
-  font-weight: 600;
-  color: var(--vscode-foreground);
-}
-
-/* ===================================================================
-   8.  LINKS
-   =================================================================== */
-
-.clickable {
-  cursor: pointer;
+a {
   color: var(--vscode-textLink-foreground);
+  /* VS Code sets the variable to "underline" for accessibility.underlineLinks. */
+  text-decoration: var(--text-link-decoration, none);
 }
 
-.clickable:hover {
+a:hover {
   color: var(--vscode-textLink-activeForeground);
   text-decoration: underline;
 }
 
-/* ===================================================================
-   9.  TEXT HELPERS
-   =================================================================== */
-
-.text-muted {
-  color: var(--vscode-descriptionForeground);
-  font-style: italic;
-}
-
-.description {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--vscode-descriptionForeground);
-  margin-bottom: 20px;
-}
-
-.help-text {
-  font-size: 12px;
-  color: var(--vscode-descriptionForeground);
-  line-height: 1.5;
-  margin: 8px 0 0 0;
-}
-
-.no-margin {
+/* A link that runs a command. */
+.link-button {
+  appearance: none;
+  display: inline;
   margin: 0;
-}
-
-.manager-type-label {
-  font-size: 12px;
-  color: var(--vscode-descriptionForeground);
-}
-
-.manager-actions {
-  margin-top: 10px;
-}
-
-.manager-actions p {
-  margin: 0 0 10px;
-  font-size: 12px;
-}
-
-.install-inline-btn {
-  min-height: 0;
-}
-
-.error-state {
-  padding: 16px;
-  text-align: center;
-  color: var(--vscode-errorForeground);
-}
-
-/* ===================================================================
-   10. LOADING / EMPTY STATE
-   =================================================================== */
-
-.loading {
-  text-align: center;
-  padding: 20px;
-  font-style: italic;
-  color: var(--vscode-descriptionForeground);
-}
-
-.empty-state {
-  padding: 40px 20px;
-  text-align: center;
-}
-
-.empty-state-icon {
-  font-size: 48px;
-  margin-bottom: 15px;
-}
-
-.empty-state h3 {
-  margin: 0 0 10px 0;
-}
-
-.empty-state p {
-  margin: 0 0 20px 0;
-  color: var(--vscode-descriptionForeground);
-}
-
-/* ===================================================================
-   11. HEADER STATUS BADGES & ACTIONS
-   =================================================================== */
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.header-status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: 10px;
-  white-space: nowrap;
-}
-
-.header-status-badge.status-success {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiGreen) 15%, transparent);
-  color: var(--vscode-terminal-ansiGreen);
-}
-
-.header-status-badge.status-warning {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiYellow) 15%, transparent);
-  color: var(--vscode-terminal-ansiYellow);
-}
-
-.header-status-badge.status-error {
-  background-color: color-mix(in srgb, var(--vscode-terminal-ansiRed) 15%, transparent);
-  color: var(--vscode-terminal-ansiRed);
-}
-
-/* ===================================================================
-   12. SETUP PROGRESS PANEL (shared by workspace & SDK panels)
-   =================================================================== */
-
-.setup-progress-panel {
-  border: 1px solid var(--vscode-panel-border);
-  border-radius: var(--zephyr-webview-radius);
-  margin-bottom: 20px;
-  overflow: hidden;
-  background-color: var(--vscode-input-background);
-}
-
-.setup-progress-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.setup-progress-header.status-info {
-  background-color: var(--vscode-terminal-ansiBlue);
-  color: var(--vscode-editor-background);
-}
-
-.setup-progress-header.status-success {
-  background-color: var(--vscode-terminal-ansiGreen);
-  color: var(--vscode-editor-background);
-}
-
-.setup-progress-header.status-error {
-  background-color: var(--vscode-terminal-ansiRed);
-  color: var(--vscode-editor-background);
-}
-
-.setup-progress-title {
-  flex: 1;
-}
-
-.setup-progress-dismiss {
-  background: none;
+  padding: 0;
   border: none;
-  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: start;
+  text-decoration: var(--text-link-decoration, none);
+  overflow-wrap: anywhere;
+  color: var(--vscode-textLink-foreground);
   cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  opacity: 0.8;
 }
 
-.setup-progress-dismiss:hover {
-  opacity: 1;
-  background-color: var(--vscode-toolbar-hoverBackground);
+.link-button:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
 }
 
-.setup-progress-body {
-  padding: 10px 16px 14px;
-}
-
-.setup-progress-message {
-  font-size: 12px;
-  color: var(--vscode-descriptionForeground);
-  margin: 8px 0 0;
-  line-height: 1.4;
-}
-
-.setup-progress-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.setup-step-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  border-radius: var(--zephyr-webview-radius);
-  border: 1px solid transparent;
-  transition: border-color 0.3s, background-color 0.3s;
-}
-
-.setup-step-item.in-progress {
-  border-color: var(--vscode-progressBar-background);
-  background-color: var(--vscode-list-hoverBackground);
-}
-
-.setup-step-item.completed { opacity: 0.8; }
-.setup-step-item.failed    { border-color: var(--vscode-inputValidation-errorBorder); }
-.setup-step-item.skipped   { opacity: 0.5; }
-
-.setup-step-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  font-size: 12px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.setup-step-icon.pending    { color: var(--vscode-descriptionForeground); border: 2px solid var(--vscode-descriptionForeground); font-size: 9px; }
-.setup-step-icon.in-progress { color: var(--vscode-progressBar-background); }
-.setup-step-icon.completed   { color: var(--vscode-terminal-ansiGreen); }
-.setup-step-icon.failed      { color: var(--vscode-terminal-ansiRed); }
-.setup-step-icon.skipped     { color: var(--vscode-descriptionForeground); }
-
-.setup-step-content {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  flex: 1;
-}
-
-.setup-step-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--vscode-foreground);
-}
-
-.setup-step-item.skipped .setup-step-label {
-  text-decoration: line-through;
-  color: var(--vscode-descriptionForeground);
-}
-
-.setup-step-detail {
-  font-size: 11px;
-  color: var(--vscode-descriptionForeground);
-  line-height: 1.4;
+.link-button code {
+  background: none;
+  padding: 0;
 }
 
 /* ===================================================================
-   13. BREADCRUMB NAVIGATION
+   3.  TONES — shared by badges, notices, chips, and progress
    =================================================================== */
+
+.tone-neutral { --tone: var(--vscode-descriptionForeground); }
+.tone-info    { --tone: var(--vscode-textLink-foreground); }
+.tone-success { --tone: var(--vscode-terminal-ansiGreen); }
+.tone-warning { --tone: var(--vscode-editorWarning-foreground); }
+.tone-error   { --tone: var(--vscode-errorForeground); }
+
+/* ===================================================================
+   4.  PAGE
+   =================================================================== */
+
+.container {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px 24px 32px;
+}
 
 .breadcrumb {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 12px;
-  font-size: 12px;
-  color: var(--vscode-descriptionForeground);
-}
-
-.breadcrumb-link {
-  color: var(--vscode-textLink-foreground);
-  text-decoration: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.breadcrumb-link:hover {
-  color: var(--vscode-textLink-activeForeground);
-  text-decoration: underline;
-}
-
-.breadcrumb-separator {
-  color: var(--vscode-descriptionForeground);
-  opacity: 0.6;
-}
-
-.breadcrumb-current {
-  color: var(--vscode-foreground);
-  font-weight: 500;
-}
-
-/* ===================================================================
-   14. ANIMATION UTILITIES
-   =================================================================== */
-
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-.codicon-modifier-spin {
-  animation: spin 1s linear infinite;
-  display: inline-block;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-.hidden {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .codicon-modifier-spin {
-    animation: none;
-  }
-
-  .overview-container,
-  .sub-page-container,
-  .overview-card,
-  .workspace-option-card,
-  .setting-row,
-  .package-item,
-  .runner-row,
-  .runner-card,
-  .panel-section,
-  .section-container,
-  .config-group,
-  .quick-action-item,
-  .project-list-row,
-  .workspace-list-row,
-  .setup-step-item {
-    transition: none;
-    transform: none;
-  }
-
-  .card-arrow {
-    transition: none;
-  }
-}
-
-/* ===================================================================
-   RUNNER VARIANTS EDITOR (Stage 2 — shared by Project Build & Settings)
-   =================================================================== */
-
-.variant-editor-section {
   margin-bottom: 8px;
+  font-size: var(--zephyr-webview-font-size-small);
+  color: var(--vscode-descriptionForeground);
 }
 
-.variant-editor {
+.page-header {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--vscode-panel-border);
 }
 
-.variant-scope {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
-  border: 1px solid var(--vscode-panel-border);
-  border-radius: 4px;
-  background-color: var(--vscode-sideBar-background);
+.page-heading {
+  flex: 1 1 320px;
+  min-width: 0;
 }
 
-.variant-scope-header {
+.page-title-row {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.page-subtitle {
+  margin-top: 4px;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* A row of buttons or other controls. */
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.variant-scope-label {
+/* Search and filter controls above a list. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.toolbar > vscode-textfield {
+  flex: 1;
+  width: auto;
+  min-width: 180px;
+}
+
+/* A titled part of the page. */
+.section {
+  margin-top: 28px;
+}
+
+.page-header + .section {
+  margin-top: 0;
+}
+
+.section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 26px;
+  margin-bottom: 10px;
+}
+
+.section-header > .hint {
+  flex: 1 1 240px;
+}
+
+/* Explains the section, above its content. */
+.section > .hint {
+  margin-bottom: 10px;
+}
+
+/* ===================================================================
+   5.  CARDS
+   =================================================================== */
+
+.card {
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: var(--zephyr-webview-radius);
+  background-color: var(--vscode-sideBar-background);
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
   font-weight: 600;
-  font-size: 0.9em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
-.variant-scope-hint {
-  font-size: 0.8em;
-  color: var(--vscode-descriptionForeground);
-  font-family: var(--vscode-editor-font-family);
+.card-title .hint {
+  font-weight: 400;
 }
 
-.variant-row {
+.card-grid {
   display: grid;
-  grid-template-columns: minmax(120px, 1.2fr) auto auto minmax(110px, 1fr) minmax(140px, 2fr) auto;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.card-grid > .card {
+  margin: 0;
+}
+
+.card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card-stack > .card {
+  margin: 0;
+}
+
+/* The selected one, for example the active workspace. */
+.card.is-active {
+  border-color: var(--vscode-focusBorder);
+  box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+
+/* Only a card that does something when clicked reacts to the pointer. */
+.card-action {
+  cursor: pointer;
+  transition:
+    border-color var(--zephyr-webview-transition),
+    background-color var(--zephyr-webview-transition);
+}
+
+.card-action:hover,
+.card-action:focus-visible {
+  border-color: var(--vscode-focusBorder);
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+button.card-action {
+  appearance: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+}
+
+button.card-action:disabled {
+  border-color: var(--vscode-panel-border);
+  background-color: var(--vscode-sideBar-background);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.action-card-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  font-size: 18px;
+  color: var(--vscode-textLink-foreground);
+}
+
+.action-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* A row for one item: workspace, project, package, setting. */
+.card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+}
+
+.card-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-row .card-title {
+  font-size: 13px;
+}
+
+.card-row .card-title > .codicon {
+  color: var(--vscode-textLink-foreground);
+}
+
+.card-row-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: var(--zephyr-webview-font-size-small);
+  color: var(--vscode-descriptionForeground);
+  overflow-wrap: anywhere;
+}
+
+/* ===================================================================
+   6.  BADGES & CHIPS
+   =================================================================== */
+
+/* The state of something. Never clickable. */
+.badge {
+  --badge-tone: var(--tone, var(--vscode-descriptionForeground));
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--badge-tone) 40%, transparent);
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--badge-tone) 12%, transparent);
+  /* Mixed with the text color, so that it can be read on light themes too. */
+  color: color-mix(in srgb, var(--badge-tone) 60%, var(--vscode-foreground));
+  font-family: var(--vscode-font-family);
+  font-size: var(--zephyr-webview-font-size-tiny);
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.badge .codicon {
+  font-size: 12px;
+}
+
+/* One item of a list: module, toolchain, package, command. */
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
-.variant-input {
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
-  border: 1px solid var(--vscode-input-border, transparent);
-  padding: 3px 6px;
-  font-family: var(--vscode-editor-font-family);
-  font-size: var(--vscode-editor-font-size);
-  border-radius: 2px;
-  min-width: 0;
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: var(--zephyr-webview-radius-small);
+  background-color: var(--vscode-textCodeBlock-background);
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--zephyr-webview-font-size-small);
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 
-.variant-input:focus {
-  outline: 1px solid var(--vscode-focusBorder);
+.chip .codicon {
+  font-size: 12px;
+  color: var(--tone, var(--vscode-descriptionForeground));
+}
+
+.chip:has(vscode-button) {
+  padding-inline-end: 0;
+}
+
+.chip[class*="tone-"] {
+  border-color: color-mix(in srgb, var(--tone) 50%, transparent);
+  background-color: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+
+button.chip {
+  cursor: pointer;
+  transition: border-color var(--zephyr-webview-transition);
+}
+
+button.chip:hover:not(:disabled) {
+  border-color: var(--vscode-focusBorder);
+}
+
+button.chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ===================================================================
+   7.  NOTICES
+   =================================================================== */
+
+.notice {
+  --notice-tone: var(--tone, var(--vscode-textLink-foreground));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--notice-tone) 35%, transparent);
+  border-inline-start: 3px solid var(--notice-tone);
+  border-radius: var(--zephyr-webview-radius-small);
+  background-color: color-mix(in srgb, var(--notice-tone) 8%, transparent);
+}
+
+.notice > .codicon {
+  align-self: flex-start;
+  margin-top: 2px;
+  color: var(--notice-tone);
+}
+
+.notice-body {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The notice is the last thing in a card. */
+.card > .notice:last-child {
+  margin-bottom: 0;
+}
+
+/* ===================================================================
+   8.  EMPTY, LOADING, PROGRESS
+   =================================================================== */
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 20px;
+  border: 1px dashed var(--vscode-panel-border);
+  border-radius: var(--zephyr-webview-radius);
+  text-align: center;
+  color: var(--vscode-descriptionForeground);
+}
+
+.empty-state > .codicon {
+  font-size: 28px;
+}
+
+.empty-state > .button-row {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* Nothing in a list that is part of a card. */
+.empty-hint {
+  padding: 4px 0;
+  font-size: var(--zephyr-webview-font-size-small);
+  color: var(--vscode-descriptionForeground);
+}
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+.progress-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.progress-header > .codicon {
+  color: var(--tone);
+}
+
+.progress-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.progress-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress-steps li {
+  display: flex;
+  gap: 8px;
+}
+
+.progress-steps .codicon {
+  margin-top: 1px;
+  color: var(--tone);
+}
+
+.progress-steps .is-pending,
+.progress-steps .is-skipped {
+  color: var(--vscode-descriptionForeground);
+}
+
+.progress-steps .is-in-progress strong,
+.progress-steps .is-failed strong {
+  color: var(--vscode-foreground);
+}
+
+.progress-steps strong {
+  font-weight: 400;
+}
+
+.progress-steps .is-in-progress strong {
+  font-weight: 600;
+}
+
+/* ===================================================================
+   9.  COLLAPSIBLE SECTIONS
+   =================================================================== */
+
+.collapsible-header {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 16px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+}
+
+.collapsible-header:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+.collapsible-header:focus-visible {
   outline-offset: -1px;
 }
 
-.variant-input.input-dirty {
-  border-color: var(--vscode-inputValidation-warningBorder, var(--vscode-focusBorder));
+.collapsible-header > .codicon-chevron-right {
+  color: var(--vscode-descriptionForeground);
+  transition: transform var(--zephyr-webview-transition);
 }
 
-.variant-shadow-badge {
-  font-size: 0.75em;
-  padding: 1px 6px;
-  border-radius: 8px;
-  background-color: var(--vscode-inputValidation-warningBackground, var(--vscode-editorWarning-background, transparent));
-  color: var(--vscode-inputValidation-warningForeground, var(--vscode-editorWarning-foreground));
-  border: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-editorWarning-border, transparent));
-  white-space: nowrap;
+.collapsible-header[aria-expanded="true"] > .codicon-chevron-right {
+  transform: rotate(90deg);
 }
 
-.variant-ref-badge {
-  font-size: 0.75em;
-  padding: 1px 6px;
-  border-radius: 8px;
-  background-color: var(--vscode-badge-background);
-  color: var(--vscode-badge-foreground);
-  white-space: nowrap;
+.collapsible-detail {
+  margin-inline-start: auto;
+  font-size: var(--zephyr-webview-font-size-small);
+  font-weight: 400;
+  color: var(--vscode-descriptionForeground);
 }
 
-.variant-actions {
+.collapsible-body {
+  padding: 4px 16px 14px;
+}
+
+/* A card that consists of rows from edge to edge. */
+.card.card-flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.card-flush > * {
+  padding: 10px 16px;
+  margin: 0;
+}
+
+.card-flush > .collapsible {
+  padding: 0;
+}
+
+.card-flush > * + * {
+  border-top: 1px solid var(--vscode-panel-border);
+}
+
+/* ===================================================================
+   10. DATA — name/value lists and tables
+   =================================================================== */
+
+.detail-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  align-items: baseline;
+  margin: 0;
+}
+
+.detail-list dt {
+  color: var(--vscode-descriptionForeground);
+}
+
+.detail-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--zephyr-webview-font-size-small);
+}
+
+.data-table th,
+.data-table td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--vscode-panel-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.data-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.data-table th {
+  background-color: var(--vscode-sideBar-background);
+  color: var(--vscode-descriptionForeground);
+  font-weight: 600;
+}
+
+.data-table .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table tbody tr:hover {
+  background-color: var(--vscode-list-hoverBackground);
+}
+
+pre {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: var(--zephyr-webview-radius-small);
+  background-color: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 12px);
+  line-height: 1.5;
+  overflow: auto;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+/* ===================================================================
+   11. FORMS
+   =================================================================== */
+
+/* A label next to its control. */
+.field {
   display: flex;
+  align-items: center;
   gap: 8px;
-  margin-top: 4px;
+}
+
+.field > label,
+.field > .field-label {
+  flex-shrink: 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+.input-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* A text field with buttons after it. */
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.input-row > vscode-textfield {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+/* ===================================================================
+   12. NARROW & REDUCED MOTION
+   =================================================================== */
+
+@media (max-width: 600px) {
+  .container {
+    padding: 16px 16px 24px;
+  }
+
+  .detail-list {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .detail-list dd {
+    margin-bottom: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+
+  .codicon-modifier-spin {
+    animation: none !important;
+  }
 }

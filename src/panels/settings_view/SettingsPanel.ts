@@ -249,8 +249,8 @@ const SETTINGS: SettingDefinition[] = [
   },
   {
     key: "zephyr-ide.separateBuildDebugProfile",
-    label: vscode.l10n.t("Separate Build & Debug Profile"),
-    description: vscode.l10n.t("Expose a separate 'Build & Debug' bind slot in Runner Profiles. When enabled, 'Build and Debug' and 'Debug' can each have an independent runner or launch configuration binding. When disabled (default), the single 'Debug' slot drives both actions."),
+    label: vscode.l10n.t("Separate Build and Debug Profile"),
+    description: vscode.l10n.t("Expose a separate 'Build and Debug' bind slot in Runner Profiles. When enabled, 'Build and Debug' and 'Debug' can each have an independent runner or launch configuration binding. When disabled (default), the single 'Debug' slot drives both actions."),
     type: "boolean",
     defaultValue: false,
   },
@@ -449,6 +449,7 @@ export class SettingsPanel {
           canSelectFolders: true,
           canSelectFiles: false,
           canSelectMany: false,
+          title: vscode.l10n.t("Select Folder"),
           openLabel: vscode.l10n.t("Select Folder"),
         });
         if (result && result[0]) {
@@ -499,6 +500,10 @@ export class SettingsPanel {
       )
     );
 
+    const codiconUri = this._panel.webview.asWebviewUri(
+      vscode.Uri.joinPath(vscode.Uri.file(this._extensionPath), "node_modules", "@vscode", "codicons", "dist", "codicon.css"),
+    );
+
     const jsUri = this._panel.webview.asWebviewUri(
       vscode.Uri.joinPath(
         vscode.Uri.file(this._extensionPath),
@@ -517,6 +522,7 @@ export class SettingsPanel {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${this._panel.webview.cspSource}; font-src ${this._panel.webview.cspSource}; img-src ${this._panel.webview.cspSource} data:; script-src 'nonce-${nonce}';">
         <title>Zephyr IDE Settings</title>
         <link rel="stylesheet" type="text/css" href="${cssUri}">
+        <link rel="stylesheet" type="text/css" href="${codiconUri}" id="vscode-codicon-stylesheet">
     </head>
     <body>
       ${webviewMessages(nonce)}

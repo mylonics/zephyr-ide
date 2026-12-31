@@ -20,6 +20,7 @@ import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
 import { renderModuleList } from "../../webview_shared/module-list";
+import { renderIcon, renderLoading, renderPageHeader } from "../../webview_shared/page-elements";
 
 interface BlobModuleInfo {
   moduleName: string;
@@ -113,167 +114,117 @@ export class ZephyrIDEManagerApp extends ZephyrLitElement {
     return fileCount === 1 ? panelText("1 file") : panelText("{0} files", fileCount);
   }
 
-  private _renderCommandsSection(commands: ZephyrIdeCommandsInfo) {
-    const platforms: Array<{ key: keyof ZephyrIdeCommandsInfo; label: string }> = [
-      { key: "linux", label: "Linux" },
-      { key: "windows", label: "Windows" },
-      { key: "mac", label: "macOS" },
-    ];
-    const hasAny = platforms.some(p => (commands[p.key]?.length ?? 0) > 0);
-    if (!hasAny) {
-      return html`<div class="info-box">${panelText("No commands declared in zephyr-ide.json.")}</div>`;
-    }
-    return html`
-      ${platforms.map(({ key, label }) => {
-        const cmds = commands[key];
-        if (!cmds || cmds.length === 0) { return html``; }
-        return html`
-          <div class="commands-platform">
-            <span class="commands-platform-label">${label}</span>
-            <div class="token-list">
-              ${cmds.map(cmd => html`
-                <button
-                  class="command-chip"
-                  title="${panelText("Run this command")}"
-                  @click=${() => this.postCommand("runSingleCommand", { platform: String(key), commandText: cmd })}
-                >
-                  ${cmd}
-                </button>
-              `)}
-            </div>
-          </div>
-        `;
-      })}
-    `;
-  }
-
   render() {
-    if (!this._data) {
-      return html`<div class="container"><p>${panelText("Loading…")}</p></div>`;
+    const header = renderPageHeader({
+      title: panelText("Zephyr IDE Manager"),
+      onOverview: () => this.postCommand("openSetupPanel"),
+      subtitle: panelText("Manage zephyr-ide.json requirements and install workflows for toolchains, west blobs, Python packages, host tools, and sample projects in one place."),
+      actions: html`<vscode-button secondary icon="refresh" ?disabled=${this._blobLoading} @click=${() => this._refresh()}>${panelText("Refresh")}</vscode-button>`,
+    });
+    const d = this._data;
+    if (!d) {
+      return html`<div class="container">${header}${renderLoading()}</div>`;
     }
-
-    const fetchedCount = this._blobModules.filter(m => m.isFetched).length;
-    const selectedCount = this._selectedBlobs.size;
 
     return html`
       <div class="container">
-        <div class="breadcrumb">
-          <a class="breadcrumb-link" @click=${() => this.postCommand("openSetupPanel")}>${panelText("← Setup & Configuration")}</a>
-          <span class="breadcrumb-separator">/</span>
-          <span class="breadcrumb-current">${panelText("Zephyr IDE Manager")}</span>
-        </div>
+        ${header}
+        <div class="card-grid manager-grid">
+          ${this._renderCard(panelText("SDK Toolchains"), html`
+            <vscode-button secondary @click=${() => this.postCommand("openSdkPanel")}>${panelText("Zephyr SDK")}</vscode-button>
+            <vscode-button secondary icon="edit" @click=${() => this.postCommand("modifyToolchains")}>${panelText("Modify")}</vscode-button>
+            <vscode-button icon="cloud-download" @click=${() => this.postCommand("installToolchains")}>${panelText("Install")}</vscode-button>`,
+            this._renderChips(d.toolchains, panelText("No toolchains declared in zephyr-ide.json.")))}
 
-        <div class="page-header">
-          <h1 class="page-title">${panelText("Zephyr IDE Manager")}</h1>
-          <div class="header-actions">
-            <vscode-button secondary @click=${() => this.postCommand("openSdkPanel")}>
-              <vscode-icon slot="start-icon" name="tools"></vscode-icon>
-              ${panelText("Open SDK Panel")}
-            </vscode-button>
-            <vscode-button secondary @click=${() => this._refresh()}>
-              <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
-              ${panelText("Refresh")}
-            </vscode-button>
-          </div>
-        </div>
+          ${this._renderCard(panelText("Sample Projects"), html`
+            <vscode-button secondary icon="edit" @click=${() => this.postCommand("modifySampleProjects")}>${panelText("Modify")}</vscode-button>`,
+            this._renderChips(d.sampleProjects.map(p => `${p.name}: ${p.relPath}`), panelText("No sample projects declared in zephyr-ide.json.")))}
 
-        <p class="manager-subtext">
-          ${panelText("Manage zephyr-ide.json requirements and install workflows for toolchains, west blobs, Python packages, host tools, and sample projects in one place.")}
-        </p>
+          ${this._renderCard(panelText("Pip Packages & Requirements"), html`
+            <vscode-button secondary icon="edit" @click=${() => this.postCommand("modifyPipPackages")}>${panelText("Modify Packages")}</vscode-button>
+            <vscode-button secondary icon="edit" @click=${() => this.postCommand("modifyPipRequirements")}>${panelText("Modify Requirements")}</vscode-button>
+            <vscode-button icon="cloud-download" @click=${() => this.postCommand("installPipPackages")}>${panelText("Install All")}</vscode-button>`,
+            html`
+              ${this._renderChips(d.pipPackages, panelText("No pip packages declared in zephyr-ide.json."))}
+              ${this._renderChips(d.pipRequirements, panelText("No requirements files declared in zephyr-ide.json."))}`, true)}
 
-        <div class="manager-grid">
-          <section class="manager-card">
-            <div class="manager-card-header">
-              <h2 class="manager-title">${panelText("SDK Toolchains")}</h2>
-              <div class="manager-actions">
-                <vscode-button secondary @click=${() => this.postCommand("modifyToolchains")}>${panelText("Modify")}</vscode-button>
-                <vscode-button @click=${() => this.postCommand("installToolchains")}>${panelText("Install")}</vscode-button>
-              </div>
-            </div>
-            ${this._data.toolchains.length > 0
-              ? html`<div class="token-list">${this._data.toolchains.map(t => html`<span class="token">${t}</span>`)}</div>`
-              : html`<div class="info-box">${panelText("No toolchains declared in zephyr-ide.json.")}</div>`}
-          </section>
+          ${this._renderBlobs()}
 
-          <section class="manager-card">
-            <div class="manager-card-header">
-              <h2 class="manager-title">${panelText("Pip Packages & Requirements")}</h2>
-              <div class="manager-actions">
-                <vscode-button secondary @click=${() => this.postCommand("modifyPipPackages")}>${panelText("Modify Packages")}</vscode-button>
-                <vscode-button secondary @click=${() => this.postCommand("modifyPipRequirements")}>${panelText("Modify Requirements")}</vscode-button>
-                <vscode-button @click=${() => this.postCommand("installPipPackages")}>${panelText("Install All")}</vscode-button>
-              </div>
-            </div>
-            ${this._data.pipPackages.length > 0
-              ? html`<div class="token-list">${this._data.pipPackages.map(p => html`<span class="token">${p}</span>`)}</div>`
-              : html`<div class="info-box">${panelText("No pip packages declared in zephyr-ide.json.")}</div>`}
-            ${this._data.pipRequirements.length > 0
-              ? html`<div class="token-list">${this._data.pipRequirements.map(r => html`<span class="token">${r}</span>`)}</div>`
-              : html`<div class="info-box">${panelText("No requirements files declared in zephyr-ide.json.")}</div>`}
-          </section>
+          ${this._renderCard(panelText("Host/Vendor Tools"), html`
+            <vscode-button secondary @click=${() => this.postCommand("openHostToolsPanel")}>${panelText("Host Tools")}</vscode-button>`,
+            html`<p class="hint">${panelText("Install platform package manager dependencies and vendor tools via the Host Tools workflow.")}</p>`, true)}
 
-          <section class="manager-card full-width">
-            <div class="manager-card-header">
-              <h2 class="manager-title">${panelText("West Blobs")}</h2>
-              <div class="manager-actions">
-                <vscode-button secondary @click=${() => this.postCommand("modifyBlobs")}>${panelText("Modify JSON List")}</vscode-button>
-                <vscode-button secondary @click=${() => this.postCommand("installBlobsFromJson")}>${panelText("Install from JSON")}</vscode-button>
-                <vscode-button ?disabled=${selectedCount === 0 || this._blobInstalling} @click=${() => this._installSelectedBlobs()}>
-                  ${panelText("Fetch Selected ({0})", selectedCount)}
-                </vscode-button>
-              </div>
-            </div>
-            <p class="manager-subtext">${panelText("Fetched:")} ${fetchedCount} / ${this._blobModules.length}</p>
-            ${this._blobLoading
-              ? html`<div class="inline-status"><vscode-progress-ring></vscode-progress-ring><span>${panelText("Loading blob modules…")}</span></div>`
-              : this._blobModules.length > 0
-                ? renderModuleList({
-                  items: this._blobModules.map(m => ({ name: m.moduleName, detail: this._blobDetail(m), done: m.isFetched })),
-                  filter: this._blobFilter,
-                  selected: this._selectedBlobs,
-                  disabled: this._blobInstalling,
-                  onFilter: filter => { this._blobFilter = filter; },
-                  onSelect: selected => { this._selectedBlobs = selected; },
-                })
-                : html`<div class="info-box">${panelText("No west blob modules discovered. Run west update and refresh.")}</div>`}
-            ${this._blobProgress ? html`<div class="inline-status">${this._blobInstalling ? html`<vscode-progress-ring></vscode-progress-ring>` : nothing}<span>${this._blobProgress}</span></div>` : nothing}
-          </section>
-
-          <section class="manager-card">
-            <div class="manager-card-header">
-              <h2 class="manager-title">${panelText("Host/Vendor Tools")}</h2>
-              <div class="manager-actions">
-                <vscode-button @click=${() => this.postCommand("openHostToolsPanel")}>${panelText("Open Host Tools")}</vscode-button>
-              </div>
-            </div>
-            <p class="manager-subtext">${panelText("Install platform package manager dependencies and vendor tools via the Host Tools workflow.")}</p>
-          </section>
-
-          <section class="manager-card">
-            <div class="manager-card-header">
-              <h2 class="manager-title">${panelText("Sample Projects")}</h2>
-              <div class="manager-actions">
-                <vscode-button secondary @click=${() => this.postCommand("modifySampleProjects")}>${panelText("Modify")}</vscode-button>
-              </div>
-            </div>
-            ${this._data.sampleProjects.length > 0
-              ? html`<div class="token-list">${this._data.sampleProjects.map(p => html`<span class="token warning">${p.name}: ${p.relPath}</span>`)}</div>`
-              : html`<div class="info-box">${panelText("No sample projects declared in zephyr-ide.json.")}</div>`}
-          </section>
-
-          <section class="manager-card full-width">
-            <div class="manager-card-header">
-              <h2 class="manager-title">${panelText("Terminal Commands")}</h2>
-              <div class="manager-actions">
-                <vscode-button secondary @click=${() => this.postCommand("modifyCommands")}>${panelText("Add/Modify/Delete")}</vscode-button>
-                <vscode-button @click=${() => this.postCommand("runCommands")}>${panelText("Run Commands")}</vscode-button>
-              </div>
-            </div>
-            <p class="manager-subtext">${panelText("Click an individual command to run it. Use Add/Modify/Delete to choose target OS and edit commands one at a time.")}</p>
-            ${this._renderCommandsSection(this._data.commands)}
-          </section>
+          ${this._renderCard(panelText("Terminal Commands"), html`
+            <vscode-button secondary icon="edit" @click=${() => this.postCommand("modifyCommands")}>${panelText("Modify")}</vscode-button>
+            <vscode-button icon="run-all" @click=${() => this.postCommand("runCommands")}>${panelText("Run Commands")}</vscode-button>`,
+            this._renderCommands(d.commands), true)}
         </div>
       </div>
     `;
+  }
+
+  private _renderCard(title: string, actions: unknown, body: unknown, wide = false) {
+    return html`
+      <section class="card ${wide ? "is-wide" : ""}">
+        <div class="card-header">
+          <h2 class="card-title">${title}</h2>
+          <div class="button-row">${actions}</div>
+        </div>
+        ${body}
+      </section>`;
+  }
+
+  private _renderChips(items: string[], empty: string) {
+    return items.length
+      ? html`<div class="chip-list">${items.map(item => html`<span class="chip">${item}</span>`)}</div>`
+      : html`<p class="empty-hint">${empty}</p>`;
+  }
+
+  private _renderBlobs() {
+    const modules = this._blobModules;
+    const fetchedCount = modules.filter(m => m.isFetched).length;
+    const selectedCount = this._selectedBlobs.size;
+    return this._renderCard(panelText("West Blobs"), html`
+      <vscode-button secondary icon="edit" @click=${() => this.postCommand("modifyBlobs")}>${panelText("Modify")}</vscode-button>
+      <vscode-button secondary icon="json" @click=${() => this.postCommand("installBlobsFromJson")}>${panelText("Install from zephyr-ide.json")}</vscode-button>
+      <vscode-button icon="cloud-download" ?disabled=${selectedCount === 0 || this._blobInstalling} @click=${() => this._installSelectedBlobs()}>${panelText("Fetch Selected ({0})", selectedCount)}</vscode-button>`,
+      html`
+        ${this._blobLoading ? renderLoading(panelText("Loading blob modules…"))
+          : modules.length === 0 ? html`<p class="empty-hint">${panelText("No west blob modules discovered. Run west update and refresh.")}</p>`
+            : html`
+              <p class="hint">${panelText("Fetched:")} ${fetchedCount} / ${modules.length}</p>
+              ${renderModuleList({
+                items: modules.map(m => ({ name: m.moduleName, detail: this._blobDetail(m), done: m.isFetched })),
+                filter: this._blobFilter,
+                selected: this._selectedBlobs,
+                disabled: this._blobInstalling,
+                onFilter: filter => { this._blobFilter = filter; },
+                onSelect: selected => { this._selectedBlobs = selected; },
+              })}`}
+        ${!this._blobProgress ? nothing
+          : this._blobInstalling ? renderLoading(this._blobProgress)
+            : html`<p class="hint" role="status">${this._blobProgress}</p>`}`, true);
+  }
+
+  private _renderCommands(commands: ZephyrIdeCommandsInfo) {
+    const platforms = ([["linux", "Linux"], ["windows", "Windows"], ["mac", "macOS"]] as const)
+      .map(([key, label]) => ({ key, label, list: commands[key] ?? [] }))
+      .filter(({ list }) => list.length > 0);
+    if (platforms.length === 0) {
+      return html`<p class="empty-hint">${panelText("No commands declared in zephyr-ide.json.")}</p>`;
+    }
+    return html`
+      <p class="hint">${panelText("Click a command to run it.")}</p>
+      ${platforms.map(({ key, label, list }) => html`
+        <div class="command-group">
+          <h3>${label}</h3>
+          <div class="chip-list">
+            ${list.map(command => html`
+              <button type="button" class="chip" title="${panelText("Run this command")}"
+                @click=${() => this.postCommand("runSingleCommand", { platform: key, commandText: command })}>
+                ${renderIcon("play")}${command}
+              </button>`)}
+          </div>
+        </div>`)}`;
   }
 }

@@ -33,16 +33,7 @@ interface FocusRect {
   y0: number;
 }
 
-const PALETTE = [
-  "#4f9cff",
-  "#5bce6a",
-  "#ff9f43",
-  "#b07cff",
-  "#ff6b6b",
-  "#ffd93d",
-  "#3ecbb8",
-  "#e879b8",
-];
+const PALETTE = ["blue", "green", "orange", "purple", "red", "yellow"].map(color => `var(--vscode-charts-${color})`);
 
 @customElement("memory-sunburst")
 export class MemorySunburst extends ZephyrLitElement {
@@ -221,15 +212,13 @@ export class MemorySunburst extends ZephyrLitElement {
               d=${this._arcPath(d, focus, radius, yScale)}
               fill=${color}
               fill-opacity=${opacity}
-              stroke=${isSelected ? "#007fd4" : "rgba(0,0,0,0.4)"}
+              stroke=${isSelected ? "var(--vscode-focusBorder)" : "var(--vscode-sideBar-background)"}
               stroke-width=${isSelected ? 2 : 0.5}
               class="sunburst-arc ${isSelected ? "is-selected" : ""}"
               @mouseenter=${() => (this._hover = datum)}
               @click=${(e: MouseEvent) => this._onArcClick(e, datum)}
               @dblclick=${() => this._onArcDblClick(datum)}
-            >
-              <title>${ancestors.concat(datum.name).join(" / ")}\n${formatBytes(datum.size)}</title>
-            </path>`;
+            ></path>`;
     })}
           <!-- Center label / reset target -->
           <circle
@@ -256,8 +245,8 @@ export class MemorySunburst extends ZephyrLitElement {
         ${hovered ? html`<div class="sunburst-tooltip" style="left:${tipX}px;top:${tipY}px;transform:translate(${tipTransX},${tipTransY})">
           <div class="sunburst-tooltip-path">${hovered.ancestors.concat(hovered.name).join(" \u203a ")}</div>
           <div class="sunburst-tooltip-meta">
-            <span class="sunburst-tooltip-size">${formatBytes(hovered.size)}</span>
-            <span class="sunburst-tooltip-pct">${hoveredPct.toFixed(1)}%</span>
+            <strong>${formatBytes(hovered.size)}</strong>
+            <span class="hint">${hoveredPct.toFixed(1)}%</span>
           </div>
         </div>` : nothing}
       </div>

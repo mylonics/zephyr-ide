@@ -92,7 +92,7 @@ export class ProjectTreeView implements vscode.TreeDataProvider<ProjectTreeItem>
     const { name: effectiveProfileName, scope: profileScope } = getEffectiveActiveProfileName(this.wsConfig, resolvedBuild);
     const profileLabelText = effectiveProfileName
       ? (profileScope === "local" ? `${effectiveProfileName} (local)` : effectiveProfileName)
-      : '(none)';
+      : vscode.l10n.t("None");
     // Suffix the context value when a local override is active so the
     // package.json menu can conditionally show a "revert" icon only then.
     const profileContext = profileScope === "local" ? 'buildProfileItem.local' : 'buildProfileItem';
@@ -107,7 +107,7 @@ export class ProjectTreeView implements vscode.TreeDataProvider<ProjectTreeItem>
       `Use $(edit) **Set Runner Profile (Local)** to pick a profile as a per-developer override instead — never written to \`.vscode/zephyr-ide.json\`.`,
     ];
     if (profileScope === "local") {
-      tooltipLines.push(`Use $(save) **Save to Workspace** to commit this local override into \`.vscode/zephyr-ide.json\`, or $(discard) **Revert Local Override** to discard it and go back to the committed workspace value.`);
+      tooltipLines.push(`Use $(save) **Save to Workspace** to commit this local override into \`.vscode/zephyr-ide.json\`, or $(discard) **Reset to Workspace Default** to discard it and go back to the committed workspace value.`);
     }
     profileItem.tooltip = new vscode.MarkdownString(tooltipLines.join("\n\n"), true);
     profileItem.parent = item;
@@ -125,7 +125,12 @@ export class ProjectTreeView implements vscode.TreeDataProvider<ProjectTreeItem>
     const item = new ProjectTreeItem(test.name, 'beaker', false, 'testItem', test.platform);
     item.id = `test:${sanitizeTreeId(projectName)}:${sanitizeTreeId(test.name)}`;
     item.data = { project: projectName, test: test.name };
-    item.command = { command: 'zephyr-ide.tree-view.select', title: vscode.l10n.t("Select"), arguments: [item] };
+    if (projectName === this.wsConfig.activeProject &&
+      this.wsConfig.projectStates[projectName]?.activeTwisterConfig === test.name) {
+      item.iconPath = new vscode.ThemeIcon('beaker', new vscode.ThemeColor('textLink.foreground'));
+    } else {
+      item.command = { command: 'zephyr-ide.tree-view.select', title: vscode.l10n.t("Select"), arguments: [item] };
+    }
     return item;
   }
 
@@ -160,7 +165,7 @@ export class ProjectTreeView implements vscode.TreeDataProvider<ProjectTreeItem>
     }
 
     if (item.children.length === 0) {
-      const placeholder = new ProjectTreeItem(vscode.l10n.t("Add Build"), 'add', false, 'addBuildPlaceholder', 'Add Build');
+      const placeholder = new ProjectTreeItem(vscode.l10n.t("Add Build"), 'add', false, 'addBuildPlaceholder');
       placeholder.id = `placeholder:addBuild:${sanitizeTreeId(project.name)}`;
       placeholder.data = { project: project.name, cmd: "addBuild" };
       placeholder.command = { command: 'zephyr-ide.tree-view.add-build', title: vscode.l10n.t("Add Build"), arguments: [placeholder] };

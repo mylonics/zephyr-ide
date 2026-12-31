@@ -19,6 +19,7 @@ import { panelText } from "../../webview_shared/panel-text";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ZephyrLitElement } from "../../webview_shared/lit-base";
+import { renderEmptyState, renderLoading, renderPageHeader } from "../../webview_shared/page-elements";
 import type { ProjectBuildPanelData } from "../project-build-data";
 
 import "./project-section";
@@ -28,7 +29,7 @@ import "./test-section";
 @customElement("project-build-app")
 export class ProjectBuildApp extends ZephyrLitElement {
   @state() private _data: ProjectBuildPanelData | undefined;
-  /** Build/flash/debug action currently in flight, or null when idle. */
+  /** Build/flash/debug/test action currently in flight, or null when idle. */
   @state() private _activeBuildAction: string | null = null;
   @state() private _statusAnnouncement = "";
 
@@ -62,144 +63,73 @@ export class ProjectBuildApp extends ZephyrLitElement {
     }
   };
 
-  private _onProjectChange(e: Event) {
-    const select = e.currentTarget as { value?: string } | null;
-    if (typeof select?.value !== "string") {
-      return;
-    }
-    this.postCommand("switchProject", { project: select.value });
-  }
-
-  private _onBuildTestChange(e: Event) {
-    const select = e.currentTarget as { value?: string } | null;
-    if (typeof select?.value !== "string") {
-      return;
-    }
-    this.postCommand("switchBuildOrTest", { selection: select.value });
-  }
-
   render() {
-    if (!this._data) {
-      return html`<div class="container panel-container"><p>${panelText("Loading…")}</p></div>`;
-    }
-
     const d = this._data;
-    const hasProjects = d.projectOptions.length > 0;
-    const hasBuildTestOptions = d.buildTestOptions.length > 0;
-    const hasBuild = !!d.buildDetails;
-    const hasTest = !!d.testDetails;
-    const noBuildOrTest = !hasBuild && !hasTest;
-
     return html`
-      <div class="container panel-container">
+      <div class="container">
         <div class="sr-only" role="status" aria-live="polite">${this._statusAnnouncement}</div>
-        <div class="page-header">
-          <div>
-            <h1 class="page-title"><i class="codicon codicon-project"></i> ${panelText("Project Details")}</h1>
-          </div>
-          <div class="page-header-selectors">
-            <div class="project-selector">
-              <label>${panelText("Project:")}</label>
-              <vscode-single-select @change=${this._onProjectChange}>
-                ${d.projectOptions.map(
-      (opt) => html`<vscode-option value=${opt.name} ?selected=${opt.selected}>${opt.name}</vscode-option>`,
-    )}
-              </vscode-single-select>
-            </div>
-            ${hasBuildTestOptions
-        ? html`
-                  <div class="build-test-selector">
-                    <label>${panelText("Build / Test:")}</label>
-                    <vscode-single-select @change=${this._onBuildTestChange}>
-                      ${d.buildTestOptions.map(
-          (opt) => html`<vscode-option value=${opt.value} ?selected=${opt.selected}>${opt.label}</vscode-option>`,
-        )}
-                    </vscode-single-select>
-                  </div>
-                `
-        : nothing}
-          </div>
-        </div>
-
-        ${!hasProjects
-        ? html`
-              <div class="no-project-notice">
-                <i class="codicon codicon-info"></i>
-                <p>${panelText("No projects configured. Use the command palette to add a project.")}</p>
-              </div>
-            `
-        : html`
-              ${d.projectInfo
-            ? html`<project-section
-                    .projectInfo=${d.projectInfo}
-                    .projectVars=${d.projectVars}
-                    .variableCommands=${d.variableCommands}
-                  ></project-section>`
-            : nothing}
-
-              ${d.selectedProject
-            ? html`
-                    <div class="project-actions-row">
-                      <vscode-button secondary icon="add"
-                        @click=${() => this.postCommand("addBuild", { project: d.selectedProject! })}>
-                        ${panelText("Add Build")}
-                      </vscode-button>
-                      <vscode-button secondary icon="beaker"
-                        @click=${() => this.postCommand("addTest", { project: d.selectedProject! })}>
-                        ${panelText("Add Test")}
-                      </vscode-button>
-                    </div>
-                  `
-            : nothing}
-
-              ${hasBuild
-            ? html`<build-section
-                    .buildDetails=${d.buildDetails!}
-                    .buildVars=${d.buildVars}
-                    .isActive=${d.isBuildActive}
-                    .projectName=${d.selectedProject!}
-                    .variableCommands=${d.variableCommands}
-                    .activeAction=${this._activeBuildAction}
-                  ></build-section>`
-            : nothing}
-
-              ${hasTest
-            ? html`<test-section .testDetails=${d.testDetails!}></test-section>`
-            : nothing}
-
-              ${noBuildOrTest && d.selectedProject && d.buildTestOptions.length === 0
-            ? html`
-                    <div class="build-placeholder">
-                      <div class="build-placeholder-content">
-                        <i class="codicon codicon-add"></i>
-                        <p>${panelText("No builds or tests configured yet.")}</p>
-                        <div class="build-placeholder-actions">
-                          <vscode-button icon="add"
-                            @click=${() => this.postCommand("addBuild", { project: d.selectedProject! })}>
-                            ${panelText("Add Build")}
-                          </vscode-button>
-                          <vscode-button secondary icon="beaker"
-                            @click=${() => this.postCommand("addTest", { project: d.selectedProject! })}>
-                            ${panelText("Add Test")}
-                          </vscode-button>
-                        </div>
-                      </div>
-                    </div>
-                  `
-            : nothing}
-
-              ${noBuildOrTest && d.selectedProject && d.buildTestOptions.length > 0
-            ? html`
-                    <div class="build-placeholder">
-                      <div class="build-placeholder-content">
-                        <i class="codicon codicon-arrow-left"></i>
-                        <p>${panelText("Select a build or test to view details.")}</p>
-                      </div>
-                    </div>
-                  `
-            : nothing}
-            `}
+        ${renderPageHeader({
+          title: panelText("Project Details"),
+          onOverview: () => this.postCommand("openSetupPanel"),
+          actions: d?.projectOptions.length ? this._renderSelectors(d) : undefined,
+        })}
+        ${!d ? renderLoading()
+          : !d.projectOptions.length ? this._renderNoProjects()
+            : this._renderProject(d)}
       </div>
+    `;
+  }
+
+  private _renderSelectors(d: ProjectBuildPanelData) {
+    const select = (label: string, options: { value: string; label: string; selected: boolean }[], onChange: (value: string) => void) => html`
+      <label class="field">
+        <span class="field-label">${label}</span>
+        <vscode-single-select @change=${(e: Event) => onChange((e.target as HTMLSelectElement).value)}>
+          ${options.map(option => html`<vscode-option value=${option.value} ?selected=${option.selected}>${option.label}</vscode-option>`)}
+        </vscode-single-select>
+      </label>`;
+    return html`
+      ${select(panelText("Project"), d.projectOptions.map(({ name, selected }) => ({ value: name, label: name, selected })),
+        project => this.postCommand("switchProject", { project }))}
+      ${d.buildTestOptions.length ? select(panelText("Build / Test"), d.buildTestOptions,
+        selection => this.postCommand("switchBuildOrTest", { selection })) : nothing}`;
+  }
+
+  private _renderNoProjects() {
+    return renderEmptyState("project", panelText("No Projects Yet"), {
+      text: panelText("Create a project to configure builds, flash targets, and debug settings."),
+      actions: html`
+        <vscode-button icon="new-folder" @click=${() => this.postCommand("createProject")}>${panelText("Create Project")}</vscode-button>
+        <vscode-button secondary icon="add" @click=${() => this.postCommand("addProject")}>${panelText("Add Existing Project")}</vscode-button>`,
+    });
+  }
+
+  private _renderProject(d: ProjectBuildPanelData) {
+    const project = d.selectedProject ?? "";
+    return html`
+      ${d.projectInfo ? html`
+        <project-section
+          .projectInfo=${d.projectInfo}
+          .projectVars=${d.projectVars}
+          .variableCommands=${d.variableCommands}
+        ></project-section>` : nothing}
+      ${d.buildDetails ? html`
+        <build-section
+          .buildDetails=${d.buildDetails}
+          .buildVars=${d.buildVars}
+          .isActive=${d.isBuildActive}
+          .projectName=${project}
+          .variableCommands=${d.variableCommands}
+          .activeAction=${this._activeBuildAction}
+        ></build-section>` : nothing}
+      ${d.testDetails ? html`
+        <test-section .testDetails=${d.testDetails} .projectName=${project} .activeAction=${this._activeBuildAction}></test-section>` : nothing}
+      ${d.projectInfo && !d.buildTestOptions.length ? renderEmptyState("tools", panelText("No Builds or Tests Yet"), {
+        text: panelText("Add a build to compile the project for a board, or a test to run it with Twister."),
+        actions: html`
+          <vscode-button icon="add" @click=${() => this.postCommand("addBuild", { project })}>${panelText("Add Build")}</vscode-button>
+          <vscode-button secondary icon="beaker" @click=${() => this.postCommand("addTest", { project })}>${panelText("Add Test")}</vscode-button>`,
+      }) : nothing}
     `;
   }
 }

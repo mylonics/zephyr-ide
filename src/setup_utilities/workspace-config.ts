@@ -1105,19 +1105,18 @@ async function checkAndWarnMissingEnvironment(context: vscode.ExtensionContext):
   // Check if environment variables are present
   if (!checkZephyrEnvironmentVariables()) {
     const result = await vscode.window.showWarningMessage(
-      vscode.l10n.t("No Zephyr workspace environment detected. Neither ZEPHYR_BASE nor ZEPHYR_SDK_INSTALL_DIR environment variables are set.\n\nChoose 'Continue' to proceed using system environment variables, 'Don't Show Again' to suppress this warning, or 'Setup Workspace' to open the setup wizard."),
+      vscode.l10n.t("No Zephyr workspace environment detected. Neither ZEPHYR_BASE nor ZEPHYR_SDK_INSTALL_DIR environment variables are set.\n\nChoose 'Continue' to proceed using system environment variables, 'Don't Show Again' to suppress this warning, or 'Set Up Workspace' to open the setup wizard."),
       vscode.l10n.t("Continue"),
       vscode.l10n.t("Don't Show Again"),
-      vscode.l10n.t("Setup Workspace")
+      vscode.l10n.t("Set Up Workspace")
     );
 
     if (result === vscode.l10n.t("Don't Show Again")) {
       // Save the preference to not show again
       await configuration.update("zephyr-ide.suppressWorkspaceWarning", true, vscode.ConfigurationTarget.Workspace);
       void vscode.window.showInformationMessage(vscode.l10n.t("Workspace warning suppressed for this workspace."));
-    } else if (result === vscode.l10n.t("Setup Workspace")) {
-      // Open the setup wizard panel for workspace configuration
-      await vscode.commands.executeCommand("zephyr-ide.setupWorkspace");
+    } else if (result === vscode.l10n.t("Set Up Workspace")) {
+      await vscode.commands.executeCommand("zephyr-ide.workspace-setup-picker");
     }
   }
 }
