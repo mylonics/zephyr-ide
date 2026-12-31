@@ -20,7 +20,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import * as yaml from "js-yaml";
-import { checkWestManifest, manifestProjects, setModules, setRevision } from "../panels/workspace_panel/west-manifest";
+import { addProject, checkWestManifest, manifestProjects, removeProject, setModules, setRevision } from "../panels/workspace_panel/west-manifest";
 import { importableModules } from "../setup_utilities/west-module-picker";
 import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from "../panels/workspace_panel/west-yml-draft";
 import { WorkspacePanel } from "../panels/workspace_panel/WorkspacePanel";
@@ -153,6 +153,32 @@ manifest:
       assert.strictEqual(setRevision("manifest: {projects: [{name: a, url: b}]}\n", "a", "main"), undefined);
     });
 
+    test("adds a project after the last one, with a remote that is already there", () => {
+      const lib = { name: "lib", url: "https://example.com/lib.git", revision: "main", path: "modules/lib/lib" };
+      assert.strictEqual(addProject(commented, lib), commented.replace("  self:\n",
+        "    - name: lib\n      remote: up\n      revision: main\n      path: modules/lib/lib\n  self:\n"));
+      assert.strictEqual(addProject(commented.replace("  self:", "\n  # The app\n  self:"), { ...lib, url: "git@example.com:a/lib", revision: "1234567" }), commented.replace("  self:\n",
+        "    - name: lib\n      url: git@example.com:a/lib\n      revision: \"1234567\"\n      path: modules/lib/lib\n\n  # The app\n  self:\n"));
+    });
+
+    test("adds the first project", () => {
+      const lib = { name: "lib", url: "https://example.com/lib", revision: "main", path: "lib" };
+      const entry = "    - name: lib\n      url: https://example.com/lib\n      revision: main\n      path: lib\n";
+      assert.strictEqual(addProject("manifest:\n  projects: [] # none yet\n  self:\n    path: app\n", lib), `manifest:\n  projects: # none yet\n${entry}  self:\n    path: app\n`);
+      assert.strictEqual(addProject("manifest:\n  projects:\n  self:\n    path: app\n", lib), `manifest:\n  projects:\n${entry}  self:\n    path: app\n`);
+      assert.strictEqual(addProject("manifest: {projects: [{name: a, url: b}]}\n", lib), undefined);
+    });
+
+    test("removes a project and leaves its neighbors alone", () => {
+      const spaced = commented.replace("    - name: my-lib", "\n    # Shared code\n    - name: my-lib");
+      const start = spaced.indexOf("    - name: zephyr");
+      const removed = removeProject(spaced, "zephyr");
+      assert.strictEqual(removed, spaced.slice(0, start) + spaced.slice(spaced.indexOf("\n    # Shared code")));
+      assert.strictEqual(removeProject(removed!, "my-lib"), commented.slice(0, start) + "\n    # Shared code\n  self:\n    path: app\n");
+      assert.strictEqual(removeProject(commented, "gone"), commented);
+      assert.strictEqual(removeProject("manifest: {projects: [{name: a, url: b}]}\n", "a"), undefined);
+    });
+
     test("every bundled template can be edited", async () => {
       const templates = path.resolve(__dirname, "..", "..", "resources", "west_templates");
       for (const file of await fs.readdir(templates)) {
@@ -161,6 +187,9 @@ manifest:
         for (const project of manifestProjects(text)) {
           const changed = setRevision(text, project.name, "main");
           assert.strictEqual(manifestProjects(changed ?? "").find(({ name }) => name === project.name)?.revision, "main", file);
+          const added = addProject(text, { name: "lib", url: "https://example.com/lib", revision: "main", path: "lib" });
+          assert.strictEqual(manifestProjects(added ?? "").at(-1)?.name, "lib", file);
+          assert.deepStrictEqual(manifestProjects(removeProject(added!, project.name) ?? "").at(-1)?.name, "lib", file);
           if (!project.modules) { continue; }
           const modules = [...project.modules, "hal_nordic"];
           assert.deepStrictEqual(manifestProjects(setModules(text, project.name, modules) ?? "").find(({ name }) => name === project.name)?.modules, modules, file);

@@ -159,6 +159,44 @@ export function setModules(text: string, name: string, modules: string[]): strin
   });
 }
 
+/** Add a project to the end of the list. Uses a remote that the file already has when its address fits. */
+export function addProject(text: string, project: { name: string; url: string; revision: string; path: string }): string | undefined {
+  return editText(text, manifest => {
+    const remotes: unknown = manifest.remotes;
+    const remote = (Array.isArray(remotes) ? remotes : []).find(({ "url-base": base }) => base && project.url.replace(/\.git$/, "") === `${base}/${project.name}`);
+    const source = remote ? { remote: String(remote.name) } : { url: project.url };
+    const entry = { name: project.name, ...source, revision: project.revision, path: project.path };
+    manifest.projects = [...manifest.projects ?? [], entry];
+    return entry;
+  }, (lines, entry) => {
+    const empty = lines.findIndex(line => /^\s*projects:\s*\[\s*\]/.test(line));
+    if (empty >= 0) { lines[empty] = lines[empty].replace(/\s*\[\s*\]/, ""); }
+    const list = findProjectList(lines);
+    if (!list) { return; }
+    const last = list.blocks.at(-1);
+    const dash = " ".repeat(list.indent) + "- ";
+    lines.splice(last ? trimmedEnd(lines, last) : list.start, 0,
+      ...Object.entries(entry).map(([key, value], i) => `${i ? " ".repeat(dash.length) : dash}${key}: ${scalar(value)}`));
+  });
+}
+
+/** Remove a project, with the comments inside it. */
+export function removeProject(text: string, name: string): string | undefined {
+  return editText(text, manifest => {
+    const kept = manifest.projects.filter((project: any) => String(project.name) !== name);
+    manifest.projects = kept.length ? kept : null;
+  }, lines => {
+    const block = findProject(lines, name);
+    if (block) { lines.splice(block.start, trimmedEnd(lines, block) - block.start); }
+  });
+}
+
+/** Comments and blank lines after a project belong to whatever follows it. */
+function trimmedEnd(lines: string[], { start, end }: { start: number; end: number }): number {
+  while (end > start + 1 && isBlankOrComment(lines[end - 1])) { end--; }
+  return end;
+}
+
 interface Block { start: number; end: number; /** Column of the project's keys. */ indent: number }
 
 /** Run a line edit on one project, and accept it only if it changed exactly what `change` changes. */
@@ -167,13 +205,19 @@ function edit(
   change: (project: any) => void,
   apply: (lines: string[], block: Block) => void,
 ): string | undefined {
+  return editText(text, manifest => change(manifest.projects.find((project: any) => String(project.name) === name)), lines => {
+    const block = findProject(lines, name);
+    if (block) { apply(lines, block); }
+  });
+}
+
+/** Run a line edit on the manifest, and accept it only if it changed exactly what `change` changes. */
+function editText<T>(text: string, change: (manifest: any) => T, apply: (lines: string[], changed: T) => void): string | undefined {
   try {
     const wanted: any = yaml.load(text);
-    change(wanted.manifest.projects.find((project: any) => String(project.name) === name));
+    const changed = change(wanted.manifest);
     const lines = text.split("\n");
-    const block = findProject(lines, name);
-    if (!block) { return undefined; }
-    apply(lines, block);
+    apply(lines, changed);
     const result = lines.join("\n");
     return comparable(yaml.load(result)) === comparable(wanted) ? result : undefined;
   } catch {
@@ -182,20 +226,25 @@ function edit(
 }
 
 function findProject(lines: string[], name: string): Block | undefined {
+  const block = findProjectList(lines)?.blocks.find(({ start, end }) =>
+    String((yaml.load(lines.slice(start, end).join("\n")) as any[])[0]?.name) === name);
+  return block && { ...block, indent: /^\s*-\s*/.exec(lines[block.start])![0].length };
+}
+
+/** The lines of each project. `start` is where the first one is, or would be, and `indent` is the column of the dashes. */
+function findProjectList(lines: string[]): { start: number; indent: number; blocks: { start: number; end: number }[] } | undefined {
   const projects = lines.findIndex(line => /^\s*projects:\s*(#.*)?$/.test(line));
+  if (projects < 0) { return undefined; }
+  const blocks: { start: number; end: number }[] = [];
   const first = lines.findIndex((line, i) => i > projects && !isBlankOrComment(line));
-  if (projects < 0 || first < 0) { return undefined; }
-  const indent = indentOf(lines[first]);
-  for (let start = first; start < lines.length && lines[start].startsWith("-", indent);) {
+  const indent = first < 0 ? 0 : indentOf(lines[first]);
+  for (let start = first; start >= 0 && start < lines.length && lines[start].startsWith("-", indent);) {
     let end = start + 1;
     while (end < lines.length && (isBlankOrComment(lines[end]) || indentOf(lines[end]) > indent)) { end++; }
-    const [project] = yaml.load(lines.slice(start, end).join("\n")) as any[];
-    if (String(project?.name) === name) {
-      return { start, end, indent: /^\s*-\s*/.exec(lines[start])![0].length };
-    }
+    blocks.push({ start, end });
     start = end;
   }
-  return undefined;
+  return blocks.length ? { start: first, indent, blocks } : { start: projects + 1, indent: indentOf(lines[projects]) + 2, blocks };
 }
 
 /** Key order doesn't matter in YAML mappings. Order in lists does, except in allowlists. */
@@ -208,7 +257,7 @@ function comparable(value: unknown): string {
 
 /** Quote a value only where YAML would read it as something else. */
 function scalar(value: string): string {
-  return /^[\w./+-]+$/.test(value) && yaml.load(value) === value ? value : JSON.stringify(value);
+  return /^[\w./+-][\w./+:@-]*$/.test(value) && yaml.load(value) === value ? value : JSON.stringify(value);
 }
 
 function indentOf(line: string): number {

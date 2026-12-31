@@ -1520,5 +1520,21 @@
   "{0} · Not found on the server": "{0} · Не найдено на сервере",
   "{0} · Could not reach the server": "{0} · Не удалось связаться с сервером",
   "Read the modules again, and ask the servers where branches and tags point to now.": "Заново читает модули и запрашивает у серверов, на какие коммиты сейчас указывают ветки и теги.",
-  "Check for Updates": "Проверить обновления"
+  "Check for Updates": "Проверить обновления",
+  "Enter a folder inside the west workspace, such as modules/lib/name.": "Введите папку внутри рабочей области west, например modules/lib/name.",
+  "{0} is already used by another project.": "{0} уже используется другим проектом.",
+  "Add Project to west.yml": "Добавление проекта в west.yml",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Адрес репозитория Git. Подойдёт и ссылка на ветку, тег или коммит на GitHub.",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Введите адрес Git или owner/name для репозитория на GitHub.",
+  "west.yml already has a project named {0}.": "В west.yml уже есть проект с именем {0}.",
+  "Contacting {0}…": "Подключение к {0}…",
+  "Branch, tag or commit of {0}": "Ветка, тег или коммит {0}",
+  "Branch, tag or commit of {0}. The server did not answer, so check that the address is right.": "Ветка, тег или коммит {0}. Сервер не ответил, проверьте правильность адреса.",
+  "Enter a branch, tag or commit.": "Введите ветку, тег или коммит.",
+  "Folder in the west workspace. This project replaces the {0} that another project imports.": "Папка в рабочей области west. Этот проект заменяет {0}, который импортирует другой проект.",
+  "Folder in the west workspace": "Папка в рабочей области west",
+  "Please enter a valid Git URL": "Введите корректный URL Git",
+  "Please enter a valid Git URL (supported protocols: http, https, ssh, git)": "Введите корректный URL Git (поддерживаются протоколы http, https, ssh, git)",
+  "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "Введите корректный URL Git (например, https://github.com/user/repo.git или git@github.com:user/repo.git)",
+  "Add Project…": "Добавить проект…"
 }

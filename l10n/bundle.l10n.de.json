@@ -1520,5 +1520,21 @@
   "{0} · Not found on the server": "{0} · Auf dem Server nicht gefunden",
   "{0} · Could not reach the server": "{0} · Server nicht erreichbar",
   "Read the modules again, and ask the servers where branches and tags point to now.": "Liest die Module erneut ein und fragt die Server, auf welchen Commit Branches und Tags jetzt zeigen.",
-  "Check for Updates": "Nach Updates suchen"
+  "Check for Updates": "Nach Updates suchen",
+  "Enter a folder inside the west workspace, such as modules/lib/name.": "Geben Sie einen Ordner innerhalb des West-Arbeitsbereichs ein, z. B. modules/lib/name.",
+  "{0} is already used by another project.": "{0} wird bereits von einem anderen Projekt verwendet.",
+  "Add Project to west.yml": "Projekt zu west.yml hinzufügen",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Adresse des Git-Repositorys. Ein Link zu einem Branch, Tag oder Commit auf GitHub funktioniert ebenfalls.",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Geben Sie eine Git-Adresse ein, oder owner/name für ein Repository auf GitHub.",
+  "west.yml already has a project named {0}.": "west.yml enthält bereits ein Projekt namens {0}.",
+  "Contacting {0}…": "{0} wird kontaktiert…",
+  "Branch, tag or commit of {0}": "Branch, Tag oder Commit von {0}",
+  "Branch, tag or commit of {0}. The server did not answer, so check that the address is right.": "Branch, Tag oder Commit von {0}. Der Server hat nicht geantwortet. Prüfen Sie, ob die Adresse stimmt.",
+  "Enter a branch, tag or commit.": "Geben Sie einen Branch, ein Tag oder einen Commit ein.",
+  "Folder in the west workspace. This project replaces the {0} that another project imports.": "Ordner im West-Arbeitsbereich. Dieses Projekt ersetzt das {0}, das ein anderes Projekt importiert.",
+  "Folder in the west workspace": "Ordner im West-Arbeitsbereich",
+  "Please enter a valid Git URL": "Geben Sie eine gültige Git-URL ein",
+  "Please enter a valid Git URL (supported protocols: http, https, ssh, git)": "Geben Sie eine gültige Git-URL ein (unterstützte Protokolle: http, https, ssh, git)",
+  "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "Geben Sie eine gültige Git-URL ein (z. B. https://github.com/user/repo.git oder git@github.com:user/repo.git)",
+  "Add Project…": "Projekt hinzufügen…"
 }

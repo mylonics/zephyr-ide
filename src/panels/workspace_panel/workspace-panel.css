@@ -269,6 +269,14 @@
     width: 180px;
 }
 
+.west-project-row .west-project-remove {
+    margin-left: auto;
+}
+
+.west-projects > vscode-button {
+    margin-top: 8px;
+}
+
 .west-module {
     display: inline-flex;
     align-items: center;

@@ -1259,7 +1259,7 @@ export function reloadEnvironmentVariables(context: vscode.ExtensionContext, set
  */
 export function validateGitUrl(value: string): string | undefined {
   if (!value || value.trim() === "") {
-    return "Please enter a valid Git URL";
+    return vscode.l10n.t("Please enter a valid Git URL");
   }
 
   const trimmedValue = value.trim();
@@ -1273,7 +1273,7 @@ export function validateGitUrl(value: string): string | undefined {
       trimmedValue.startsWith("git://")) {
       return undefined;
     }
-    return "Please enter a valid Git URL (supported protocols: http, https, ssh, git)";
+    return vscode.l10n.t("Please enter a valid Git URL (supported protocols: http, https, ssh, git)");
   }
 
   // Check for SSH format: user@host:path (without protocol)
@@ -1282,5 +1282,5 @@ export function validateGitUrl(value: string): string | undefined {
     return undefined;
   }
 
-  return "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)";
+  return vscode.l10n.t("Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)");
 }
