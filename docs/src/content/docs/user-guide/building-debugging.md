@@ -120,7 +120,7 @@ See [Runner Profiles in the Configuration reference](../reference/configuration.
 
 ## Runner Args Variable Substitution
 
-The `extraArgs` of any `runner`-kind bind slot (and per-build overrides) support VS Code–style `${...}` expressions resolved at flash/debug time. Unknown expressions are left intact for VS Code's own resolver.
+The `extraArgs` of any `runner`-kind bind slot (and per-build overrides) and [Cortex-Debug options](#cortex-debug-options) support VS Code–style `${...}` expressions resolved at flash/debug time. Unknown expressions are left intact for VS Code's own resolver.
 
 | Expression | Resolves to |
 |---|---|
@@ -154,6 +154,41 @@ Custom build and project variables are managed with **`Zephyr IDE: Manage Build 
 ```
 --gdb-serial=${kconfig:BOARD_BMP_GDB_PORT}
 ```
+
+## Cortex-Debug Options
+
+A profile's Debug, Debug Attach and Build & Debug slots can carry `cortexDebugOptions`: [Cortex-Debug settings](https://github.com/Marus/cortex-debug/blob/master/debug_attributes.md) that are added to the configuration Zephyr IDE generates. Use them for SWO output, your own RTT channels, an SVD file and so on, without writing a `launch.json`. All kinds but `launch` accept them.
+
+```json
+{
+  "runnerProfiles": [
+    {
+      "name": "J-Link with SWO",
+      "debug": {
+        "kind": "cortex-debug",
+        "runner": "jlink",
+        "cortexDebugOptions": {
+          "runToEntryPoint": "main",
+          "swoConfig": {
+            "enabled": true,
+            "source": "probe",
+            "cpuFrequency": "${kconfig:LOG_BACKEND_SWO_REF_FREQ_HZ}",
+            "swoFrequency": "${kconfig:LOG_BACKEND_SWO_FREQ_HZ}",
+            "decoders": [{ "type": "console", "port": 0, "label": "SWO" }]
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
+- An option replaces a generated setting of the same name as a whole. For example, `rttConfig` replaces what `enableRtt` sets up, and `serverArgs` replaces the arguments from the board. Run **`Zephyr IDE: Show Debug Configuration`** to see the result.
+- A setting in `launch.json` wins over the profile. If the `launch.json` entry names another `runner`, the profile's options are not used.
+- `type`, `request`, `name`, `runner`, `servertype` and `rtos` are set by Zephyr IDE and ignored here.
+- Strings can use the [variables](#runner-args-variable-substitution) above. A string that is just one numeric `${kconfig:…}` value becomes a number.
+- For the SWO example above, build with `CONFIG_LOG_BACKEND_SWO=y` and set `CONFIG_LOG_BACKEND_SWO_FREQ_HZ` to a speed that your probe supports, for example `2000000`. The debugger then uses the same frequencies as the firmware. You can also enter numbers: `cpuFrequency` is the clock of the CPU core.
+- For the `external` runner, set `gdbTarget` to the address of the GDB server that you started.
 
 ## Debug Prerequisites: Cortex-Debug
 

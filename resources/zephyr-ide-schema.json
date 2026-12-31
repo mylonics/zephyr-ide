@@ -442,6 +442,9 @@
               "type": "string",
               "const": "auto",
               "description": "Use runners.yaml defaults."
+            },
+            "cortexDebugOptions": {
+              "$ref": "#/definitions/CortexDebugOptions"
             }
           },
           "additionalProperties": false
@@ -484,6 +487,9 @@
             "probe": {
               "type": "string",
               "description": "Probe/interface selection. For openocd: path to an OpenOCD interface config (e.g. 'interface/stlink.cfg'). For pyocd: probe identifier (e.g. 'stlink', 'cmsis_dap'). Ignored for other runners."
+            },
+            "cortexDebugOptions": {
+              "$ref": "#/definitions/CortexDebugOptions"
             }
           },
           "additionalProperties": false
@@ -508,11 +514,61 @@
               "items": {
                 "type": "string"
               }
+            },
+            "cortexDebugOptions": {
+              "$ref": "#/definitions/CortexDebugOptions"
             }
           },
           "additionalProperties": false
         }
       ]
+    },
+    "CortexDebugOptions": {
+      "type": "object",
+      "description": "cortex-debug settings to add to the generated debug configuration, for example SWO output or an SVD file. They replace generated settings of the same name, and a launch.json entry replaces them in turn. Strings can use the same ${...} variables as runner arguments. 'type', 'request', 'name', 'runner', 'servertype' and 'rtos' are set by Zephyr IDE and ignored here.",
+      "properties": {
+        "swoConfig": {
+          "type": "object",
+          "description": "Show SWO output. The build needs CONFIG_LOG_BACKEND_SWO=y and CONFIG_LOG_BACKEND_SWO_FREQ_HZ set, for example to 2000000.",
+          "defaultSnippets": [
+            {
+              "label": "SWO console",
+              "body": {
+                "enabled": true,
+                "source": "probe",
+                "cpuFrequency": "^\"\\${kconfig:LOG_BACKEND_SWO_REF_FREQ_HZ}\"",
+                "swoFrequency": "^\"\\${kconfig:LOG_BACKEND_SWO_FREQ_HZ}\"",
+                "decoders": [{ "type": "console", "port": 0, "label": "SWO" }]
+              }
+            }
+          ]
+        },
+        "rttConfig": {
+          "type": "object",
+          "description": "Show RTT output. Replaces what 'enableRtt' sets up."
+        },
+        "svdFile": {
+          "type": "string",
+          "description": "SVD file with the registers for the Peripherals view."
+        },
+        "runToEntryPoint": {
+          "type": "string",
+          "description": "Function to run to when the session starts, for example 'main'."
+        },
+        "serverArgs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Arguments for the GDB server. They replace the generated ones, so copy those you want to keep from 'Zephyr IDE: Show Debug Configuration'."
+        },
+        "gdbTarget": {
+          "type": "string",
+          "description": "Address of a GDB server that is already running, for example 'localhost:3333'. Needed for the 'external' runner."
+        },
+        "BMPGDBSerialPort": {
+          "type": "string",
+          "description": "Serial port of the Black Magic Probe, for example '/dev/ttyACM0' or 'COM3'."
+        }
+      }
     },
     "BindOverride": {
       "type": "object",

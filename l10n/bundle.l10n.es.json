@@ -1477,6 +1477,7 @@
   "Show the configuration of which action?": "¿De qué acción quiere mostrar la configuración?",
   "See what Debug and Attach start for this build, without starting it": "Ver qué inician Depurar y Asociar en esta compilación, sin iniciarlo",
   "Show debug configuration": "Mostrar configuración de depuración",
-  "The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "El runner \"external\" se conecta a un servidor GDB que usted ha iniciado. Agregue su dirección en launch.json, por ejemplo \"gdbTarget\": \"localhost:3333\".",
-  "Shows RTT output in a terminal while debugging. The build needs {0}.": "Muestra la salida RTT en un terminal durante la depuración. La compilación necesita {0}."
+  "Shows RTT output in a terminal while debugging. The build needs {0}.": "Muestra la salida RTT en un terminal durante la depuración. La compilación necesita {0}.",
+  "Black Magic Probe needs a serial port. Add \"BMPGDBSerialPort\": \"{0}\" to the runner profile's cortex-debug options or to launch.json, or install BMP-Debug, which finds the probe itself.": "Black Magic Probe necesita un puerto serie. Añada \"BMPGDBSerialPort\": \"{0}\" a las opciones de cortex-debug del perfil de runner o a launch.json, o instale BMP-Debug, que encuentra la sonda por sí mismo.",
+  "The \"external\" runner connects to a GDB server that you started. Add its address to the runner profile's cortex-debug options or to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "El runner \"external\" se conecta a un servidor GDB que usted ha iniciado. Añada su dirección a las opciones de cortex-debug del perfil de runner o a launch.json, por ejemplo \"gdbTarget\": \"localhost:3333\"."
 }

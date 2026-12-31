@@ -37,6 +37,7 @@ interface ProfileBind {
   name?: string;         // launch only
   enableRtt?: boolean;   // cortex-debug only
   probe?: string;        // cortex-debug only
+  cortexDebugOptions?: Record<string, unknown>; // all debug kinds but launch
 }
 
 interface Profile {
@@ -261,6 +262,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
         const runners = this._runnersFor(kind);
         bind.runner = runners.find(name => name === current.runner) ?? runners[0];
       }
+      if (kind !== "launch" && current.cortexDebugOptions) { bind.cortexDebugOptions = current.cortexDebugOptions; }
       return { ...p, [slot]: bind };
     });
   }
@@ -948,6 +950,7 @@ function cloneProfile(p: Profile): Profile {
 
 function bindsEqual(a: ProfileBind, b: ProfileBind): boolean {
   if (a.kind !== b.kind) { return false; }
+  if (JSON.stringify(a.cortexDebugOptions ?? {}) !== JSON.stringify(b.cortexDebugOptions ?? {})) { return false; }
   if (a.kind === "auto") { return true; }
   if (a.kind === "launch") {
     return (a.name ?? "") === (b.name ?? "");

@@ -1477,6 +1477,7 @@
   "Show the configuration of which action?": "어떤 작업의 구성을 표시할까요?",
   "See what Debug and Attach start for this build, without starting it": "이 빌드에서 디버그 및 연결이 무엇을 시작하는지 시작하지 않고 봅니다",
   "Show debug configuration": "디버그 구성 표시",
-  "The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "러너 \"external\"은 사용자가 시작한 GDB 서버에 연결합니다. launch.json에 해당 주소를 추가하세요(예: \"gdbTarget\": \"localhost:3333\").",
-  "Shows RTT output in a terminal while debugging. The build needs {0}.": "디버그하는 동안 RTT 출력을 터미널에 표시합니다. 빌드에 {0}이(가) 필요합니다."
+  "Shows RTT output in a terminal while debugging. The build needs {0}.": "디버그하는 동안 RTT 출력을 터미널에 표시합니다. 빌드에 {0}이(가) 필요합니다.",
+  "Black Magic Probe needs a serial port. Add \"BMPGDBSerialPort\": \"{0}\" to the runner profile's cortex-debug options or to launch.json, or install BMP-Debug, which finds the probe itself.": "Black Magic Probe에는 직렬 포트가 필요합니다. 러너 프로필의 cortex-debug 옵션이나 launch.json에 \"BMPGDBSerialPort\": \"{0}\"을(를) 추가하거나, 프로브를 자동으로 찾는 BMP-Debug를 설치하세요.",
+  "The \"external\" runner connects to a GDB server that you started. Add its address to the runner profile's cortex-debug options or to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "\"external\" 러너는 사용자가 시작한 GDB 서버에 연결합니다. 해당 주소를 러너 프로필의 cortex-debug 옵션이나 launch.json에 추가하세요. 예: \"gdbTarget\": \"localhost:3333\"."
 }

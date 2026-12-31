@@ -93,14 +93,16 @@ export type FlashBind =
  *   - "cortex-debug":  name a Zephyr runner and configure structured options.
  *                      The `zephyr-ide` debug provider auto-fills elf/gdb/target
  *                      from `runners.yaml` and applies `enableRtt` / `probe` on
- *                      top. For advanced overrides (e.g. custom serverArgs, extra
- *                      cortex-debug fields) create a `launch.json` config instead.
+ *                      top.
  *   - "west-debug":    invoke `west debugserver` and connect cortex-debug as an
  *                      external GDB server. `extraArgs` are forwarded to the
  *                      `west debugserver` command line.
+ *
+ * All kinds but "launch", which has its own launch.json entry, can carry
+ * `cortexDebugOptions`.
  */
 export type DebugBind =
-  | { kind: "auto" }
+  | { kind: "auto"; cortexDebugOptions?: CortexDebugOptions }
   | { kind: "launch"; name: string }
   | {
     kind: "cortex-debug";
@@ -120,13 +122,34 @@ export type DebugBind =
      * Ignored for all other runners.
      */
     probe?: string;
+    cortexDebugOptions?: CortexDebugOptions;
   }
   | {
     kind: "west-debug";
     runner: string;
     /** Free-text arg tokens forwarded to `west debugserver` after the runner name. */
     extraArgs?: string[];
+    cortexDebugOptions?: CortexDebugOptions;
   };
+
+/**
+ * cortex-debug launch fields to add to the generated configuration, such as
+ * `swoConfig` or `svdFile`. They replace generated fields of the same name, and
+ * a launch.json entry replaces them in turn. Strings can use the same variables
+ * as runner args.
+ */
+export type CortexDebugOptions = Record<string, unknown>;
+
+/** Fields that Zephyr IDE sets itself, so neither options nor launch.json can. */
+export const RESERVED_DEBUG_FIELDS: ReadonlySet<string> = new Set([
+  "type", "request", "name", "runner",
+  // cortex-debug accepts one value for Zephyr, and only for some servers.
+  "rtos",
+  // Select the project and build; not for cortex-debug.
+  "project", "build", "ask",
+  // Internal; never exposed in launch.json.
+  "zephyrIdeBuildDebug",
+]);
 
 /**
  * Backward-compat alias — the old single `RunnerBind` union is the union of
@@ -267,26 +290,29 @@ export interface BuildBindOverrides {
 const USER_SETTINGS_KEY = "zephyr-ide.runnerProfiles";
 const WORKSPACE_JSON_KEY = "runnerProfiles";
 
+/**
+ * Read a profile from zephyr-ide.json, the settings, or a webview. Returns a
+ * new object, or `undefined` when the profile has no name.
+ */
+export function sanitizeProfile(value: unknown): RunnerProfile | undefined {
+  if (!value || typeof value !== "object") { return undefined; }
+  const obj = value as Record<string, unknown>;
+  const name = typeof obj.name === "string" ? obj.name.trim() : "";
+  if (!name) { return undefined; }
+  const buildDebug = sanitizeDebugBind(obj.buildDebug);
+  const profile: RunnerProfile = {
+    name,
+    flash: sanitizeFlashBind(obj.flash) ?? { kind: "auto" },
+    debug: sanitizeDebugBind(obj.debug) ?? { kind: "auto" },
+    attach: sanitizeDebugBind(obj.attach) ?? { kind: "auto" },
+  };
+  if (buildDebug) { profile.buildDebug = buildDebug; }
+  return profile;
+}
+
 /** Sanitize an unknown blob into a list of `RunnerProfile`s, dropping malformed entries. */
 function sanitizeProfiles(value: unknown): RunnerProfile[] {
-  if (!Array.isArray(value)) { return []; }
-  const out: RunnerProfile[] = [];
-  for (const v of value) {
-    if (!v || typeof v !== "object") { continue; }
-    const obj = v as Record<string, unknown>;
-    const name = typeof obj.name === "string" ? obj.name.trim() : "";
-    if (!name) { continue; }
-    const buildDebug = sanitizeDebugBind(obj.buildDebug);
-    const profile: RunnerProfile = {
-      name,
-      flash: sanitizeFlashBind(obj.flash) ?? { kind: "auto" },
-      debug: sanitizeDebugBind(obj.debug) ?? { kind: "auto" },
-      attach: sanitizeDebugBind(obj.attach) ?? { kind: "auto" },
-    };
-    if (buildDebug) { profile.buildDebug = buildDebug; }
-    out.push(profile);
-  }
-  return out;
+  return Array.isArray(value) ? value.map(sanitizeProfile).filter(profile => profile !== undefined) : [];
 }
 
 function sanitizeFlashBind(value: unknown): FlashBind | undefined {
@@ -309,7 +335,24 @@ function sanitizeFlashBind(value: unknown): FlashBind | undefined {
   return undefined;
 }
 
+/** A copy of `value` without reserved fields, or `undefined` when nothing is left. */
+function sanitizeCortexDebugOptions(value: unknown): CortexDebugOptions | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) { return undefined; }
+  // `servertype` follows from the bind's runner.
+  const fields = Object.entries(value).filter(([key]) => !RESERVED_DEBUG_FIELDS.has(key) && key !== "servertype");
+  return fields.length > 0 ? JSON.parse(JSON.stringify(Object.fromEntries(fields))) : undefined;
+}
+
 function sanitizeDebugBind(value: unknown): DebugBind | undefined {
+  const bind = sanitizeDebugBindKind(value);
+  if (!bind || bind.kind === "launch") { return bind; }
+  // Older versions offered RTT for pyOCD, where cortex-debug doesn't support it.
+  if (bind.kind === "cortex-debug" && bind.runner === "pyocd") { delete bind.enableRtt; }
+  const options = sanitizeCortexDebugOptions((value as Record<string, unknown>).cortexDebugOptions);
+  return options ? { ...bind, cortexDebugOptions: options } : bind;
+}
+
+function sanitizeDebugBindKind(value: unknown): DebugBind | undefined {
   if (!value || typeof value !== "object") { return undefined; }
   const v = value as Record<string, unknown>;
   if (v.kind === "auto") { return { kind: "auto" }; }
@@ -322,8 +365,7 @@ function sanitizeDebugBind(value: unknown): DebugBind | undefined {
   }
   if (v.kind === "cortex-debug" && typeof v.runner === "string" && v.runner.trim()) {
     const out: DebugBind = { kind: "cortex-debug", runner: v.runner.trim() };
-    // Older versions offered RTT for pyOCD, where cortex-debug doesn't support it.
-    if (v.enableRtt === true && out.runner !== "pyocd") { out.enableRtt = true; }
+    if (v.enableRtt === true) { out.enableRtt = true; }
     if (typeof v.probe === "string" && v.probe.trim()) { out.probe = v.probe.trim(); }
     return out;
   }
@@ -339,6 +381,9 @@ function sanitizeDebugBind(value: unknown): DebugBind | undefined {
     // Migrate --enable-rtt from extraArgs to structured field.
     const rawArgs = normalizeExtraArgs(v.extraArgs);
     if (rawArgs.includes("--enable-rtt")) { out.enableRtt = true; }
+    // Black Magic Probe can't be used without its serial port.
+    const port = /^--gdb-serial[=\n](.+)/m.exec(rawArgs.join("\n"))?.[1];
+    if (port) { out.cortexDebugOptions = { BMPGDBSerialPort: port }; }
     return out;
   }
   return undefined;
@@ -433,6 +478,12 @@ export function formatFlashBindLabel(bind: FlashBind | undefined, override?: Bin
 /** Short human-readable label for a debug/attach bind. */
 export function formatDebugBindLabel(bind: DebugBind | undefined, override?: BindOverride): string {
   if (!bind) { return "Auto (runners.yaml)"; }
+  const label = formatDebugBindKind(bind, override);
+  const options = bind.kind === "launch" ? [] : Object.keys(bind.cortexDebugOptions ?? {});
+  return options.length > 0 ? `${label} + ${options.join(", ")}` : label;
+}
+
+function formatDebugBindKind(bind: DebugBind, override?: BindOverride): string {
   switch (bind.kind) {
     case "auto":
       return "Auto (runners.yaml)";
@@ -460,13 +511,7 @@ export function formatDebugBindLabel(bind: DebugBind | undefined, override?: Bin
  */
 export function formatBindLabel(bind: FlashBind | DebugBind | undefined, override?: BindOverride): string {
   if (!bind) { return "Auto (runners.yaml)"; }
-  switch (bind.kind) {
-    case "auto": return "Auto (runners.yaml)";
-    case "west-flash": return formatFlashBindLabel(bind, override);
-    case "west-debug": return formatDebugBindLabel(bind, override);
-    case "cortex-debug": return formatDebugBindLabel(bind, override);
-    case "launch": return formatDebugBindLabel(bind, override);
-  }
+  return bind.kind === "west-flash" ? formatFlashBindLabel(bind, override) : formatDebugBindLabel(bind, override);
 }
 
 /** Pretty label for the override portion only (e.g. tree-view child suffix). */

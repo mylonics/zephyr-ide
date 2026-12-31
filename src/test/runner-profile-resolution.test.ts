@@ -43,6 +43,7 @@ import * as path from "path";
 import {
   resolveBind,
   formatBindLabel,
+  sanitizeProfile,
   formatOverrideLabel,
   resolveRunnerArgs,
   FlashBind,
@@ -161,6 +162,46 @@ suite("runner-profile-resolution: resolveBind", () => {
 });
 
 // ---------------------------------------------------------------------------
+// sanitizeProfile
+// ---------------------------------------------------------------------------
+
+suite("runner-profile-resolution: sanitizeProfile", () => {
+  test("keeps cortex-debug options on every bind but launch", () => {
+    const cortexDebugOptions = { swoConfig: { enabled: true } };
+    const binds = {
+      buildDebug: { kind: "auto", cortexDebugOptions },
+      debug: { kind: "cortex-debug", runner: "jlink", cortexDebugOptions },
+      attach: { kind: "west-debug", runner: "nrfjprog", cortexDebugOptions },
+    };
+    assert.deepStrictEqual(sanitizeProfile({ name: "P", ...binds }), { name: "P", flash: { kind: "auto" }, ...binds });
+    assert.deepStrictEqual(
+      sanitizeProfile({ name: "P", debug: { kind: "launch", name: "L", cortexDebugOptions } })!.debug,
+      { kind: "launch", name: "L" },
+    );
+  });
+
+  test("drops options that are empty, reserved, or not an object", () => {
+    for (const cortexDebugOptions of [{}, { type: "gdb", servertype: "jlink" }, [1], "x", null]) {
+      assert.deepStrictEqual(sanitizeProfile({ name: "P", debug: { kind: "auto", cortexDebugOptions } })!.debug, { kind: "auto" });
+    }
+  });
+
+  test("keeps the serial port of an old Black Magic Probe bind", () => {
+    for (const extraArgs of [["--gdb-serial", "/dev/ttyACM0"], ["--erase", "--gdb-serial=/dev/ttyACM0"], "--gdb-serial /dev/ttyACM0"]) {
+      assert.deepStrictEqual(sanitizeProfile({ name: "P", debug: { kind: "runner", runner: "blackmagicprobe", extraArgs } })!.debug, {
+        kind: "cortex-debug", runner: "blackmagicprobe", cortexDebugOptions: { BMPGDBSerialPort: "/dev/ttyACM0" },
+      });
+    }
+  });
+
+  test("drops RTT from pyOCD binds of every age", () => {
+    for (const debug of [{ kind: "cortex-debug", runner: "pyocd", enableRtt: true }, { kind: "runner", runner: "pyocd", extraArgs: ["--enable-rtt"] }]) {
+      assert.deepStrictEqual(sanitizeProfile({ name: "P", debug })!.debug, { kind: "cortex-debug", runner: "pyocd" });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // formatBindLabel
 // ---------------------------------------------------------------------------
 
@@ -243,6 +284,15 @@ suite("runner-profile-resolution: formatBindLabel", () => {
 
   test("launch → launch.json label", () => {
     assert.strictEqual(formatBindLabel({ kind: "launch", name: "My Config" }), "launch.json: My Config");
+  });
+
+  test("names the cortex-debug options", () => {
+    const cortexDebugOptions = { swoConfig: {}, svdFile: "a.svd" };
+    assert.strictEqual(formatBindLabel({ kind: "auto", cortexDebugOptions }), "Auto (runners.yaml) + swoConfig, svdFile");
+    assert.strictEqual(
+      formatBindLabel({ kind: "cortex-debug", runner: "jlink", enableRtt: true, cortexDebugOptions: { svdFile: "a.svd" } }),
+      "jlink (RTT) + svdFile",
+    );
   });
 });
 

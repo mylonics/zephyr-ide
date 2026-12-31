@@ -1477,6 +1477,7 @@
   "Show the configuration of which action?": "显示哪个操作的配置？",
   "See what Debug and Attach start for this build, without starting it": "查看“调试”和“附加调试”会为此构建启动什么，而不实际启动",
   "Show debug configuration": "显示调试配置",
-  "The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "运行器“external”会连接到你自行启动的 GDB 服务器。请在 launch.json 中添加其地址，例如 \"gdbTarget\": \"localhost:3333\"。",
-  "Shows RTT output in a terminal while debugging. The build needs {0}.": "调试时在终端中显示 RTT 输出。构建需要 {0}。"
+  "Shows RTT output in a terminal while debugging. The build needs {0}.": "调试时在终端中显示 RTT 输出。构建需要 {0}。",
+  "Black Magic Probe needs a serial port. Add \"BMPGDBSerialPort\": \"{0}\" to the runner profile's cortex-debug options or to launch.json, or install BMP-Debug, which finds the probe itself.": "Black Magic Probe 需要串口。请在运行器配置文件的 cortex-debug 选项或 launch.json 中添加 \"BMPGDBSerialPort\": \"{0}\"，或安装可自动查找探针的 BMP-Debug。",
+  "The \"external\" runner connects to a GDB server that you started. Add its address to the runner profile's cortex-debug options or to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "\"external\" 运行器会连接到您自行启动的 GDB 服务器。请在运行器配置文件的 cortex-debug 选项或 launch.json 中添加其地址，例如 \"gdbTarget\": \"localhost:3333\"。"
 }

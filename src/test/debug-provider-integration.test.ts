@@ -713,6 +713,81 @@ suite("Debug Provider Integration Test Suite", () => {
         }
     });
 
+    suite("cortex-debug options of a profile", () => {
+        /** Resolve a session for a workspace whose active profile has `debug` as its Debug bind. */
+        async function start(debug: object, launchJson: object = {}) {
+            const fixture = setupRealWorkspace({ runnersYamlContents: NRF_RUNNERS_YAML });
+            try {
+                writeFileEnsureDir(path.join(fixture.rootPath, ".vscode", "zephyr-ide.json"), JSON.stringify({ runnerProfiles: [{ name: "Bench", debug }] }));
+                writeFileEnsureDir(path.join(fixture.buildDir, "zephyr", ".config"), 'CONFIG_CPU_HZ=64000000\nCONFIG_LABEL="SWO"\n');
+                fixture.wsConfig.activeSetupState = { setupPath: fixture.rootPath } as any;
+                const build = fixture.wsConfig.projects["blinky"].buildConfigs["build"];
+                Object.assign(build, { activeProfile: "Bench", customVars: { serial: "000123" } });
+                const provider = new ZephyrIdeCortexDebugConfigurationProvider(() => fixture.wsConfig, makeFakeContext());
+                let isServerStarted = false;
+                (provider as any).spawnAndAttachDebugServer = async (_: any, target: any) => {
+                    isServerStarted = true;
+                    target.gdbTarget = "localhost:3333";
+                    return true;
+                };
+                const config: any = await provider.resolveDebugConfiguration(undefined, {
+                    name: "Debug", type: ZEPHYR_IDE_CORTEX_DEBUG_TYPE, request: "launch", ...launchJson,
+                } as vscode.DebugConfiguration);
+                return { config, isServerStarted };
+            } finally {
+                fixture.cleanup();
+            }
+        }
+
+        test("are added to the session, with variables resolved", async () => {
+            const cortexDebugOptions = {
+                swoConfig: { enabled: true, cpuFrequency: "${kconfig:CPU_HZ}", decoders: [{ port: 0, label: "${kconfig:LABEL} ${board}" }] },
+                serialNumber: "${buildvar:serial}",
+                svdFile: "${workspaceFolder}/chip.svd",
+                preLaunchTask: "${input:task}",
+            };
+            for (const bind of [{ kind: "auto" }, { kind: "cortex-debug", runner: "jlink" }, { kind: "west-debug", runner: "nrfjprog" }]) {
+                const { config } = await start({ ...bind, cortexDebugOptions });
+                assert.deepStrictEqual(config.swoConfig, {
+                    enabled: true,
+                    cpuFrequency: 64000000,
+                    decoders: [{ port: 0, label: "SWO nrf52840dk/nrf52840" }],
+                }, bind.kind);
+                assert.strictEqual(config.serialNumber, "000123", "only Kconfig values become numbers");
+                assert.match(config.svdFile, /[^}]\/chip\.svd$/);
+                assert.strictEqual(config.preLaunchTask, "${input:task}", "VS Code resolves the variables that Zephyr IDE doesn't know");
+            }
+        });
+
+        test("replace generated fields, but not the ones that Zephyr IDE controls", async () => {
+            const { config } = await start({
+                kind: "cortex-debug", runner: "jlink", enableRtt: true,
+                cortexDebugOptions: { rttConfig: { enabled: false }, type: "gdb", rtos: "FreeRTOS", servertype: "openocd" },
+            });
+            assert.deepStrictEqual(config.rttConfig, { enabled: false });
+            assert.strictEqual(config.type, "cortex-debug");
+            assert.strictEqual(config.rtos, "Zephyr");
+            assert.strictEqual(config.servertype, "jlink");
+        });
+
+        test("launch.json wins over them, and they are not used for another runner", async () => {
+            const debug = { kind: "cortex-debug", runner: "jlink", cortexDebugOptions: { serverArgs: ["-ir"], runToEntryPoint: "main" } };
+            const same = (await start(debug, { runToEntryPoint: "init" })).config;
+            assert.strictEqual(same.runToEntryPoint, "init");
+            assert.deepStrictEqual(same.serverArgs, ["-ir"]);
+            const other = (await start(debug, { runner: "external", gdbTarget: "localhost:2331" })).config;
+            assert.strictEqual(other.serverArgs, undefined);
+        });
+
+        test("can name a GDB server that is already running", async () => {
+            for (const bind of [{ kind: "cortex-debug", runner: "external" }, { kind: "west-debug", runner: "nrfjprog" }]) {
+                const { config, isServerStarted } = await start({ ...bind, cortexDebugOptions: { gdbTarget: "localhost:2331" } });
+                assert.strictEqual(config.gdbTarget, "localhost:2331", bind.kind);
+                assert.strictEqual(isServerStarted, false, bind.kind);
+            }
+        });
+    });
+
     suite("Show Debug Configuration", () => {
         /** Returns the comment lines and the parsed JSON of the shown document. */
         async function describe(wsConfig: WorkspaceConfig, mode: "debug" | "attach") {

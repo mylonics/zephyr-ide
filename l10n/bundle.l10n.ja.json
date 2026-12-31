@@ -1477,6 +1477,7 @@
   "Show the configuration of which action?": "どの操作の構成を表示しますか?",
   "See what Debug and Attach start for this build, without starting it": "このビルドの [デバッグ] と [アタッチ] で起動される内容を、起動せずに表示します",
   "Show debug configuration": "デバッグ構成を表示",
-  "The \"external\" runner connects to a GDB server that you started. Add its address to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "ランナー \"external\" は、ユーザーが起動した GDB サーバーに接続します。launch.json にそのアドレスを追加してください (例: \"gdbTarget\": \"localhost:3333\")。",
-  "Shows RTT output in a terminal while debugging. The build needs {0}.": "デバッグ中に RTT 出力をターミナルに表示します。ビルドには {0} が必要です。"
+  "Shows RTT output in a terminal while debugging. The build needs {0}.": "デバッグ中に RTT 出力をターミナルに表示します。ビルドには {0} が必要です。",
+  "Black Magic Probe needs a serial port. Add \"BMPGDBSerialPort\": \"{0}\" to the runner profile's cortex-debug options or to launch.json, or install BMP-Debug, which finds the probe itself.": "Black Magic Probe にはシリアルポートが必要です。\"BMPGDBSerialPort\": \"{0}\" をランナープロファイルの cortex-debug オプションまたは launch.json に追加するか、プローブを自動で検出する BMP-Debug をインストールしてください。",
+  "The \"external\" runner connects to a GDB server that you started. Add its address to the runner profile's cortex-debug options or to launch.json, for example \"gdbTarget\": \"localhost:3333\".": "\"external\" ランナーは、自分で起動した GDB サーバーに接続します。そのアドレスをランナープロファイルの cortex-debug オプションまたは launch.json に追加してください（例: \"gdbTarget\": \"localhost:3333\"）。"
 }

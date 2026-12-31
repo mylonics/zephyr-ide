@@ -131,7 +131,7 @@ This is the workspace file used for projects/builds/tests, runner profiles, and 
     {
       "name": "jlink-stm32f4",
       "flash": {
-        "kind": "runner",
+        "kind": "west-flash",
         "runner": "jlink",
         "extraArgs": ["--device", "STM32F401RE", "--speed", "4000"]
       },
@@ -268,8 +268,12 @@ This is the workspace file used for projects/builds/tests, runner profiles, and 
 `RunnerBind` variants:
 
 - `{ "kind": "auto" }`
-- `{ "kind": "runner", "runner": "openocd", "extraArgs": ["--foo", "bar"] }`
+- `{ "kind": "west-flash", "runner": "openocd", "extraArgs": ["--foo", "bar"] }` (flash slot only)
+- `{ "kind": "cortex-debug", "runner": "openocd", "enableRtt": true, "probe": "interface/stlink.cfg" }` (debug/attach slots only)
+- `{ "kind": "west-debug", "runner": "nrfjprog", "extraArgs": ["--foo", "bar"] }` (debug/attach slots only)
 - `{ "kind": "launch", "name": "My Launch Config" }` (debug/attach slots only)
+
+In the debug and attach slots, `auto`, `cortex-debug` and `west-debug` also accept [`cortexDebugOptions`](../user-guide/building-debugging.md#cortex-debug-options). Files from older versions can still have `"kind": "runner"`, which is read as `west-flash` or `cortex-debug`.
 
 `BuildBindOverrides` shape:
 
@@ -296,19 +300,19 @@ Profiles are stored in two places, merged on load (workspace overrides user on n
     {
       "name": "BMP via ttyACM0",
       "flash": {
-        "kind": "runner",
+        "kind": "west-flash",
         "runner": "blackmagicprobe",
         "extraArgs": ["--gdb-serial", "/dev/ttyACM0"]
       },
       "debug": {
-        "kind": "runner",
+        "kind": "cortex-debug",
         "runner": "blackmagicprobe",
-        "extraArgs": ["--gdb-serial", "/dev/ttyACM0"]
+        "cortexDebugOptions": { "BMPGDBSerialPort": "/dev/ttyACM0" }
       },
       "attach": {
-        "kind": "runner",
+        "kind": "cortex-debug",
         "runner": "blackmagicprobe",
-        "extraArgs": ["--gdb-serial", "/dev/ttyACM0"]
+        "cortexDebugOptions": { "BMPGDBSerialPort": "/dev/ttyACM0" }
       }
     }
   ]
@@ -323,7 +327,7 @@ Profiles are stored in two places, merged on load (workspace overrides user on n
     {
       "name": "jlink-stm32f4",
       "flash": {
-        "kind": "runner",
+        "kind": "west-flash",
         "runner": "jlink",
         "extraArgs": ["--device", "STM32F401RE", "--speed", "4000"]
       },
@@ -378,8 +382,8 @@ By default a Runner Profile has three slots — `flash`, `debug`, `attach` — a
 ```json
 {
   "name": "jlink-stm32f4",
-  "flash": { "kind": "runner", "runner": "jlink", "extraArgs": ["--device", "STM32F401RE", "--speed", "4000"] },
-  "buildDebug": { "kind": "runner", "runner": "jlink", "extraArgs": ["--device", "STM32F401RE", "--reset"] },
+  "flash": { "kind": "west-flash", "runner": "jlink", "extraArgs": ["--device", "STM32F401RE", "--speed", "4000"] },
+  "buildDebug": { "kind": "cortex-debug", "runner": "jlink", "cortexDebugOptions": { "runToEntryPoint": "main" } },
   "debug": { "kind": "launch", "name": "STM32F4 Debug (attach)" },
   "attach": { "kind": "auto" }
 }
