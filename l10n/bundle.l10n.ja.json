@@ -1520,5 +1520,21 @@
   "{0} · Not found on the server": "{0} · サーバーに見つかりません",
   "{0} · Could not reach the server": "{0} · サーバーに接続できませんでした",
   "Read the modules again, and ask the servers where branches and tags point to now.": "モジュールを再度読み込み、ブランチとタグが現在指しているコミットをサーバーに問い合わせます。",
-  "Check for Updates": "更新を確認"
+  "Check for Updates": "更新を確認",
+  "Enter a folder inside the west workspace, such as modules/lib/name.": "west ワークスペース内のフォルダーを入力してください (例: modules/lib/name)。",
+  "{0} is already used by another project.": "{0} は別のプロジェクトで既に使用されています。",
+  "Add Project to west.yml": "west.yml にプロジェクトを追加",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Git リポジトリのアドレス。GitHub のブランチ、タグ、コミットへのリンクも使用できます。",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Git アドレスを入力してください。GitHub のリポジトリは owner/name でも指定できます。",
+  "west.yml already has a project named {0}.": "west.yml には {0} という名前のプロジェクトが既にあります。",
+  "Contacting {0}…": "{0} に接続しています…",
+  "Branch, tag or commit of {0}": "{0} のブランチ、タグ、またはコミット",
+  "Branch, tag or commit of {0}. The server did not answer, so check that the address is right.": "{0} のブランチ、タグ、またはコミット。サーバーが応答しませんでした。アドレスが正しいか確認してください。",
+  "Enter a branch, tag or commit.": "ブランチ、タグ、またはコミットを入力してください。",
+  "Folder in the west workspace. This project replaces the {0} that another project imports.": "west ワークスペース内のフォルダー。このプロジェクトは、別のプロジェクトがインポートする {0} を置き換えます。",
+  "Folder in the west workspace": "west ワークスペース内のフォルダー",
+  "Please enter a valid Git URL": "有効な Git URL を入力してください",
+  "Please enter a valid Git URL (supported protocols: http, https, ssh, git)": "有効な Git URL を入力してください (対応プロトコル: http、https、ssh、git)",
+  "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "有効な Git URL を入力してください (例: https://github.com/user/repo.git または git@github.com:user/repo.git)",
+  "Add Project…": "プロジェクトを追加…"
 }

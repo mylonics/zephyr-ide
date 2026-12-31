@@ -31,7 +31,7 @@ import type { WestModule } from '../../../setup_utilities/modules';
 import { shortRevision } from '../../../utilities/west-revision';
 import { renderModuleList } from '../../webview_shared/module-list';
 import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from '../west-yml-draft';
-import { checkWestManifest, manifestProjects, setModules, setRevision, type ManifestProject } from '../west-manifest';
+import { addProject, checkWestManifest, manifestProjects, removeProject, setModules, setRevision, type ManifestProject } from '../west-manifest';
 
 @customElement('workspace-app')
 export class WorkspaceApp extends ZephyrLitElement {
@@ -92,6 +92,9 @@ export class WorkspaceApp extends ZephyrLitElement {
         break;
       case 'westModulesPicked':
         this._editWestYml(text => setModules(text, msg.project, msg.modules));
+        break;
+      case 'westProjectAdded':
+        this._editWestYml(text => addProject(text, msg.project));
         break;
       case 'workspaceSetupProgress':
         this._handleProgress(msg.data as SetupProgressData);
@@ -509,6 +512,9 @@ export class WorkspaceApp extends ZephyrLitElement {
                   @change=${(e: Event) => this._onRevisionChange(e, project)}></vscode-textfield>
               </label>
               <span class="muted-text">${project.source} → <code>${project.path}</code></span>
+              ${readOnly ? nothing : html`
+                <vscode-button class="west-project-remove" icon-only icon="trash" title="${panelText("Remove {0}", project.name)}"
+                  @click=${() => this._editWestYml(text => removeProject(text, project.name))}></vscode-button>`}
             </div>
             ${project.modules ? html`
               <div class="west-project-row">
@@ -525,6 +531,11 @@ export class WorkspaceApp extends ZephyrLitElement {
               </div>` : project.importFile ? html`
               <div class="muted-text">${panelText("Imports every module it lists (no name-allowlist).")}</div>` : nothing}
           </div>`)}
+        ${readOnly ? nothing : html`
+          <vscode-button secondary icon="add"
+            @click=${() => this._send('addWestProject', { listed: projects.map(({ name, path }) => ({ name, path })) })}>
+            ${panelText("Add Project…")}
+          </vscode-button>`}
       </div>`;
   }
 

@@ -1520,5 +1520,21 @@
   "{0} · Not found on the server": "{0} · 서버에 없음",
   "{0} · Could not reach the server": "{0} · 서버에 연결할 수 없음",
   "Read the modules again, and ask the servers where branches and tags point to now.": "모듈을 다시 읽고 브랜치와 태그가 현재 가리키는 커밋을 서버에 확인합니다.",
-  "Check for Updates": "업데이트 확인"
+  "Check for Updates": "업데이트 확인",
+  "Enter a folder inside the west workspace, such as modules/lib/name.": "west 작업 영역 안의 폴더를 입력하세요(예: modules/lib/name).",
+  "{0} is already used by another project.": "{0}은(는) 이미 다른 프로젝트에서 사용 중입니다.",
+  "Add Project to west.yml": "west.yml에 프로젝트 추가",
+  "Address of the Git repository. A link to a branch, tag or commit on GitHub works too.": "Git 저장소 주소입니다. GitHub의 브랜치, 태그 또는 커밋 링크도 사용할 수 있습니다.",
+  "Enter a Git address, or owner/name for a repository on GitHub.": "Git 주소를 입력하세요. GitHub 저장소는 owner/name 형식으로도 입력할 수 있습니다.",
+  "west.yml already has a project named {0}.": "west.yml에 이름이 {0}인 프로젝트가 이미 있습니다.",
+  "Contacting {0}…": "{0}에 연결하는 중…",
+  "Branch, tag or commit of {0}": "{0}의 브랜치, 태그 또는 커밋",
+  "Branch, tag or commit of {0}. The server did not answer, so check that the address is right.": "{0}의 브랜치, 태그 또는 커밋입니다. 서버가 응답하지 않았으므로 주소가 올바른지 확인하세요.",
+  "Enter a branch, tag or commit.": "브랜치, 태그 또는 커밋을 입력하세요.",
+  "Folder in the west workspace. This project replaces the {0} that another project imports.": "west 작업 영역의 폴더입니다. 이 프로젝트는 다른 프로젝트가 가져오는 {0}을(를) 대체합니다.",
+  "Folder in the west workspace": "west 작업 영역의 폴더",
+  "Please enter a valid Git URL": "올바른 Git URL을 입력하세요",
+  "Please enter a valid Git URL (supported protocols: http, https, ssh, git)": "올바른 Git URL을 입력하세요(지원 프로토콜: http, https, ssh, git)",
+  "Please enter a valid Git URL (e.g., https://github.com/user/repo.git or git@github.com:user/repo.git)": "올바른 Git URL을 입력하세요(예: https://github.com/user/repo.git 또는 git@github.com:user/repo.git)",
+  "Add Project…": "프로젝트 추가…"
 }

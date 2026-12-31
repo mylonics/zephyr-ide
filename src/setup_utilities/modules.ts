@@ -182,22 +182,22 @@ async function wantedCommit(folder: string, revision: string): Promise<string | 
     ?? (/^[0-9a-f]{7,}$/i.test(revision) ? resolveCommit(folder, revision) : undefined);
 }
 
+/** Makes git fail where it would ask for a password. */
+export const UNATTENDED_GIT_ENV = {
+  ...process.env,
+  /* eslint-disable @typescript-eslint/naming-convention */
+  GIT_TERMINAL_PROMPT: "0",
+  GCM_INTERACTIVE: "never",
+  GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
+  /* eslint-enable @typescript-eslint/naming-convention */
+};
+
 /** Ask the server which commit a branch or tag points to. Never asks for a password. */
 export async function readRemoteRevision(url: string, revision: string): Promise<RemoteRevision> {
   const tag = `refs/tags/${revision}`;
   try {
-    const { stdout } = await promisify(execFile)("git", ["ls-remote", "--", url, tag, `${tag}^{}`, `refs/heads/${revision}`, revision], {
-      timeout: 20000,
-      windowsHide: true,
-      env: {
-        ...process.env,
-        /* eslint-disable @typescript-eslint/naming-convention */
-        GIT_TERMINAL_PROMPT: "0",
-        GCM_INTERACTIVE: "never",
-        GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
-        /* eslint-enable @typescript-eslint/naming-convention */
-      },
-    });
+    const { stdout } = await promisify(execFile)("git", ["ls-remote", "--", url, tag, `${tag}^{}`, `refs/heads/${revision}`, revision],
+      { timeout: 20000, windowsHide: true, env: UNATTENDED_GIT_ENV });
     const commits = new Map(stdout.split(/\r?\n/).map(line => line.split("\t")).map(([commit, ref]) => [ref, commit]));
     // Git's own order. "^{}" is the commit of an annotated tag.
     const ref = [`${tag}^{}`, tag, `refs/heads/${revision}`, revision].find(name => commits.has(name));

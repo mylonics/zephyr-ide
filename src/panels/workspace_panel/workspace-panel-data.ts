@@ -131,6 +131,7 @@ export type WorkspacePanelCommand =
   | 'saveWestYml'
   | 'reloadWestYml'
   | 'pickWestModules'
+  | 'addWestProject'
   | 'activateWorkspace'
   | 'resetWorkspace'
   | 'deactivateWorkspace'

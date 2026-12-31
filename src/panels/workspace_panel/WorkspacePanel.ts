@@ -24,8 +24,9 @@ import { notifyError, outputError } from "../../utilities/output";
 import { generateNonce } from "../webview_shared/nonce";
 import { onSetupProgress, getActiveSetupProgress } from "../../setup_utilities/setup-progress";
 import { pickWestModules } from "../../setup_utilities/west-module-picker";
+import { askForWestProject } from "../../setup_utilities/west-project-source";
 import { onDidUpdateModules } from "../../setup_utilities/west-operations";
-import { listWestProjects, readRemoteRevision, readWestCheckouts, type RemoteRevision } from "../../setup_utilities/modules";
+import { listWestProjects, readRemoteRevision, readWestCheckouts, type RemoteRevision, type WestModule } from "../../setup_utilities/modules";
 import { parseWestConfigManifestPath, findWestTopDir } from "../../setup_utilities/west-config-parser";
 import { detectExistingWorkspace, adoptExistingWorkspace, formatDetectedWorkspace } from "../../setup_utilities/auto-setup";
 import { configureExistingVenvEnvironment, getVenvPath } from "../../setup_utilities/workspace-config";
@@ -63,6 +64,7 @@ export class WorkspacePanel {
    */
   private _uiMode?: 'new-current' | 'new-external';
   private _modulesRequest = 0;
+  private _modules: WestModule[] = [];
   /** What servers said about branches and tags, by URL and revision. Empty until the user asks for a check. */
   private readonly _remoteRevisions = new Map<string, RemoteRevision>();
   private _westYmlWatcher?: { filePath: string; watcher: vscode.FileSystemWatcher };
@@ -287,6 +289,9 @@ export class WorkspacePanel {
         return;
       case "pickWestModules":
         void this.pickWestModules(String(message.project), String(message.manifest), message.modules);
+        return;
+      case "addWestProject":
+        void this.addWestProject(message.listed);
         return;
       case "updateModules":
         void this.updateModules(message.names);
@@ -563,6 +568,7 @@ export class WorkspacePanel {
       if (module.remote?.commit) { module.matches = module.remote.commit === module.head; }
     }) ?? []);
     if (request === this._modulesRequest) {
+      this._modules = data.modules ?? [];
       void this._panel.webview.postMessage({ command: "westModules", data });
     }
   }
@@ -586,6 +592,15 @@ export class WorkspacePanel {
       }
     } catch (error) {
       notifyError("West Config", vscode.l10n.t("Failed to load west.yml: {0}", String(error)));
+    }
+  }
+
+  /** @param listed The projects in the manifest as it is being edited. */
+  private async addWestProject(listed: { name: string; path: string }[]) {
+    const names = new Set(listed.map(project => project.name));
+    const project = await askForWestProject(listed, this._modules.filter(module => !names.has(module.name)));
+    if (project) {
+      void this._panel.webview.postMessage({ command: "westProjectAdded", project });
     }
   }
 
