@@ -20,7 +20,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
-import { ConfigItem, ProjectConfigView } from "../tree_views/ProjectConfigView";
+import { ProjectConfigView } from "../tree_views/ProjectConfigView";
+import { SidebarItem } from "../tree_views/SidebarView";
 import { WorkspaceConfig } from "../setup_utilities/types";
 
 suite("Board DTS opening", () => {
@@ -66,11 +67,9 @@ suite("Board DTS opening", () => {
       },
       projectStates: { app: {} },
     } as unknown as WorkspaceConfig;
-    const view = new ProjectConfigView(rootPath, context, wsConfig);
-    const item = new ConfigItem("debug", "gear", false);
-    item.data = { project: "app", build: "debug" };
+    const view = new ProjectConfigView(context, wsConfig);
 
-    await view.handleOpenBoardDtc(item);
+    await view.openBoardDevicetree(new SidebarItem("Board", "circuit-board", { project: "app", build: "debug" }));
 
     assert.strictEqual(
       vscode.window.activeTextEditor?.document.uri.fsPath,

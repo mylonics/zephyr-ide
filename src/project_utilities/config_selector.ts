@@ -77,7 +77,7 @@ export async function configSelector(wsConfig: WorkspaceConfig, isKConfigSelecto
     };
   }
 
-  const fileType = isKConfigSelector ? "Kconfig" : vscode.l10n.t("Devicetree overlay");
+  const fileType = isKConfigSelector ? "Kconfig" : vscode.l10n.t("Devicetree Overlay");
   const title = vscode.l10n.t("Add {0} Files", fileType);
   const confFiles = await vscode.window.showOpenDialog({
     title,
@@ -111,7 +111,7 @@ export async function configSelector(wsConfig: WorkspaceConfig, isKConfigSelecto
 
 /** Lets the user pick files to remove from `confFiles`. Returns whether any were removed. */
 export async function configRemover(confFiles: ConfigFiles, isKConfigSelector: boolean, isProjectSelector: boolean): Promise<boolean> {
-  const fileType = isKConfigSelector ? "Kconfig" : vscode.l10n.t("Devicetree overlay");
+  const fileType = isKConfigSelector ? "Kconfig" : vscode.l10n.t("Devicetree Overlay");
   const key: keyof ConfigFiles = isKConfigSelector ? "config" : "overlay";
   const files = confFiles[key];
   if (files.length === 0) {

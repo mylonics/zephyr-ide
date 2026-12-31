@@ -137,7 +137,6 @@ function setupRealWorkspace(opts: {
             [projectName]: {
                 activeBuildConfig: buildName,
                 buildStates: { [buildName]: { runnerStates: {} } },
-                twisterStates: {},
                 runnerStates: {},
             },
         },

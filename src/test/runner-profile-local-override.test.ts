@@ -108,7 +108,6 @@ function makeWsConfig(opts: {
       myApp: {
         activeBuildConfig: "debug",
         buildStates: { debug: buildState },
-        twisterStates: {},
       },
     },
   } as unknown as WorkspaceConfig;

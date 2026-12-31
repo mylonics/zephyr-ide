@@ -67,7 +67,6 @@ function makeWorkspace(opts: { profiles?: unknown[]; activeProfile?: string; loc
             app: {
                 activeBuildConfig: "build",
                 buildStates: { build: { ...(opts.localBinds ? { localBinds: opts.localBinds } : {}) } },
-                twisterStates: {},
             },
         },
         activeProject: "app",

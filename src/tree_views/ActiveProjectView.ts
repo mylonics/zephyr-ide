@@ -15,220 +15,89 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import * as vscode from 'vscode';
+import * as vscode from "vscode";
+import { getEffectiveActiveProfileName, getResolvedTestConfig, ResolvedProjectBuild, resolveActiveProject, resolveActiveProjectBuild } from "../project_utilities/project";
+import { DebugMode, resolveEffectiveDebugBind, resolveEffectiveFlashBind } from "../project_utilities/debug-bind-resolution";
+import { formatBindLabel } from "../project_utilities/runner_profiles";
+import { WorkspaceConfig } from "../setup_utilities/types";
+import { SidebarItem, SidebarView } from "./SidebarView";
 
-import { ProjectConfig, getResolvedProfile, getBindOverride, getEffectiveBuildDebugBind, getResolvedTestConfig, resolveActiveProject, resolveActiveProjectBuild, getEffectiveActiveProfileName } from '../project_utilities/project';
-import { BuildConfig } from '../project_utilities/build_selector';
-import { WorkspaceConfig } from '../setup_utilities/types';
-import { TwisterConfig } from "../project_utilities/twister_selector";
-import { formatBindLabel, RunnerProfile } from '../project_utilities/runner_profiles';
-import { RUNNER_TARGET_PREFIX, WEST_FLASH_PREFIX, CORTEX_DEBUG_PREFIX, WEST_DEBUG_PREFIX } from '../utilities/utils';
+export type RunnerAction = "flash" | DebugMode;
 
-export type ActiveProjectItemContext =
-  | 'activeProject.buildPristine'
-  | 'activeProject.build'
-  | 'activeProject.flash'
-  | 'activeProject.buildFlash'
-  | 'activeProject.debug'
-  | 'activeProject.buildDebug'
-  | 'activeProject.debugAttach'
-  | 'activeProject.twisterRun'
-  | 'activeProject.buildDashboard'
-  | `activeProject.${string}`;  // dynamic contexts with flag suffixes (e.g. activeProject.build.withPristine.withKconfig)
+/** An action on the active project; the data says which runner it uses, if any. */
+export type ActiveProjectItem = SidebarItem<RunnerAction | undefined>;
 
-class ActiveProjectItem extends vscode.TreeItem {
-  constructor(
-    label: string,
-    icon: string,
-    description: string,
-    public readonly contextId: ActiveProjectItemContext,
-    commandId: string,
-  ) {
-    super(label, vscode.TreeItemCollapsibleState.None);
-    this.iconPath = new vscode.ThemeIcon(icon);
-    this.description = description;
-    this.contextValue = contextId;
-    this.command = { command: commandId, title: label };
-  }
-}
-
-export class ActiveProjectView implements vscode.TreeDataProvider<ActiveProjectItem> {
-  private _onDidChangeTreeData = new vscode.EventEmitter<ActiveProjectItem | undefined | void>();
-  readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
-  public title: string = "Active Project: None";
-
-  constructor(public extensionPath: string, private context: vscode.ExtensionContext, private wsConfig: WorkspaceConfig) { }
-
-  updateWebView(wsConfig: WorkspaceConfig) {
-    this._onDidChangeTreeData.fire();
+/** The actions to build, flash, debug and test the active project. */
+export class ActiveProjectView extends SidebarView<RunnerAction | undefined> {
+  constructor(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig) {
+    super("zephyrIdeActiveProject", context, wsConfig);
   }
 
-  getTreeItem(element: ActiveProjectItem): vscode.TreeItem {
-    return element;
+  /** The names are not in the title: VS Code changes the capitals of titles. */
+  protected getDescription(): string | undefined {
+    const build = resolveActiveProjectBuild(this.wsConfig);
+    return build ? `${build.projectName}: ${build.buildName}` : resolveActiveProject(this.wsConfig)?.projectName;
   }
 
-  getParent(): undefined {
-    return undefined;
-  }
-
-  getChildren(): ActiveProjectItem[] {
-    let activeProject: ProjectConfig | undefined;
-    let activeBuild: BuildConfig | undefined;
-    let activeProfile: RunnerProfile | undefined;
-    let activeTwister: TwisterConfig | undefined;
-    let resolvedBuild: ReturnType<typeof resolveActiveProjectBuild> | undefined;
+  protected createItems(): ActiveProjectItem[] {
     const resolvedProject = resolveActiveProject(this.wsConfig);
-    if (resolvedProject) {
-      activeProject = resolvedProject.project;
-      resolvedBuild = resolveActiveProjectBuild(this.wsConfig);
-      activeBuild = resolvedBuild?.build;
-      if (resolvedBuild) {
-        activeProfile = getResolvedProfile(this.wsConfig, resolvedBuild);
-        this.title = activeProject.name + ": " + resolvedBuild.build.name;
-      } else {
-        this.title = activeProject.name;
-      }
-      activeTwister = getResolvedTestConfig(this.wsConfig, resolvedProject);
-    } else {
-      this.title = vscode.l10n.t("No Active Project");
-      return [];
-    }
+    if (!resolvedProject) { return []; }
+    const build = resolveActiveProjectBuild(this.wsConfig);
+    const buildName = build?.buildName ?? vscode.l10n.t("None");
+    const settings = vscode.workspace.getConfiguration("zephyr-ide.activeProjectPanel");
+    const shows = (name: string) => !!settings.get<boolean>(name);
 
-    // 3-bind model: Flash drives Flash + Build-and-Flash; the unified `debug`
-    // bind drives Debug + Build-and-Debug; `attach` is dedicated.
-    // When `zephyr-ide.separateBuildDebugProfile` is on and the profile has a
-    // dedicated `buildDebug` slot, show it separately for Build-and-Debug.
-    const separateBuildDebug = !!vscode.workspace.getConfiguration().get<boolean>("zephyr-ide.separateBuildDebugProfile");
-    const profileScope = resolvedBuild ? getEffectiveActiveProfileName(this.wsConfig, resolvedBuild).scope : "none";
-    const localSuffix = profileScope === "local" ? " (local)" : "";
-
-    // Local bind overrides take priority over profile display per slot.
-    const localBinds = resolvedBuild
-      ? this.wsConfig.projectStates[resolvedBuild.projectName]?.buildStates?.[resolvedBuild.buildName]?.localBinds
-      : undefined;
-    const slotDesc = (slot: "flash" | "debug" | "attach", profileDisplay: string): string => {
-      const lb = localBinds?.[slot];
-      if (lb === null) { return "auto (local bind)"; }
-      if (typeof lb === "string") {
-        const [runnerPart, queryPart] = lb.split('?');
-        let localProbe: string | undefined;
-        if (queryPart) {
-          const parts = queryPart.split('&');
-          for (const p of parts) {
-            const [k, v] = p.split('=');
-            if (k === "probe") {
-              localProbe = decodeURIComponent(v);
-            }
-          }
-        }
-        const prefixTypeMap: [string, string][] = [
-          [WEST_FLASH_PREFIX, "flash"],
-          [CORTEX_DEBUG_PREFIX, "cortex-debug"],
-          [WEST_DEBUG_PREFIX, "west debugserver"],
-          [RUNNER_TARGET_PREFIX, "west debugserver"],  // legacy prefix
-        ];
-        const matched = prefixTypeMap.find(([p]) => runnerPart.startsWith(p));
-        let runnerName = matched ? runnerPart.slice(matched[0].length) : runnerPart;
-        if (localProbe) {
-          const probeName = localProbe.startsWith("interface/") ? localProbe.slice("interface/".length) : localProbe;
-          runnerName = `${runnerName} (${probeName})`;
-        }
-        const typeLabel = matched ? matched[1] : "";
-        return typeLabel
-          ? `${runnerName} [${typeLabel}] (local bind)`
-          : `${runnerName} (local bind)`;
-      }
-      return profileDisplay;
-    };
-
-    const flashProfile = activeProfile
-      ? formatBindLabel(activeProfile.flash, activeBuild && getBindOverride(activeBuild, "flash")) + localSuffix
-      : vscode.l10n.t("None");
-    const debugProfile = activeProfile
-      ? formatBindLabel(activeProfile.debug, activeBuild && getBindOverride(activeBuild, "debug")) + localSuffix
-      : vscode.l10n.t("None");
-    const buildDebugProfile = separateBuildDebug && activeProfile && activeBuild
-      ? (() => {
-        const effective = getEffectiveBuildDebugBind(activeProfile, activeBuild);
-        return formatBindLabel(effective.bind, effective.override) + localSuffix;
-      })()
-      : debugProfile;
-    const attachProfile = activeProfile
-      ? formatBindLabel(activeProfile.attach, activeBuild && getBindOverride(activeBuild, "attach")) + localSuffix
-      : vscode.l10n.t("None");
-
-    const flashDisplay = slotDesc("flash", flashProfile);
-    const debugDisplay = slotDesc("debug", debugProfile);
-    const buildDebugDisplay = slotDesc("debug", buildDebugProfile);
-    const attachDisplay = slotDesc("attach", attachProfile);
-
-    const cfg = vscode.workspace.getConfiguration();
-    const showBuildPristine = cfg.get<boolean>("zephyr-ide.activeProjectPanel.showBuildPristine") ?? false;
-    const showBuild = cfg.get<boolean>("zephyr-ide.activeProjectPanel.showBuild") ?? true;
-    const showFlash = cfg.get<boolean>("zephyr-ide.activeProjectPanel.showFlash") ?? true;
-    const showBuildFlash = cfg.get<boolean>("zephyr-ide.activeProjectPanel.showBuildFlash") ?? false;
-    const showBuildDebug = cfg.get<boolean>("zephyr-ide.activeProjectPanel.showBuildDebug") ?? false;
-    const showDebug = cfg.get<boolean>("zephyr-ide.activeProjectPanel.showDebug") ?? true;
-    const showAttach = cfg.get<boolean>("zephyr-ide.activeProjectPanel.showAttach") ?? true;
-    const showBuildDashboard = cfg.get<boolean>("zephyr-ide.activeProjectPanel.showBuildDashboard") ?? true;
-
-    // Build dynamic context values encoding which inline-action buttons are present.
-    // Flag suffixes: .withPristine (build-pristine button), .withKconfig (kconfig button),
-    //                .withBuildFlash (build-flash button), .withBuildDebug (build-debug button)
-    // Example: activeProject.build.withPristine.withKconfig
-    let buildContextFlags = '';
-    if (!showBuildPristine) { buildContextFlags += '.withPristine'; }
-    if (!showBuildDashboard) { buildContextFlags += '.withKconfig'; }
-    const buildContextValue = `activeProject.build${buildContextFlags}` as ActiveProjectItemContext;
-
-    let buildPristineContextFlags = '';
-    if (!showBuildDashboard) { buildPristineContextFlags += '.withKconfig'; }
-    const buildPristineContextValue = `activeProject.buildPristine${buildPristineContextFlags}` as ActiveProjectItemContext;
-
-    const flashContextValue = !showBuildFlash ? 'activeProject.flash.withBuildFlash' : 'activeProject.flash';
-    const debugContextValue = !showBuildDebug ? 'activeProject.debug.withBuildDebug' : 'activeProject.debug';
+    // An action without a row of its own gets a button on a related row. The
+    // conditions in package.json look for these endings.
+    const button = (name: string, context: string) => shows(name) ? "" : context;
+    const kconfig = button("showBuildDashboard", ".withKconfig");
 
     const items: ActiveProjectItem[] = [];
-    if (showBuildPristine) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build Pristine"), "debug-rerun", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
-        buildPristineContextValue, "zephyr-ide.build-pristine"));
-    }
-    if (showBuild) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build"), "play", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
-        buildContextValue, "zephyr-ide.build"));
-    }
-    if (showFlash) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Flash"), "zap", flashDisplay,
-        flashContextValue, "zephyr-ide.flash"));
-    }
-    if (showBuildFlash) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build and Flash"), "cloud-upload", flashDisplay,
-        'activeProject.buildFlash', "zephyr-ide.build-flash"));
-    }
-    if (showDebug) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Debug"), "debug-alt", debugDisplay,
-        debugContextValue, "zephyr-ide.debug"));
-    }
-    if (showBuildDebug) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build and Debug"), "debug-all", buildDebugDisplay,
-        'activeProject.buildDebug', "zephyr-ide.build-debug"));
-    }
-    if (showAttach) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Attach"), "debug-console", attachDisplay,
-        'activeProject.debugAttach', "zephyr-ide.debug-attach"));
-    }
+    const add = (label: string, icon: string, command: string, context: string, description: string, action?: RunnerAction) =>
+      items.push(new SidebarItem(label, icon, action, { command, context: `activeProject.${context}`, description }));
+    const addRunnerAction = (label: string, icon: string, command: string, context: string, action: RunnerAction) =>
+      add(label, icon, command, context, this.runnerLabel(build, action), action);
 
-    if (activeProject.twisterConfigs && Object.keys(activeProject.twisterConfigs).length) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Run Tests"), "beaker", activeTwister ? activeTwister.name : "",
-        'activeProject.twisterRun', "zephyr-ide.run-test"));
+    if (shows("showBuildPristine")) {
+      add(vscode.l10n.t("Build Pristine"), "debug-rerun", "zephyr-ide.build-pristine", `buildPristine${kconfig}`, buildName);
     }
-
-    if (showBuildDashboard) {
-      items.push(new ActiveProjectItem(vscode.l10n.t("Build Dashboard"), "dashboard", activeBuild ? activeBuild.name : vscode.l10n.t("None"),
-        'activeProject.buildDashboard', "zephyr-ide.run-dashboard"));
+    if (shows("showBuild")) {
+      add(vscode.l10n.t("Build"), "play", "zephyr-ide.build", `build${button("showBuildPristine", ".withPristine")}${kconfig}`, buildName);
     }
-
+    if (shows("showFlash")) {
+      addRunnerAction(vscode.l10n.t("Flash"), "zap", "zephyr-ide.flash", `flash${button("showBuildFlash", ".withBuildFlash")}`, "flash");
+    }
+    if (shows("showBuildFlash")) {
+      addRunnerAction(vscode.l10n.t("Build and Flash"), "cloud-upload", "zephyr-ide.build-flash", "buildFlash", "flash");
+    }
+    if (shows("showDebug")) {
+      addRunnerAction(vscode.l10n.t("Debug"), "debug-alt", "zephyr-ide.debug", `debug${button("showBuildDebug", ".withBuildDebug")}`, "debug");
+    }
+    if (shows("showBuildDebug")) {
+      addRunnerAction(vscode.l10n.t("Build and Debug"), "debug-all", "zephyr-ide.build-debug", "buildDebug", "build-debug");
+    }
+    if (shows("showAttach")) {
+      addRunnerAction(vscode.l10n.t("Attach"), "debug-console", "zephyr-ide.debug-attach", "debugAttach", "attach");
+    }
+    if (Object.keys(resolvedProject.project.twisterConfigs ?? {}).length > 0) {
+      add(vscode.l10n.t("Run Tests"), "beaker", "zephyr-ide.run-test", "twisterRun",
+        getResolvedTestConfig(this.wsConfig, resolvedProject)?.name ?? vscode.l10n.t("None"));
+    }
+    if (shows("showBuildDashboard")) {
+      add(vscode.l10n.t("Build Dashboard"), "dashboard", "zephyr-ide.run-dashboard", "buildDashboard", buildName);
+    }
     return items;
   }
-}
 
+  /** What the action will run, and whether that is only set on this computer. */
+  private runnerLabel(build: ResolvedProjectBuild | undefined, action: RunnerAction): string {
+    if (!build) { return vscode.l10n.t("None"); }
+    const { bind, override, source } = action === "flash"
+      ? resolveEffectiveFlashBind(this.wsConfig, build)
+      : resolveEffectiveDebugBind(this.wsConfig, build, action);
+    const label = formatBindLabel(bind, override);
+    if (source === "local") { return vscode.l10n.t("{0} (local bind)", label); }
+    return source === "profile" && getEffectiveActiveProfileName(this.wsConfig, build).scope === "local"
+      ? vscode.l10n.t("{0} (local)", label) : label;
+  }
+}

@@ -52,7 +52,8 @@ import {
 } from "../../project_utilities/project";
 import { ConfigFiles } from "../../project_utilities/config_selector";
 import { generateNonce } from "../webview_shared/nonce";
-import { getLaunchConfigurations as _getLaunchConfigurations, RUNNER_TARGET_PREFIX, WEST_FLASH_PREFIX, CORTEX_DEBUG_PREFIX, WEST_DEBUG_PREFIX } from "../../utilities/utils";
+import { getLaunchConfigurations as _getLaunchConfigurations } from "../../utilities/utils";
+import { parseLocalDebugBind, parseLocalFlashBind } from "../../project_utilities/debug-bind-resolution";
 import { normalizeBuildArgs } from "../../project_utilities/build_args";
 import { getRunnersYamlHint } from "../../zephyr_utilities/runners-yaml";
 import {
@@ -719,7 +720,7 @@ export class ProjectBuildPanel {
         await setActive(this._context, this._wsConfig, targetProject, targetBuild);
       }
     } else if (targetProject && typeof message?.test === "string") {
-      await setActive(this._context, this._wsConfig, targetProject, undefined, undefined, message.test);
+      await setActive(this._context, this._wsConfig, targetProject, undefined, message.test);
     }
     void this._panel.webview.postMessage({ command: "buildActionStatus", action, state: "started" });
     try {
@@ -829,27 +830,9 @@ export class ProjectBuildPanel {
             const profileExtra = bind && (bind.kind === "west-flash" || bind.kind === "west-debug") ? (bind.extraArgs ?? []).join(" ") : "";
             const overrideExtra = (override?.extraArgs ?? []).join(" ");
             const combined = [profileExtra, overrideExtra].filter(s => s.length > 0).join(" ");
-            const formatLocalSlotLabel = (rawSlot: string): string => {
-              const [runnerPart, queryPart] = rawSlot.split('?');
-              const localBindPrefixes = [WEST_FLASH_PREFIX, CORTEX_DEBUG_PREFIX, WEST_DEBUG_PREFIX, RUNNER_TARGET_PREFIX];
-              const localBindPrefix = localBindPrefixes.find(p => runnerPart.startsWith(p));
-              let name = localBindPrefix ? runnerPart.slice(localBindPrefix.length) : runnerPart;
-              if (queryPart) {
-                const parts = queryPart.split('&');
-                for (const p of parts) {
-                  const [k, v] = p.split('=');
-                  if (k === "probe") {
-                    const probeVal = decodeURIComponent(v);
-                    const probeName = probeVal.startsWith("interface/") ? probeVal.slice("interface/".length) : probeVal;
-                    name = `${name} (${probeName})`;
-                  }
-                }
-              }
-              return name;
-            };
-            const displayLabel = localSlot !== null && localSlot !== undefined
-              ? formatLocalSlotLabel(localSlot)
-              : formatBindLabel(bind, override);
+            const displayLabel = !localSlot ? formatBindLabel(bind, override)
+              : slot === "flash" ? formatBindLabel(parseLocalFlashBind(localSlot), override)
+                : formatBindLabel(parseLocalDebugBind(localSlot));
 
             return {
               slot,

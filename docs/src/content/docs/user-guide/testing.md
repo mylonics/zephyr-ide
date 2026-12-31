@@ -1,18 +1,17 @@
 ---
 title: Testing Zephyr Projects with Twister
-description: Run Zephyr Twister tests directly from VS Code. Configure test suites, set target platforms (native_sim, QEMU, or hardware boards), apply test filters, and view results in the integrated test panel — all without leaving the editor.
+description: Run Zephyr Twister tests directly from VS Code. Configure test suites, set target platforms (native_sim, QEMU, or hardware boards), apply test filters, and view results in the terminal — all without leaving the editor.
 ---
 
-The extension supports running [Twister](https://docs.zephyrproject.org/latest/develop/test/twister.html) tests. Click the beaker icon in the IDE for Zephyr sidebar to access the test panel.
+The extension supports running [Twister](https://docs.zephyrproject.org/latest/develop/test/twister.html) tests. Add and run them in the **Projects** view of the IDE for Zephyr sidebar.
 
 ![IDE for Zephyr Twister Testing](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/adding_twister_test.gif)
 
 ## Adding a Test
 
-1. Click the beaker icon in the sidebar
-2. Click **Add Twister Test** and select the test suite to add
-3. Configure the test parameters (platform, selected tests, optional serial settings, and extra args)
-4. Click **Run Test** or use `Zephyr IDE: Run Test` from the command palette
+1. Point at a project in the **Projects** view and click its beaker icon (**Add Test**)
+2. Configure the test parameters (platform, selected tests, optional serial settings, and extra args)
+3. Click **Run Test** on the test in the **Projects** view, or use `Zephyr IDE: Run Test` from the command palette
 
 ## Managing Tests
 

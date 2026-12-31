@@ -606,35 +606,7 @@
           "when": "false"
         },
         {
-          "command": "zephyr-ide.config-view.open-board-dtc",
-          "when": "false"
-        },
-        {
-          "command": "zephyr-ide.config-view.open-board-dir",
-          "when": "false"
-        },
-        {
-          "command": "zephyr-ide.config-view.open-main",
-          "when": "false"
-        },
-        {
-          "command": "zephyr-ide.config-view.open-cmake",
-          "when": "false"
-        },
-        {
           "command": "zephyr-ide.config-view.open-project-details",
-          "when": "false"
-        },
-        {
-          "command": "zephyr-ide.config-view.modify-build-args",
-          "when": "false"
-        },
-        {
-          "command": "zephyr-ide.config-view.modify-test-args",
-          "when": "false"
-        },
-        {
-          "command": "zephyr-ide.tree-view.select",
           "when": "false"
         },
         {
@@ -679,10 +651,6 @@
         },
         {
           "command": "zephyr-ide.tree-view.set-build-profile",
-          "when": "false"
-        },
-        {
-          "command": "zephyr-ide.tree-view.set-workspace-build-profile",
           "when": "false"
         },
         {
@@ -817,7 +785,7 @@
         },
         {
           "command": "zephyr-ide.config-view.add-file",
-          "when": "view == zephyrIdeProjectStatus && viewItem =~ /^configFileGroup\\./",
+          "when": "view == zephyrIdeProjectStatus && viewItem == configFileGroup",
           "group": "inline"
         },
         {
@@ -897,32 +865,33 @@
         {
           "id": "zephyrIdeExtensionSetup",
           "name": "%zephyrIdeExtensionSetup.name%",
-          "icon": "media/logo_small.jpg",
-          "contextualTitle": "%zephyrIdeExtensionSetup.contextualTitle%"
+          "icon": "media/icon.svg",
+          "initialSize": 185
         },
         {
           "id": "zephyrIdeWestWorkspaces",
           "name": "%zephyrIdeWestWorkspaces.name%",
-          "icon": "media/logo_small.jpg",
-          "contextualTitle": "%zephyrIdeWestWorkspaces.contextualTitle%"
+          "icon": "media/icon.svg",
+          "initialSize": 80,
+          "visibility": "collapsed"
         },
         {
           "id": "zephyrIdeProjects",
           "name": "%zephyrIdeProjects.name%",
-          "icon": "media/logo_small.jpg",
-          "contextualTitle": "%zephyrIdeProjects.contextualTitle%"
+          "icon": "media/icon.svg",
+          "initialSize": 210
         },
         {
           "id": "zephyrIdeProjectStatus",
           "name": "%zephyrIdeProjectStatus.name%",
-          "icon": "media/logo_small.jpg",
-          "contextualTitle": "%zephyrIdeProjectStatus.contextualTitle%"
+          "icon": "media/icon.svg",
+          "initialSize": 160
         },
         {
           "id": "zephyrIdeActiveProject",
           "name": "%zephyrIdeActiveProject.name%",
-          "icon": "media/logo_small.jpg",
-          "contextualTitle": "%zephyrIdeActiveProject.contextualTitle%"
+          "icon": "media/icon.svg",
+          "initialSize": 185
         }
       ]
     },
@@ -1014,16 +983,19 @@
       {
         "command": "zephyr-ide.west-update-modules",
         "title": "%zephyr-ide.west-update-modules.title%",
+        "category": "Zephyr IDE",
         "icon": "$(checklist)"
       },
       {
         "command": "zephyr-ide.create-new-west-workspace",
         "title": "%zephyr-ide.create-new-west-workspace.title%",
+        "category": "Zephyr IDE",
         "icon": "$(add)"
       },
       {
         "command": "zephyr-ide.refresh-west-workspaces",
         "title": "%zephyr-ide.refresh-west-workspaces.title%",
+        "category": "Zephyr IDE",
         "icon": "$(refresh)"
       },
       {
@@ -1049,36 +1021,43 @@
       {
         "command": "zephyr-ide.load-projects-from-file",
         "title": "%zephyr-ide.load-projects-from-file.title%",
+        "category": "Zephyr IDE",
         "icon": "$(refresh)"
       },
       {
         "command": "zephyr-ide.add-sample-projects-from-file",
         "title": "%zephyr-ide.add-sample-projects-from-file.title%",
+        "category": "Zephyr IDE",
         "icon": "$(list-selection)"
       },
       {
         "command": "zephyr-ide.save-projects-to-file",
         "title": "%zephyr-ide.save-projects-to-file.title%",
+        "category": "Zephyr IDE",
         "icon": "$(save)"
       },
       {
         "command": "zephyr-ide.disable-automatic-project-target",
         "title": "%zephyr-ide.disable-automatic-project-target.title%",
+        "category": "Zephyr IDE",
         "icon": "$(unlock)"
       },
       {
         "command": "zephyr-ide.enable-automatic-project-target",
         "title": "%zephyr-ide.enable-automatic-project-target.title%",
+        "category": "Zephyr IDE",
         "icon": "$(lock)"
       },
       {
         "command": "zephyr-ide.create-project",
         "title": "%zephyr-ide.create-project.title%",
+        "category": "Zephyr IDE",
         "icon": "$(new-folder)"
       },
       {
         "command": "zephyr-ide.add-project",
         "title": "%zephyr-ide.add-project.title%",
+        "category": "Zephyr IDE",
         "icon": "$(add)"
       },
       {
@@ -1456,7 +1435,7 @@
       {
         "command": "zephyr-ide.active-view.kconfig",
         "title": "%zephyr-ide.active-view.kconfig.title%",
-        "icon": "$(preview)"
+        "icon": "$(settings-gear)"
       },
       {
         "command": "zephyr-ide.active-view.build-pristine",
@@ -1518,37 +1497,9 @@
         "icon": "$(trash)"
       },
       {
-        "command": "zephyr-ide.config-view.open-board-dtc",
-        "title": "%zephyr-ide.config-view.open-board-dtc.title%"
-      },
-      {
-        "command": "zephyr-ide.config-view.open-board-dir",
-        "title": "%zephyr-ide.config-view.open-board-dir.title%"
-      },
-      {
-        "command": "zephyr-ide.config-view.open-main",
-        "title": "%zephyr-ide.config-view.open-main.title%"
-      },
-      {
-        "command": "zephyr-ide.config-view.open-cmake",
-        "title": "%zephyr-ide.config-view.open-cmake.title%"
-      },
-      {
         "command": "zephyr-ide.config-view.open-project-details",
         "title": "%zephyr-ide.config-view.open-project-details.title%",
         "icon": "$(open-preview)"
-      },
-      {
-        "command": "zephyr-ide.config-view.modify-build-args",
-        "title": "%zephyr-ide.config-view.modify-build-args.title%"
-      },
-      {
-        "command": "zephyr-ide.config-view.modify-test-args",
-        "title": "%zephyr-ide.config-view.modify-test-args.title%"
-      },
-      {
-        "command": "zephyr-ide.tree-view.select",
-        "title": "%zephyr-ide.tree-view.select.title%"
       },
       {
         "command": "zephyr-ide.tree-view.open-project-details",
@@ -1604,10 +1555,6 @@
         "command": "zephyr-ide.tree-view.set-build-profile",
         "title": "%zephyr-ide.tree-view.set-build-profile.title%",
         "icon": "$(edit)"
-      },
-      {
-        "command": "zephyr-ide.tree-view.set-workspace-build-profile",
-        "title": "%zephyr-ide.tree-view.set-workspace-build-profile.title%"
       },
       {
         "command": "zephyr-ide.tree-view.save-build-profile-to-workspace",

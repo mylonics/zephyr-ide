@@ -110,15 +110,25 @@ The integration tests validate complete workflows:
 src/
 ├── extension.ts         - Main extension entry point, registers commands and webview panels
 ├── defines.ts          - Zephyr toolchain targets, HALs, and UI dropdown definitions
-├── panels/             - Webview panels for different aspects of the UI
-│   ├── active_project_view/    - Shows current project build status and controls
-│   ├── extension_setup_view/   - Initial workspace setup and SDK installation
-│   ├── host_tool_install_view/ - Host tool installation wizard
-│   ├── project_config_view/    - Project-specific configuration (boards, runners, etc.)
-│   ├── project_tree_view/      - File explorer for Zephyr projects
-│   ├── setup_panel/           - Workspace configuration and tool validation
-│   ├── west_workspace_view/   - West workspace management panel
-│   └── view.css               - Shared CSS styles for all webview panels
+├── tree_views/         - The five views of the Zephyr IDE sidebar
+│   ├── sidebar.ts             - Creates the views and registers the commands of their rows and buttons
+│   ├── SidebarView.ts         - Base of the views: rows, refresh, and which rows are closed
+│   ├── ExtensionSetupView.ts  - Setup pages with their state
+│   ├── WestWorkspaceView.ts   - Registered west workspaces
+│   ├── ProjectTreeView.ts     - Projects with their builds, runner profiles and tests
+│   ├── ProjectConfigView.ts   - Project Details: files, arguments and runners of the active project
+│   └── ActiveProjectView.ts   - Build, flash, debug and test actions of the active project
+├── panels/             - Webview panels, one folder each
+│   ├── setup_panel/            - Overview
+│   ├── host_tool_install_view/ - Host tool installation
+│   ├── sdk_panel/              - Zephyr SDK installation
+│   ├── workspace_panel/        - Workspace setup
+│   ├── project_build_view/     - Project Details panel
+│   ├── runner_profile_view/    - Runner profiles
+│   ├── dashboard_view/         - Build dashboard
+│   ├── settings_view/          - Extension settings
+│   ├── zephyr_ide_manager/     - Editor for zephyr-ide.json
+│   └── webview_shared/         - Styles and components shared by the panels
 ├── project_utilities/  - Project-level operations and configuration
 │   ├── build_selector.ts      - Board and target selection logic
 │   ├── config_selector.ts     - Kconfig and devicetree configuration

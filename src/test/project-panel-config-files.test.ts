@@ -45,7 +45,7 @@ suite("Projects panel config files", () => {
           buildConfigs: { active: build("active"), shown: build("shown") },
         },
       },
-      projectStates: { app: { buildStates: {}, twisterStates: {}, activeBuildConfig: "active" } },
+      projectStates: { app: { buildStates: {}, activeBuildConfig: "active" } },
       activeProject: "app",
       initialSetupComplete: true,
       activeSetupState: { initialized: true } as unknown as SetupState,

@@ -17,128 +17,54 @@ limitations under the License.
 
 import * as vscode from "vscode";
 
-import { executeTaskHelperInPythonEnv, RUNNER_TARGET_PREFIX, WEST_FLASH_PREFIX } from "../utilities/utils";
+import { executeTaskHelperInPythonEnv } from "../utilities/utils";
 import { notifyError, outputInfo, outputWarning } from "../utilities/output";
 
-import { ProjectConfig, ResolvedProjectBuild, resolveActiveProjectBuild, getBuildFolder, getEffectiveActiveProfileName } from "../project_utilities/project";
+import { ProjectConfig, resolveActiveProjectBuild, getBuildFolder, getEffectiveActiveProfileName } from "../project_utilities/project";
 
 import { WorkspaceConfig } from '../setup_utilities/types';
 import { BuildConfig } from "../project_utilities/build_selector";
 import { isValidWestRunnerName } from "../project_utilities/runner_selector";
-import { loadRunnerProfiles, findRunnerProfile, resolveRunnerArgs, RunnerVarContext, FlashBind, BindOverride } from "../project_utilities/runner_profiles";
+import { resolveRunnerArgs, RunnerVarContext, FlashBind, BindOverride } from "../project_utilities/runner_profiles";
+import { resolveEffectiveFlashBind } from "../project_utilities/debug-bind-resolution";
 import { getSetupStateOrNotify } from "../setup_utilities/workspace-config";
 
 /**
- * Resolve the west runner name and final (already-substituted) args string
- * for a flash operation. Per-token substitution is applied so that variables
- * expanding to paths with spaces stay as single tokens.
+ * The west runner name and args for a flash bind. Variables are replaced per
+ * token, so that ones expanding to paths with spaces stay single tokens.
  */
-function resolveFlashRunnerAndArgs(
-  profileFlashBind: FlashBind,
-  bindOverride: BindOverride | undefined,
-  ctx?: RunnerVarContext,
-): { runner: string; args: string } {
-  if (profileFlashBind.kind !== "west-flash") {
+function resolveFlashRunnerAndArgs(bind: FlashBind, override: BindOverride | undefined, ctx: RunnerVarContext): { runner: string; args: string } {
+  if (bind.kind !== "west-flash") {
     return { runner: "default", args: "" };
   }
-  const bind = profileFlashBind;
-  const allTokens = [
-    ...(bind.extraArgs ?? []),
-    ...(bindOverride?.extraArgs ?? []),
-  ];
-  const parts = ctx
-    ? allTokens.map(t => resolveRunnerArgs(t, ctx)).filter(t => t.trim().length > 0)
-    : allTokens.map(s => s.trim()).filter(s => s.length > 0);
-  return { runner: bind.runner, args: parts.join(" ") };
-}
-
-/**
- * Shared helper: look up the active runner profile for a build and resolve
- * the flash runner + (already-substituted) args string.
- *
- * When `resolved` is provided the effective profile name is determined via
- * `getEffectiveActiveProfileName` (respects the local per-developer override
- * stored in BuildState). When only `profileName` is given (e.g. flashByName)
- * that explicit name is used directly. When neither is provided the function
- * returns the "auto" defaults.
- */
-function resolveFlashFromProfile(
-  profileName: string | undefined,
-  project: ProjectConfig,
-  buildConfig: BuildConfig,
-  wsConfig: WorkspaceConfig,
-  resolved?: ResolvedProjectBuild,
-): { runner: string; args: string } {
-  let effectiveName: string | undefined;
-  if (profileName !== undefined) {
-    effectiveName = profileName;
-  } else if (resolved) {
-    effectiveName = getEffectiveActiveProfileName(wsConfig, resolved).name;
-  } else {
-    effectiveName = buildConfig.activeProfile;
-  }
-  if (!effectiveName) { return { runner: "default", args: "" }; }
-
-  const profile = findRunnerProfile(effectiveName, loadRunnerProfiles(wsConfig));
-  if (!profile) {
-    notifyError("Flash", vscode.l10n.t("Runner profile not found: \"{0}\"", effectiveName));
-    return { runner: "default", args: "" };
-  }
-  // FlashBind only allows "auto" and "west-flash" — no launch kinds.
-  const buildFolder = getBuildFolder(wsConfig, project, buildConfig);
-  const ctx: RunnerVarContext = {
-    workspaceFolder: wsConfig.rootPath,
-    buildFolder,
-    board: buildConfig.board,
-    boardRevision: buildConfig.revision ?? "",
-    project: project.name,
-    build: buildConfig.name,
-    buildVars: buildConfig.customVars,
-    projectVars: project.customVars,
-  };
-  return resolveFlashRunnerAndArgs(profile.flash, buildConfig.bindOverrides?.flash, ctx);
+  const args = [...(bind.extraArgs ?? []), ...(override?.extraArgs ?? [])]
+    .map(token => resolveRunnerArgs(token, ctx))
+    .filter(token => token.trim().length > 0);
+  return { runner: bind.runner, args: args.join(" ") };
 }
 
 export async function flashActive(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig) {
   const resolved = resolveActiveProjectBuild(wsConfig, { caller: "Flash" });
   if (!resolved) { return; }
-  // Check per-developer local bind first — takes priority over profile.
-  const localFlashRunner = wsConfig.projectStates?.[resolved.projectName]?.buildStates?.[resolved.buildName]?.localBinds?.flash;
-  if (localFlashRunner !== null && localFlashRunner !== undefined) {
-    // Strip any "?probe=..." query (the shared local-bind format supports it
-    // even though the flash picker doesn't currently offer one) before parsing
-    // the runner prefix.
-    const [runnerStr] = localFlashRunner.split('?');
-    // Strip "west-flash:" (new) or "runner:" (legacy) prefix before passing runner name to west.
-    const runnerName = runnerStr.startsWith(WEST_FLASH_PREFIX)
-      ? runnerStr.slice(WEST_FLASH_PREFIX.length)
-      : runnerStr.startsWith(RUNNER_TARGET_PREFIX)
-        ? runnerStr.slice(RUNNER_TARGET_PREFIX.length)
-        : runnerStr; // very old format without prefix (backward compat)
-    // The local bind stands in for the profile's runner, but the per-build
-    // bindOverrides.flash.extraArgs ("appended after the profile's runner
-    // args") still layers on top so it isn't silently dropped.
-    const buildFolder = getBuildFolder(wsConfig, resolved.project, resolved.build);
-    const ctx: RunnerVarContext = {
-      workspaceFolder: wsConfig.rootPath,
-      buildFolder,
-      board: resolved.build.board,
-      boardRevision: resolved.build.revision ?? "",
-      project: resolved.project.name,
-      build: resolved.build.name,
-      buildVars: resolved.build.customVars,
-      projectVars: resolved.project.customVars,
-    };
-    const overrideArgs = resolved.build.bindOverrides?.flash?.extraArgs ?? [];
-    const args = overrideArgs
-      .map(token => resolveRunnerArgs(token, ctx))
-      .filter(token => token.trim().length > 0)
-      .join(" ");
-    await flash(context, wsConfig, resolved.project, resolved.build, runnerName, args);
-    return;
+  const { project, build } = resolved;
+
+  const { bind, override, source } = resolveEffectiveFlashBind(wsConfig, resolved);
+  const profileName = getEffectiveActiveProfileName(wsConfig, resolved).name;
+  if (source === "default" && profileName) {
+    notifyError("Flash", vscode.l10n.t("Runner profile not found: \"{0}\"", profileName));
   }
-  const { runner, args } = resolveFlashFromProfile(undefined, resolved.project, resolved.build, wsConfig, resolved);
-  await flash(context, wsConfig, resolved.project, resolved.build, runner, args);
+
+  const { runner, args } = resolveFlashRunnerAndArgs(bind, override, {
+    workspaceFolder: wsConfig.rootPath,
+    buildFolder: getBuildFolder(wsConfig, project, build),
+    board: build.board,
+    boardRevision: build.revision ?? "",
+    project: project.name,
+    build: build.name,
+    buildVars: build.customVars,
+    projectVars: project.customVars,
+  });
+  await flash(context, wsConfig, project, build, runner, args);
 }
 
 /** Input parameters for pure flash-command assembly. */
@@ -147,7 +73,7 @@ export interface FlashCommandParams {
   /** User-selected sysbuild image (via "Zephyr IDE: Set Sysbuild Image"), or undefined to let west choose the default domain. */
   sysbuildImage?: string;
   runner: string;
-  /** Already-substituted (per-token) extra args string, e.g. from resolveFlashFromProfile. */
+  /** Already-substituted (per-token) extra args string, from resolveFlashRunnerAndArgs. */
   args: string;
 }
 
@@ -172,7 +98,7 @@ export function assembleFlashCommand(params: FlashCommandParams): string {
     }
     cmd += ` -r ${params.runner}`;
   }
-  // args are already substituted by resolveFlashFromProfile (per-token).
+  // args are already substituted by resolveFlashRunnerAndArgs (per-token).
   const trimmedArgs = params.args.trim();
   if (trimmedArgs) { cmd += ` ${trimmedArgs}`; }
 

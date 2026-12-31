@@ -21,7 +21,7 @@ import * as path from "upath";
 
 import { WorkspaceConfig } from "../setup_utilities/types";
 import { ProjectConfig, getProjectFolder, getBuildFolder, resolveBoardPath, getEffectiveActiveProfileName } from "./project";
-import { BuildConfig } from "./build_selector";
+import { BuildConfig, formatBoard } from "./build_selector";
 import { ConfigFiles, mergeConfigFiles, emptyConfigFiles } from "./config_selector";
 import { RunnerProfile, BindOverride, BuildBindOverrides, formatBindLabel, loadRunnerProfiles, findRunnerProfile } from "./runner_profiles";
 import { TwisterConfig } from "./twister_selector";
@@ -148,13 +148,11 @@ export function getBuildDetails(wsConfig: WorkspaceConfig, projectName: string, 
   const sysbuildImage = wsConfig.projectStates?.[projectName]?.buildStates?.[buildName]?.sysbuildImage;
   const runnersYamlHint = getRunnersYamlHint(buildFolder, sysbuildImage);
 
-  const boardDisplay = build.revision ? `${build.board}@${build.revision}` : build.board;
-
   return {
     name: build.name,
     board: build.board,
     revision: build.revision,
-    boardDisplayName: boardDisplay,
+    boardDisplayName: formatBoard(build),
     relBoardDir: build.relBoardDir ?? "",
     relBoardSubDir: build.relBoardSubDir ?? "",
     resolvedBoardPath: resolvedPath,

@@ -221,7 +221,7 @@ async function makeFixture(): Promise<Fixture> {
     rootPath,
     projects: { app: project },
     activeProject: "app",
-    projectStates: { app: { activeBuildConfig: "b1", buildStates: {}, twisterStates: {} } },
+    projectStates: { app: { activeBuildConfig: "b1", buildStates: {} } },
   };
   return {
     rootPath,

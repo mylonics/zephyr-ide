@@ -77,8 +77,8 @@ async function makeFixture(): Promise<CompileCommandsFixture> {
       projects,
       activeProject: "project-a",
       projectStates: {
-        "project-a": { activeBuildConfig: "active-build", buildStates: {}, twisterStates: {} },
-        "project-b": { buildStates: {}, twisterStates: {} },
+        "project-a": { activeBuildConfig: "active-build", buildStates: {} },
+        "project-b": { buildStates: {} },
       },
     },
   };

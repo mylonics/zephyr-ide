@@ -82,13 +82,7 @@ export async function detectQemuPlatforms(setupState: SetupState): Promise<strin
   return filterQemuPlatforms(boardList);
 }
 
-// Config for the extension
-export interface TwisterState {
-  viewOpen?: boolean;
-}
-
 export type TwisterConfigDictionary = { [name: string]: TwisterConfig };
-export type TwisterStateDictionary = { [name: string]: TwisterState };
 
 const SERIAL_PORT_EXAMPLE = process.platform === "win32" ? "COM1" : process.platform === "darwin" ? "/dev/cu.usbmodem1" : "/dev/ttyACM0";
 
