@@ -1407,5 +1407,10 @@
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "Se guarda en la configuración zephyr-ide.json de esta compilación. Cada compilación escribe stdout y stderr en un archivo con marca de tiempo y mantiene la salida del terminal. El directorio predeterminado es logs, relativo a la raíz del área de trabajo; se admiten rutas absolutas. Mantenga los registros fuera del directorio de compilación para que las compilaciones desde cero no los eliminen.",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} y {1} son opciones por compilación de {2}, no preferencias de la extensión de Usuario o Área de trabajo. Seleccione una compilación en el panel de compilación del proyecto y expanda Registro de la salida de compilación para editarlas.",
   "Configure Build Logging": "Configurar registro de compilación",
-  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "El entorno de Python en {0} está dañado: su instalación de Python {1} ya no existe. Reinicialice el entorno para volver a crearlo."
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "El entorno de Python en {0} está dañado: su instalación de Python {1} ya no existe. Reinicialice el entorno para volver a crearlo.",
+  "west.yml was not found. Its location comes from manifest.path in {0}. Run West Init or a workspace setup command to create it.": "No se encontró west.yml. Su ubicación se toma de manifest.path en {0}. Ejecute West Init o un comando de configuración del espacio de trabajo para crearlo.",
+  "Failed to load west.yml: {0}": "No se pudo cargar west.yml: {0}",
+  "west.yml changed on disk while you have unsaved edits here.": "west.yml cambió en el disco mientras tiene ediciones sin guardar aquí.",
+  "Reload from disk": "Recargar desde el disco",
+  "Keep my edits": "Conservar mis ediciones"
 }

@@ -1407,5 +1407,10 @@
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "Хранится в конфигурации zephyr-ide.json этой сборки. Каждая сборка записывает stdout и stderr в файл с меткой времени, сохраняя вывод в терминале. По умолчанию используется каталог logs относительно корня рабочей области; поддерживаются абсолютные пути. Храните журналы вне каталога сборки, чтобы чистые сборки их не удаляли.",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} и {1} — параметры отдельной сборки в {2}, а не параметры расширения уровня пользователя или рабочей области. Выберите сборку на панели сборки проекта и разверните «Ведение журнала вывода сборки», чтобы изменить их.",
   "Configure Build Logging": "Настроить ведение журнала сборки",
-  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "Среда Python в {0} повреждена: её установка Python {1} больше не существует. Повторно инициализируйте среду, чтобы создать её заново."
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "Среда Python в {0} повреждена: её установка Python {1} больше не существует. Повторно инициализируйте среду, чтобы создать её заново.",
+  "west.yml was not found. Its location comes from manifest.path in {0}. Run West Init or a workspace setup command to create it.": "Файл west.yml не найден. Его расположение берётся из manifest.path в {0}. Чтобы создать его, выполните West Init или команду настройки рабочей области.",
+  "Failed to load west.yml: {0}": "Не удалось загрузить west.yml: {0}",
+  "west.yml changed on disk while you have unsaved edits here.": "Файл west.yml изменился на диске, а здесь есть несохранённые изменения.",
+  "Reload from disk": "Перезагрузить с диска",
+  "Keep my edits": "Оставить мои изменения"
 }

@@ -1,0 +1,122 @@
+/*
+Copyright 2026 mylonics
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+import * as assert from "assert";
+import * as fs from "fs-extra";
+import * as os from "os";
+import * as path from "path";
+import * as vscode from "vscode";
+import { isDirty, keepEdits, onContent, onError, reload, type WestYmlDraft } from "../panels/workspace_panel/west-yml-draft";
+import { WorkspacePanel } from "../panels/workspace_panel/WorkspacePanel";
+
+suite("west.yml editor", () => {
+  suite("draft", () => {
+    const loaded = onContent({ text: "" }, "a\n");
+    const edited: WestYmlDraft = { ...loaded, text: "a\nmine\n" };
+
+    test("a panel refresh keeps unsaved edits and they can still be saved", () => {
+      const refreshed = onContent(edited, "a\n");
+      assert.strictEqual(refreshed.text, "a\nmine\n");
+      assert.strictEqual(isDirty(refreshed), true);
+      assert.strictEqual(refreshed.onDisk, undefined);
+    });
+
+    test("without unsaved edits the editor follows the file", () => {
+      assert.deepStrictEqual(onContent(loaded, "b\n"), { saved: "b\n", text: "b\n" });
+    });
+
+    test("a change on disk is offered instead of replacing the edits", () => {
+      const conflict = onContent(edited, "theirs\n");
+      assert.strictEqual(conflict.text, "a\nmine\n");
+      assert.strictEqual(conflict.onDisk, "theirs\n");
+      assert.deepStrictEqual(reload(conflict), { saved: "theirs\n", text: "theirs\n" });
+      assert.deepStrictEqual(keepEdits(conflict), { saved: "theirs\n", text: "a\nmine\n" });
+    });
+
+    test("saving, or undoing by hand, leaves nothing to save", () => {
+      assert.strictEqual(isDirty(onContent(edited, edited.text)), false);
+      assert.strictEqual(isDirty({ ...edited, text: "a\n" }), false);
+    });
+
+    test("an error is shown without touching the edits, and clears once the file is back", () => {
+      const failed = onError(edited, "gone");
+      assert.strictEqual(failed.text, "a\nmine\n");
+      const back = onContent(failed, "a\n");
+      assert.strictEqual(back.error, undefined);
+      assert.strictEqual(back.text, "a\nmine\n");
+    });
+  });
+
+  suite("panel", () => {
+    let root: string;
+    let manifest: string;
+    let panel: any;
+    let posted: Record<string, any>[];
+    let commands: string[];
+    const { executeCommand } = vscode.commands;
+
+    setup(async () => {
+      root = await fs.mkdtemp(path.join(os.tmpdir(), "zephyr-west-yml-"));
+      manifest = path.join(root, "manifest", "west.yml");
+      await fs.outputFile(path.join(root, ".west", "config"), "[manifest]\npath = manifest\nfile = west.yml\n");
+      await fs.outputFile(manifest, "manifest:\n  projects: []\n");
+      posted = [];
+      commands = [];
+      panel = Object.create(WorkspacePanel.prototype);
+      panel._panel = { webview: { postMessage: async (message: Record<string, any>) => posted.push(message) } };
+      panel.currentWsConfig = { rootPath: root, activeSetupState: { setupPath: root, initialized: true } };
+      Object.defineProperty(vscode.commands, "executeCommand", {
+        value: async (command: string) => { commands.push(command); }, configurable: true, writable: true,
+      });
+    });
+
+    teardown(async () => {
+      Object.defineProperty(vscode.commands, "executeCommand", { value: executeCommand, configurable: true, writable: true });
+      panel._westYmlWatcher?.watcher.dispose();
+      await fs.remove(root);
+    });
+
+    test("a missing file is reported as an error, never as editor text", async () => {
+      await fs.remove(manifest);
+      await panel.loadWestYmlContent();
+      assert.strictEqual(posted.length, 1);
+      assert.strictEqual(posted[0].content, undefined);
+      assert.match(posted[0].error, /not found/);
+    });
+
+    test("saves edits based on the current file, then runs west update", async () => {
+      await panel.saveAndUpdateWestYml("manifest:\n  projects: [mine]\n", "manifest:\n  projects: []\n");
+      assert.strictEqual(await fs.readFile(manifest, "utf8"), "manifest:\n  projects: [mine]\n");
+      assert.deepStrictEqual(commands, ["zephyr-ide.west-update"]);
+    });
+
+    test("does not overwrite a file that changed after it was loaded", async () => {
+      await fs.writeFile(manifest, "manifest:\n  projects: [theirs]\n");
+      await panel.saveAndUpdateWestYml("manifest:\n  projects: [mine]\n", "manifest:\n  projects: []\n");
+      assert.strictEqual(await fs.readFile(manifest, "utf8"), "manifest:\n  projects: [theirs]\n");
+      assert.deepStrictEqual(commands, []);
+      assert.strictEqual(posted.at(-1)?.content, "manifest:\n  projects: [theirs]\n");
+    });
+
+    test("keeps CRLF line endings", async () => {
+      await fs.writeFile(manifest, "manifest:\r\n  projects: []\r\n");
+      await panel.loadWestYmlContent();
+      assert.strictEqual(posted[0].content, "manifest:\n  projects: []\n");
+      await panel.saveAndUpdateWestYml("manifest:\n  projects: [mine]\n", posted[0].content);
+      assert.strictEqual(await fs.readFile(manifest, "utf8"), "manifest:\r\n  projects: [mine]\r\n");
+    });
+  });
+});

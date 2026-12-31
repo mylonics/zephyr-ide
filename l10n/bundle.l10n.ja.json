@@ -1407,5 +1407,10 @@
   "Saved in this build's zephyr-ide.json configuration. Each build writes stdout and stderr to a timestamped file while keeping terminal output. The directory defaults to logs, relative to the workspace root; absolute paths are supported. Keep logs outside the build directory so pristine builds do not delete them.": "このビルドの zephyr-ide.json 構成に保存されます。各ビルドは、ターミナル出力を維持したまま、stdout と stderr をタイムスタンプ付きのファイルに書き込みます。ディレクトリの既定値はワークスペース ルートからの相対パス logs で、絶対パスもサポートされています。Pristine ビルドで削除されないように、ログはビルド ディレクトリの外に保存してください。",
   "{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them.": "{0} と {1} は {2} 内のビルドごとの設定であり、ユーザーまたはワークスペースの拡張機能設定ではありません。編集するには、プロジェクト ビルド パネルでビルドを選択し、「ビルド出力のログ記録」を展開してください。",
   "Configure Build Logging": "ビルドのログ記録を構成",
-  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "{0} の Python 環境が壊れています: その Python インストール {1} が存在しません。環境を再初期化して再作成してください。"
+  "The Python environment at {0} is broken: its Python installation {1} no longer exists. Reinitialize the environment to recreate it.": "{0} の Python 環境が壊れています: その Python インストール {1} が存在しません。環境を再初期化して再作成してください。",
+  "west.yml was not found. Its location comes from manifest.path in {0}. Run West Init or a workspace setup command to create it.": "west.yml が見つかりません。場所は {0} の manifest.path で決まります。West Init またはワークスペースのセットアップ コマンドを実行して作成してください。",
+  "Failed to load west.yml: {0}": "west.yml を読み込めませんでした: {0}",
+  "west.yml changed on disk while you have unsaved edits here.": "ここに未保存の編集がある間に、ディスク上の west.yml が変更されました。",
+  "Reload from disk": "ディスクから再読み込み",
+  "Keep my edits": "自分の編集を保持"
 }
