@@ -448,6 +448,44 @@ domains:
         assert.strictEqual(cfg.rtos, undefined, "BMP does not support RTOS option");
     });
 
+    suite("OpenOCD config files", () => {
+        let dir: string;
+        let boardConfig: string;
+
+        setup(() => {
+            dir = makeTempBuildDir();
+            boardConfig = path.join(dir, "support", "openocd_m7.cfg");
+            writeFile(boardConfig, "source [find interface/stlink.cfg]\nsource [find target/stm32h7x.cfg]\n");
+            writeFile(path.join(dir, "support", "openocd.cfg"), "source [find interface/jlink.cfg]\nsource [find target/other.cfg]\n");
+        });
+
+        teardown(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+
+        const configFiles = (args: string[], userArgs?: string[]) => buildCortexDebugConfig({
+            runners: ["openocd"], args: { openocd: args }, boardDir: dir,
+        }, "openocd", { userArgs })?.configFiles;
+
+        test("uses the file that the board names with --config", () => {
+            assert.deepStrictEqual(configFiles([`--config=${boardConfig}`]), [boardConfig]);
+            assert.deepStrictEqual(configFiles(["--config", boardConfig]), [boardConfig]);
+        });
+
+        test("replaces the board's own interface with the chosen probe", () => {
+            assert.deepStrictEqual(
+                configFiles([`--config=${boardConfig}`], ["--openocd-config", "interface/cmsis-dap.cfg"]),
+                ["interface/cmsis-dap.cfg", "target/stm32h7x.cfg"],
+            );
+        });
+
+        test("falls back to support/openocd.cfg when the board names no file", () => {
+            assert.deepStrictEqual(configFiles([]), [path.join(dir, "support", "openocd.cfg")]);
+            assert.deepStrictEqual(
+                configFiles([], ["--openocd-config", "interface/stlink.cfg"]),
+                ["interface/stlink.cfg", "target/other.cfg"],
+            );
+        });
+    });
+
     test("buildCortexDebugConfig: BMP defaults interface to swd when no args", () => {
         const ry: any = {
             elfFile: "/p/zephyr.elf",
