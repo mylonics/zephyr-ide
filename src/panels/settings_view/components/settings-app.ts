@@ -208,11 +208,11 @@ export class SettingsApp extends ZephyrLitElement {
           </div>
           <div class="page-actions">
             ${this._isWindows ? html`
-              <vscode-button appearance="secondary" @click=${() => this.postCommand("checkWindowsEnvironment")}>
+              <vscode-button secondary @click=${() => this.postCommand("checkWindowsEnvironment")}>
                 ${panelText("Check Windows Environment")}
               </vscode-button>
             ` : nothing}
-            <vscode-button appearance="secondary" @click=${() => this.postCommand("openVsCodeSettings")}>
+            <vscode-button secondary @click=${() => this.postCommand("openVsCodeSettings")}>
               ${panelText("Open in VS Code Settings")}
             </vscode-button>
           </div>
@@ -226,7 +226,7 @@ export class SettingsApp extends ZephyrLitElement {
         <div class="info-box">
           <p>${panelParts(panelText("{0} and {1} are per-build settings in {2}, not User or Workspace extension preferences. Select a build in the Project Build panel and expand Build Output Logging to edit them."),
             html`<code>saveBuildLog</code>`, html`<code>buildLogDir</code>`, html`<code>zephyr-ide.json</code>`)}</p>
-          <vscode-button appearance="secondary" @click=${() => this.postCommand("openBuildSettings")}>
+          <vscode-button secondary @click=${() => this.postCommand("openBuildSettings")}>
             ${panelText("Configure Build Logging")}
           </vscode-button>
         </div>
@@ -288,7 +288,7 @@ export class SettingsApp extends ZephyrLitElement {
               placeholder="${panelText("Not set (using default)")}"
               @change=${(e: Event) => this._onStringInput(setting.key, e)}
             ></vscode-textfield>
-            <vscode-button class="setting-browse-button" appearance="secondary" title="${panelText("Browse for folder")}"
+            <vscode-button class="setting-browse-button" secondary title="${panelText("Browse for folder")}"
               @click=${() => this._onBrowse(setting.key)}>${panelText("Browse")}</vscode-button>
           </div>
           <vscode-single-select class="setting-scope-select"
@@ -297,7 +297,7 @@ export class SettingsApp extends ZephyrLitElement {
             <vscode-option value="workspace">${panelText("Workspace")}</vscode-option>
             <vscode-option value="user">${panelText("User")}</vscode-option>
           </vscode-single-select>
-          <vscode-button class="setting-reset-button" appearance="secondary" title="${panelText("Reset to default")}"
+          <vscode-button class="setting-reset-button" secondary title="${panelText("Reset to default")}"
             style=${setting.scope === "default" ? "display:none" : ""}
             @click=${() => this._onReset(setting.key)}>${panelText("Reset")}</vscode-button>
         </div>
@@ -331,7 +331,7 @@ export class SettingsApp extends ZephyrLitElement {
             <vscode-option value="workspace">${panelText("Workspace")}</vscode-option>
             <vscode-option value="user">${panelText("User")}</vscode-option>
           </vscode-single-select>
-          <vscode-button class="setting-reset-button" appearance="secondary" title="${panelText("Reset to default")}"
+          <vscode-button class="setting-reset-button" secondary title="${panelText("Reset to default")}"
             style=${setting.scope === "default" ? "display:none" : ""}
             @click=${() => this._onReset(setting.key)}>${panelText("Reset")}</vscode-button>
         </div>
@@ -362,7 +362,7 @@ export class SettingsApp extends ZephyrLitElement {
             <vscode-option value="workspace">${panelText("Workspace")}</vscode-option>
             <vscode-option value="user">${panelText("User")}</vscode-option>
           </vscode-single-select>
-          <vscode-button class="setting-reset-button" appearance="secondary" title="${panelText("Reset to default")}"
+          <vscode-button class="setting-reset-button" secondary title="${panelText("Reset to default")}"
             style=${setting.scope === "default" ? "display:none" : ""}
             @click=${() => this._onReset(setting.key)}>${panelText("Reset")}</vscode-button>
         </div>
@@ -396,7 +396,7 @@ export class SettingsApp extends ZephyrLitElement {
             <vscode-option value="workspace">${panelText("Workspace")}</vscode-option>
             <vscode-option value="user">${panelText("User")}</vscode-option>
           </vscode-single-select>
-          <vscode-button class="setting-reset-button" appearance="secondary" title="${panelText("Reset to default")}"
+          <vscode-button class="setting-reset-button" secondary title="${panelText("Reset to default")}"
             style=${setting.scope === "default" ? "display:none" : ""}
             @click=${() => this._onReset(setting.key)}>${panelText("Reset")}</vscode-button>
         </div>

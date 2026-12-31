@@ -379,7 +379,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
       <div class="var-help-panel">
         <div class="arg-picker-header">
           <span>${panelText("Available variable substitutions")}</span>
-          <vscode-button appearance="icon" icon="close"
+          <vscode-button icon-only icon="close"
             @click=${() => this._closeVarHelp(scope, originalName, slot)}>
           </vscode-button>
         </div>
@@ -425,7 +425,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
               placeholder="${panelText("argument")}"
               @change=${(e: Event) => this._onArgItemChange(scope, originalName, slot, realIdx, e)}>
             </vscode-textfield>
-            <vscode-button appearance="icon" icon="close"
+            <vscode-button icon-only icon="close"
               title="${panelText("Remove argument")}"
               @click=${() => this._onArgItemDelete(scope, originalName, slot, realIdx)}>
             </vscode-button>
@@ -437,7 +437,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
             placeholder="${panelText("Add argument…")}"
             @change=${(e: Event) => this._onNewArgCommit(scope, originalName, slot, e)}>
           </vscode-textfield>
-          <vscode-button appearance="icon" icon="question"
+          <vscode-button icon-only icon="question"
             title="${panelText("Variable substitution reference")}"
             @click=${() => this._toggleVarHelp(scope, originalName, slot)}>
           </vscode-button>
@@ -542,22 +542,22 @@ export class RunnerProfileApp extends ZephyrLitElement {
               : nothing}`
             : html` ${panelText("—")} <em>${panelText("no profile selected (auto / runners.yaml defaults)")}</em>`}
                 </span>
-                <vscode-button appearance="secondary" icon="settings-gear"
+                <vscode-button secondary icon="settings-gear"
                   @click=${() => this._onSelectActiveProfile()}
                   ?disabled=${!d.activeBuildLabel}>
                   ${panelText("Change active profile")}
                 </vscode-button>
                 ${d.activeProfileName
-            ? html`<vscode-button appearance="icon" icon="close"
+            ? html`<vscode-button icon-only icon="close"
                 title="${panelText("Clear active profile (revert to runners.yaml defaults)")}"
                 @click=${() => this._onClearActiveBuildProfile()}></vscode-button>`
             : nothing}
                 ${d.activeProfileScope === "local"
             ? html`
-                    <vscode-button appearance="icon" icon="save"
+                    <vscode-button icon-only icon="save"
                       title="${panelText("Save local override to workspace (.vscode/zephyr-ide.json)")}"
                       @click=${() => this._onSaveActiveProfileToWorkspace()}></vscode-button>
-                    <vscode-button appearance="icon" icon="discard"
+                    <vscode-button icon-only icon="discard"
                       title="${panelText("Reset to workspace default (discard local override)")}"
                       @click=${() => this._onResetActiveProfileToWorkspace()}></vscode-button>`
             : nothing}
@@ -596,7 +596,7 @@ export class RunnerProfileApp extends ZephyrLitElement {
         <div class="scope-section-header">
           <h2 class="scope-section-title">${heading}</h2>
           <span class="scope-section-hint">${hint}</span>
-          <vscode-button appearance="primary" icon="add"
+          <vscode-button icon="add"
             @click=${() => this._onCreate(scope)}>
             ${panelText("New profile")}
           </vscode-button>
@@ -652,26 +652,26 @@ export class RunnerProfileApp extends ZephyrLitElement {
         <div class="profile-card-actions">
           ${dirty ? html`<span class="dirty-hint">${panelText("Unsaved changes")}</span>` : nothing}
           ${!dirty && hasActiveBuild && !isActive
-        ? html`<vscode-button appearance="secondary" icon="pin"
+        ? html`<vscode-button secondary icon="pin"
               title="${panelText("Set as active profile for the current build")}"
               @click=${() => this._onUseForActiveBuild(original.name)}>
               ${panelText("Use for active build")}
             </vscode-button>`
         : nothing}
           ${dirty ? html`
-            <vscode-button appearance="secondary" icon="discard"
+            <vscode-button secondary icon="discard"
               @click=${() => this._onRevert(scope, original.name)}>
               ${panelText("Revert")}
             </vscode-button>
-            <vscode-button appearance="primary" icon="save"
+            <vscode-button icon="save"
               @click=${() => this._onSave(scope, original.name)}>
               ${panelText("Save")}
             </vscode-button>
           ` : nothing}
-          <vscode-button appearance="icon" icon="copy" title="${panelText("Duplicate profile")}"
+          <vscode-button icon-only icon="copy" title="${panelText("Duplicate profile")}"
             @click=${() => this._onDuplicate(scope, original.name)}>
           </vscode-button>
-          <vscode-button appearance="icon" icon="trash" title="${panelText("Delete profile")}"
+          <vscode-button icon-only icon="trash" title="${panelText("Delete profile")}"
             @click=${() => this._onDelete(scope, original.name)}>
           </vscode-button>
         </div>
@@ -762,12 +762,12 @@ export class RunnerProfileApp extends ZephyrLitElement {
           <i class="codicon codicon-${icon}"></i>
           <span class="profile-slot-title">${label}</span>
           ${slot === "debug" ? html`
-            <vscode-button appearance="icon" icon="arrow-down"
+            <vscode-button icon-only icon="arrow-down"
               title="${panelText("Copy Debug → Attach")}"
               @click=${() => this._copySlot(scope, originalName, "debug", "attach", draft)}>
             </vscode-button>` : nothing}
           ${slot === "attach" ? html`
-            <vscode-button appearance="icon" icon="arrow-up"
+            <vscode-button icon-only icon="arrow-up"
               title="${panelText("Copy Attach → Debug")}"
               @click=${() => this._copySlot(scope, originalName, "attach", "debug", draft)}>
             </vscode-button>` : nothing}
