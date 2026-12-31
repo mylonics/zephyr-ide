@@ -244,6 +244,10 @@ export class RunnerProfilePanel {
         await resetActiveProfileToWorkspace(this._context, this._wsConfig);
         await this.pushState();
         return;
+
+      case "openBuildDebugSetting":
+        await vscode.commands.executeCommand("workbench.action.openSettings", "@id:zephyr-ide.separateBuildDebugProfile");
+        return;
     }
   }
 
