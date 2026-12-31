@@ -24,6 +24,9 @@ import { deletableBuildFolder, getBuildFolder, ProjectConfig } from "../project_
 import type { BuildConfig } from "../project_utilities/build_selector";
 import type { WorkspaceConfig } from "../setup_utilities/types";
 
+/** On Windows, this has a drive letter. */
+const ROOT = path.resolve("/workspace");
+
 function makeWs(rootPath: string): WorkspaceConfig {
   return { rootPath } as unknown as WorkspaceConfig;
 }
@@ -44,100 +47,100 @@ function makeBuild(name: string, relPath?: string): BuildConfig {
 
 suite("getBuildFolder Test Suite", () => {
   test("defaults to project relPath + build name when relPath is absent", () => {
-    const ws = makeWs("/workspace");
+    const ws = makeWs(ROOT);
     const project = makeProject("apps/sensors/accel_polling");
     const build = makeBuild("build/nrf52840dk/nrf52840");
     assert.strictEqual(
       getBuildFolder(ws, project, build),
-      path.join("/workspace", "apps/sensors/accel_polling", "build/nrf52840dk/nrf52840"),
+      path.join(ROOT, "apps/sensors/accel_polling", "build/nrf52840dk/nrf52840"),
     );
   });
 
   test("uses build relPath relative to workspace root when set", () => {
-    const ws = makeWs("/workspace");
+    const ws = makeWs(ROOT);
     const project = makeProject("apps/sensors/accel_polling");
     const build = makeBuild("my_build", "build/nrf52840dk/nrf52840");
     assert.strictEqual(
       getBuildFolder(ws, project, build),
-      path.join("/workspace", "build/nrf52840dk/nrf52840"),
+      path.join(ROOT, "build/nrf52840dk/nrf52840"),
     );
   });
 
   test("build relPath can point outside the project folder", () => {
-    const ws = makeWs("/workspace");
+    const ws = makeWs(ROOT);
     const project = makeProject("apps/sensors/accel_polling");
     const build = makeBuild("custom_name", "shared_builds/accel");
     assert.strictEqual(
       getBuildFolder(ws, project, build),
-      path.join("/workspace", "shared_builds/accel"),
+      path.join(ROOT, "shared_builds/accel"),
     );
   });
 
   test("falls back to name-based path when relPath is empty string", () => {
-    const ws = makeWs("/workspace");
+    const ws = makeWs(ROOT);
     const project = makeProject("apps/myapp");
     const build = makeBuild("build/debug", "");
     // empty string is falsy — should fall back to default
     assert.strictEqual(
       getBuildFolder(ws, project, build),
-      path.join("/workspace", "apps/myapp", "build/debug"),
+      path.join(ROOT, "apps/myapp", "build/debug"),
     );
   });
 
   test("falls back to default when relPath is an absolute path", () => {
-    const ws = makeWs("/workspace");
+    const ws = makeWs(ROOT);
     const project = makeProject("apps/myapp");
     const build = makeBuild("my_build", "/absolute/build/path");
     // absolute relPath is not allowed — should fall back to default
     assert.strictEqual(
       getBuildFolder(ws, project, build),
-      path.join("/workspace", "apps/myapp", "my_build"),
+      path.join(ROOT, "apps/myapp", "my_build"),
     );
   });
 
   test("falls back to default when relPath escapes the workspace root via ../", () => {
-    const ws = makeWs("/workspace");
+    const ws = makeWs(ROOT);
     const project = makeProject("apps/myapp");
     const build = makeBuild("my_build", "../../outside");
     // path.resolve('/workspace', '../../outside') => '/outside', escaping root
     assert.strictEqual(
       getBuildFolder(ws, project, build),
-      path.join("/workspace", "apps/myapp", "my_build"),
+      path.join(ROOT, "apps/myapp", "my_build"),
     );
   });
 
   test("allows relPath with internal .. that still stays within workspace root", () => {
-    const ws = makeWs("/workspace");
+    const ws = makeWs(ROOT);
     const project = makeProject("apps/myapp");
     const build = makeBuild("my_build", "apps/../shared_builds/out");
     // resolves to /workspace/shared_builds/out — still within root
     assert.strictEqual(
       getBuildFolder(ws, project, build),
-      path.resolve("/workspace", "shared_builds/out"),
+      path.resolve(ROOT, "shared_builds/out"),
     );
   });
 
   test("handles Windows-style backslash separators in relPath", () => {
     // Users may store relPath with backslashes in zephyr-ide.json on Windows;
     // upath.toUnix() converts them so the path resolves correctly on all platforms.
-    const ws = makeWs("/workspace");
+    const ws = makeWs(ROOT);
     const project = makeProject("apps/myapp");
     const build = makeBuild("my_build", "shared_builds\\nrf52840");
     assert.strictEqual(
       getBuildFolder(ws, project, build),
-      path.resolve("/workspace", "shared_builds/nrf52840"),
+      path.resolve(ROOT, "shared_builds/nrf52840"),
     );
   });
 
   test("falls back to default when relPath resolves to the workspace root", () => {
-    const ws = makeWs("/workspace");
+    const ws = makeWs(ROOT);
     const project = makeProject("apps/myapp");
 
     for (const relPath of [".", "apps/.."]) {
       const build = makeBuild("my_build", relPath);
       assert.strictEqual(
         getBuildFolder(ws, project, build),
-        path.join("/workspace", "apps/myapp", "my_build"),
+        path.join(ROOT, "apps/myapp", "my_build"),
       );
     }
   });

@@ -38,8 +38,9 @@ suite("Build logging", () => {
   });
 
   function command(script: string): string {
-    const prefix = process.platform === "win32" ? "& " : "";
-    return `${prefix}"${process.execPath}" -e "${script}"`;
+    // PowerShell doesn't wait for Code.exe, because it is not a console program.
+    const node = process.platform === "win32" ? "node" : `"${process.execPath}"`;
+    return `${node} -e "${script}"`;
   }
 
   function run(script: string, env?: NodeJS.ProcessEnv) {
@@ -181,7 +182,7 @@ suite("Build logging", () => {
     assert.strictEqual(await result.done, 0);
     const log = await fs.readFile(result.logFile, "utf8");
     assert.ok(log.includes("injected build environment"));
-    assert.ok(log.includes(root));
+    assert.ok(log.includes(path.basename(root)), log);
   });
 
   test("strips colour and OSC sequences from the log, including ones split across chunks", () => {

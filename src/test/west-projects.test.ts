@@ -105,7 +105,8 @@ suite("West projects", () => {
             assert.deepStrictEqual(await readRemoteRevision(server, "gone"), { missing: true });
             assert.deepStrictEqual(await readRemoteRevision(path.join(root, "nowhere"), "main"), {});
         } finally {
-            fs.rmSync(root, { recursive: true, force: true });
+            // Not rmSync: on Windows, it can't delete the read-only files that git makes.
+            await fs.promises.rm(root, { recursive: true, force: true });
         }
     });
 });

@@ -182,7 +182,8 @@ manifest:
     test("every bundled template can be edited", async () => {
       const templates = path.resolve(__dirname, "..", "..", "resources", "west_templates");
       for (const file of await fs.readdir(templates)) {
-        const text = await fs.readFile(path.join(templates, file), "utf8");
+        // Git can check these out with CRLF. The editor turns that into LF, and back when it saves.
+        const text = (await fs.readFile(path.join(templates, file), "utf8")).replace(/\r\n/g, "\n");
         assert.deepStrictEqual(checkWestManifest(text), [], file);
         for (const project of manifestProjects(text)) {
           const changed = setRevision(text, project.name, "main");
