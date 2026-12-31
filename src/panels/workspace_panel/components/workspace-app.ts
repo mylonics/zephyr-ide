@@ -337,7 +337,7 @@ export class WorkspaceApp extends ZephyrLitElement {
           </div>
           ${d.readiness === 'ready' ? html`
             <div class="button-group" style="margin-top:12px;">
-              <vscode-button appearance="secondary" @click=${() => this._send('openProjectPanel')}>
+              <vscode-button secondary @click=${() => this._send('openProjectPanel')}>
                 <vscode-icon slot="start-icon" name="rocket"></vscode-icon>
                 ${panelText("Open Projects")}
               </vscode-button>
@@ -355,7 +355,7 @@ export class WorkspaceApp extends ZephyrLitElement {
           <div class="west-yml-editor">
             <div class="editor-header">
               <label for="westYmlEditor">west.yml${this._westYmlDirty ? ' •' : ''}</label>
-              <vscode-button appearance="secondary" @click=${() => this._send('openWestYml')}>
+              <vscode-button secondary @click=${() => this._send('openWestYml')}>
                 <vscode-icon slot="start-icon" name="go-to-file"></vscode-icon>
                 ${panelText("Open in Editor")}
               </vscode-button>
@@ -401,27 +401,27 @@ export class WorkspaceApp extends ZephyrLitElement {
           ${panelText("Scope each action carefully — they affect how this workspace is tracked.")}
         </p>
         <div class="button-group">
-          <vscode-button appearance="secondary" @click=${() => this._send('westUpdate')}
+          <vscode-button secondary @click=${() => this._send('westUpdate')}
             title="${panelText("Run 'west update' to pull manifest dependencies.")}">
             <vscode-icon slot="start-icon" name="sync"></vscode-icon>
             ${panelText("West Update")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('rerunWestSetup')}
+          <vscode-button secondary @click=${() => this._send('rerunWestSetup')}
             title="${panelText("Clear python-env and west-update state, then re-run setup. Keeps the workspace initialized.")}">
             <vscode-icon slot="start-icon" name="debug-restart"></vscode-icon>
             ${panelText("Re-run West Setup")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('resetWorkspace')}
+          <vscode-button secondary @click=${() => this._send('resetWorkspace')}
             title="${panelText("Mark this workspace as uninitialized. .west/ is preserved on disk; next setup flow can re-adopt it.")}">
             <vscode-icon slot="start-icon" name="refresh"></vscode-icon>
             ${panelText("Reset Workspace")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('deactivateWorkspace')}
+          <vscode-button secondary @click=${() => this._send('deactivateWorkspace')}
             title="${panelText("Unbind this folder from its active workspace. The workspace stays in the registry.")}">
             <vscode-icon slot="start-icon" name="debug-disconnect"></vscode-icon>
             ${panelText("Deactivate")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('unregisterWorkspace')}
+          <vscode-button secondary @click=${() => this._send('unregisterWorkspace')}
             title="${panelText("Remove this workspace from Zephyr IDE's registry. Files on disk are not deleted.")}">
             <vscode-icon slot="start-icon" name="trash"></vscode-icon>
             ${panelText("Unregister")}
@@ -433,11 +433,11 @@ export class WorkspaceApp extends ZephyrLitElement {
         <h3>${panelText("Advanced Commands")}</h3>
         <p class="description">${panelText("Low-level commands for troubleshooting.")}</p>
         <div class="button-group">
-          <vscode-button appearance="secondary" @click=${() => this._send('westConfig')}>
+          <vscode-button secondary @click=${() => this._send('westConfig')}>
             <vscode-icon slot="start-icon" name="settings"></vscode-icon>
             ${panelText("West Config")}
           </vscode-button>
-          <vscode-button appearance="secondary" @click=${() => this._send('westInit')}>
+          <vscode-button secondary @click=${() => this._send('westInit')}>
             <vscode-icon slot="start-icon" name="repo-create"></vscode-icon>
             ${panelText("West Init")}
           </vscode-button>

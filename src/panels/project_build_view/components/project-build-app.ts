@@ -140,11 +140,11 @@ export class ProjectBuildApp extends ZephyrLitElement {
               ${d.selectedProject
             ? html`
                     <div class="project-actions-row">
-                      <vscode-button appearance="secondary" icon="add"
+                      <vscode-button secondary icon="add"
                         @click=${() => this.postCommand("addBuild", { project: d.selectedProject! })}>
                         ${panelText("Add Build")}
                       </vscode-button>
-                      <vscode-button appearance="secondary" icon="beaker"
+                      <vscode-button secondary icon="beaker"
                         @click=${() => this.postCommand("addTest", { project: d.selectedProject! })}>
                         ${panelText("Add Test")}
                       </vscode-button>
@@ -178,7 +178,7 @@ export class ProjectBuildApp extends ZephyrLitElement {
                             @click=${() => this.postCommand("addBuild", { project: d.selectedProject! })}>
                             ${panelText("Add Build")}
                           </vscode-button>
-                          <vscode-button appearance="secondary" icon="beaker"
+                          <vscode-button secondary icon="beaker"
                             @click=${() => this.postCommand("addTest", { project: d.selectedProject! })}>
                             ${panelText("Add Test")}
                           </vscode-button>

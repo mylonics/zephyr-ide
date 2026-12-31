@@ -45,7 +45,7 @@ export class ConfigFileGroup extends ZephyrLitElement {
         <div class="config-tab-header-row">
           <span class="config-tab-col-extra">${panelText("Type")}</span>
           <span class="config-tab-col-file">${panelText("File")}</span>
-          <vscode-button class="config-tab-add-button" appearance="secondary" icon="add" title=${addLabel}
+          <vscode-button class="config-tab-add-button" secondary icon="add" title=${addLabel}
             @click=${() => this.postCommand(addCmd, { group: groupId })}>
             ${addLabel}
           </vscode-button>
@@ -56,7 +56,7 @@ export class ConfigFileGroup extends ZephyrLitElement {
         : files.map(
           (entry) => html`
                   <div class="file-list-item">
-                    <vscode-button class="file-mode-button" appearance="secondary"
+                    <vscode-button class="file-mode-button" secondary
                       title=${entry.extra ? panelText("Currently used as an extra file. Click to use as an override.") : panelText("Currently used as an override. Click to use as an extra file.")}
                       @click=${() => this.postCommand("toggleFileExtra", {
             file: entry.path,
@@ -71,7 +71,7 @@ export class ConfigFileGroup extends ZephyrLitElement {
                       @click=${() => this.postCommand("openFile", { file: entry.path })}>
                       ${entry.path}
                     </span>
-                    <vscode-button class="file-remove-button" appearance="icon" icon="trash" title="${panelText("Remove")}"
+                    <vscode-button class="file-remove-button" icon-only icon="trash" title="${panelText("Remove")}"
                       @click=${() => this.postCommand(removeCmd, {
             file: entry.path,
             extra: entry.extra ? "true" : "false",
