@@ -110,13 +110,15 @@ The integration tests validate complete workflows:
 src/
 ├── extension.ts         - Main extension entry point, registers commands and webview panels
 ├── defines.ts          - Zephyr toolchain targets, HALs, and UI dropdown definitions
-├── tree_views/         - The five views of the Zephyr IDE sidebar
+├── tree_views/         - The views of the Zephyr IDE sidebar. `zephyr-ide.sidebarLayout` selects which ones are shown
 │   ├── sidebar.ts             - Creates the views and registers the commands of their rows and buttons
 │   ├── SidebarView.ts         - Base of the views: rows, refresh, and which rows are closed
 │   ├── ExtensionSetupView.ts  - Setup pages with their state
 │   ├── WestWorkspaceView.ts   - Registered west workspaces
 │   ├── ProjectTreeView.ts     - Projects with their builds, runner profiles and tests
 │   ├── ProjectConfigView.ts   - Project Details: files, arguments and runners of the active project
+│   ├── BuildFilesView.ts      - Build Files: every file of the active build, instead of Project Details in the `build-files` layout
+│   ├── SetupView.ts           - Setup pages and west workspaces in one view, in the `build-files` layout
 │   └── ActiveProjectView.ts   - Build, flash, debug and test actions of the active project
 ├── panels/             - Webview panels, one folder each
 │   ├── setup_panel/            - Overview

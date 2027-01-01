@@ -27,16 +27,20 @@ export type RunnerAction = "flash" | DebugMode;
 /** An action on the active project; the data says which runner it uses, if any. */
 export type ActiveProjectItem = SidebarItem<RunnerAction | undefined>;
 
+/** The active project and build, to put next to a title. Not in the title: VS Code changes the capitals of titles. */
+export function activeProjectName(wsConfig: WorkspaceConfig): string | undefined {
+  const build = resolveActiveProjectBuild(wsConfig);
+  return build ? `${build.projectName}: ${build.buildName}` : resolveActiveProject(wsConfig)?.projectName;
+}
+
 /** The actions to build, flash, debug and test the active project. */
 export class ActiveProjectView extends SidebarView<RunnerAction | undefined> {
   constructor(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig) {
     super("zephyrIdeActiveProject", context, wsConfig);
   }
 
-  /** The names are not in the title: VS Code changes the capitals of titles. */
   protected getDescription(): string | undefined {
-    const build = resolveActiveProjectBuild(this.wsConfig);
-    return build ? `${build.projectName}: ${build.buildName}` : resolveActiveProject(this.wsConfig)?.projectName;
+    return activeProjectName(this.wsConfig);
   }
 
   protected createItems(): ActiveProjectItem[] {

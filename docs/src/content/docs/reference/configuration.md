@@ -48,6 +48,12 @@ These settings control which action buttons appear in the IDE for Zephyr status 
 | `zephyr-ide.statusBar.showDebug` | boolean | false | Show the **Debug** status bar button. Restart VS Code to apply. |
 | `zephyr-ide.statusBar.showBuildDebug` | boolean | true | Show the **Build and Debug** status bar button. Restart VS Code to apply. |
 
+### Sidebar Layout
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `zephyr-ide.sidebarLayout` | enum | `classic` | Which views the IDE for Zephyr sidebar has. `classic`: Extension Setup, West Workspaces, Projects, Project Details and Active Project. `build-files` (preview): Setup, Projects, Build Files and Active Project. Applies at once. See [Build Files](../user-guide/other-features.md#build-files-preview). |
+
 ### Active Project Panel Controls
 
 These settings control which action buttons appear in the Active Project panel:

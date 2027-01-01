@@ -7,7 +7,7 @@ When you first open a workspace in VS Code with IDE for Zephyr installed, you ca
 
 - The IDE for Zephyr sidebar activity bar icon
 - Command Palette: `Zephyr IDE: Open Overview`
-- **Overview** in the Extension Setup view
+- **Overview** in the Extension Setup view, or in the Setup view of the [`build-files` sidebar layout](../reference/configuration.md#sidebar-layout)
 
 The Overview panel provides a card-based interface with three configuration areas:
 

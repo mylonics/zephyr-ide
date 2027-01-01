@@ -25,26 +25,44 @@ import { removeWorkspaceFromRegistry } from "../setup_utilities/workspace-setup"
 import { showQuickPick } from "../utilities/multistepQuickPick";
 import { confirmAction, notifyWarning } from "../utilities/output";
 import { ActiveProjectItem, ActiveProjectView } from "./ActiveProjectView";
+import { BuildFilesView } from "./BuildFilesView";
 import { ExtensionSetupView } from "./ExtensionSetupView";
 import { ConfigItem, ProjectConfigView } from "./ProjectConfigView";
 import { ProjectTreeItem, ProjectTreeView } from "./ProjectTreeView";
+import { getSetupStatus, SetupView } from "./SetupView";
 import { WestWorkspaceItem, WestWorkspaceView } from "./WestWorkspaceView";
 
-/** Fills the views of the Zephyr IDE sidebar and adds the commands of their rows and buttons. */
+/**
+ * Fills the views of the Zephyr IDE sidebar and adds the commands of their rows
+ * and buttons. package.json shows some of the views only in one of the layouts
+ * of the setting zephyr-ide.sidebarLayout.
+ */
 export function registerSidebar(context: vscode.ExtensionContext, wsConfig: WorkspaceConfig, globalConfig: GlobalConfig): { refresh(): void } {
   const detailsView = new ProjectConfigView(context, wsConfig);
+  const buildFilesView = new BuildFilesView(context, wsConfig);
   const views = [
     new ExtensionSetupView(context, wsConfig, globalConfig),
     new WestWorkspaceView(context, wsConfig, globalConfig),
+    new SetupView("ready", context, wsConfig, globalConfig),
+    new SetupView("incomplete", context, wsConfig, globalConfig),
     new ProjectTreeView(context, wsConfig),
     detailsView,
+    buildFilesView,
     new ActiveProjectView(context, wsConfig),
   ];
+  const updateSetupStatus = () =>
+    void vscode.commands.executeCommand("setContext", "zephyr-ide.setupStatus", getSetupStatus(wsConfig, globalConfig));
+  updateSetupStatus();
   for (const view of views) { view.register(); }
-  const refresh = () => views.forEach(view => view.refresh());
+  const refresh = () => {
+    updateSetupStatus();
+    views.forEach(view => view.refresh());
+  };
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     if (event.affectsConfiguration("zephyr-ide")) { refresh(); }
   }));
+
+  refreshAfterBuilds(context, buildFilesView);
 
   const run = (command: string) => vscode.commands.executeCommand(`zephyr-ide.${command}`);
   const setting = (name: string) => vscode.workspace.getConfiguration("zephyr-ide").get<string>(name);
@@ -63,6 +81,7 @@ export function registerSidebar(context: vscode.ExtensionContext, wsConfig: Work
   registerActiveProjectCommands();
   registerWestWorkspaceCommands();
   registerProjectDetailsCommands();
+  registerBuildFilesCommands();
   registerProjectCommands();
 
   return { refresh };
@@ -106,6 +125,18 @@ export function registerSidebar(context: vscode.ExtensionContext, wsConfig: Work
     onChange<ConfigItem>("config-view.delete-file", async ({ data }) => {
       if (data.file) {
         await project.removeConfigFile(context, wsConfig, data.files === "config", !data.build, data.project, true, [data.file], data.build);
+      }
+    });
+  }
+
+  /** The rows of this view also use the commands of Project Details. */
+  function registerBuildFilesCommands() {
+    on("open-build-file", () => buildFilesView.openBuildFile());
+    onChange<ConfigItem>("build-files.add-file", async ({ data }) => {
+      const isKconfig = data.files === "config";
+      const scope = data.build ? await askForScope(isKconfig, data.project, data.build) : "project";
+      if (scope) {
+        await project.addConfigFiles(context, wsConfig, isKconfig, scope === "project", data.project, data.build);
       }
     });
   }
@@ -187,6 +218,32 @@ export function registerSidebar(context: vscode.ExtensionContext, wsConfig: Work
     });
     await pick?.run();
   }
+}
+
+/** Lets the user choose whether files are for one build or for the whole project. */
+async function askForScope(isKconfig: boolean, projectName: string, buildName: string): Promise<"build" | "project" | undefined> {
+  const pick = await showQuickPick({
+    title: vscode.l10n.t("Add {0} Files", isKconfig ? "Kconfig" : vscode.l10n.t("Devicetree Overlay")),
+    placeholder: vscode.l10n.t("Select which builds use the files"),
+    items: [
+      { label: vscode.l10n.t("This Build"), description: `${projectName}: ${buildName}`, scope: "build" as const },
+      { label: vscode.l10n.t("Whole Project"), description: vscode.l10n.t("All builds of {0}", projectName), scope: "project" as const },
+    ],
+  });
+  return pick?.scope;
+}
+
+/** Also follows builds in a terminal. Every build of Zephyr IDE updates .vscode/compile_commands.json. */
+function refreshAfterBuilds(context: vscode.ExtensionContext, view: BuildFilesView): void {
+  const watcher = vscode.workspace.createFileSystemWatcher("**/{compile_commands.json,*.elf,*.hex,*.bin}");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // A build writes several of these files in a row.
+  const refresh = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => view.refresh(), 500);
+  };
+  context.subscriptions.push(watcher, watcher.onDidCreate(refresh), watcher.onDidChange(refresh), watcher.onDidDelete(refresh),
+    { dispose: () => clearTimeout(timer) });
 }
 
 /** Rows of the Projects view with an action that still runs. */
