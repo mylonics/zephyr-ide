@@ -32,29 +32,33 @@ export class WestWorkspaceView extends SidebarView<string> {
   }
 
   protected createItems(): WestWorkspaceItem[] {
-    // The same folder can be registered twice, with and without a slash at the end.
-    const paths = new Map<string, string>();
-    for (const installPath in this.globalConfig.setupStateDictionary) {
-      const canonical = canonicalizePath(installPath);
-      if (!paths.has(canonical)) { paths.set(canonical, installPath); }
-    }
-    const { rootPath } = this.wsConfig;
-    const sorted = [...paths.values()];
-    if (rootPath) { sorted.sort((a, b) => compareWorkspacePathsByLocality(rootPath, a, b)); }
-    return sorted.map(installPath => this.workspaceRow(installPath));
+    return westWorkspaceItems(this.wsConfig, this.globalConfig);
   }
+}
 
-  private workspaceRow(installPath: string): WestWorkspaceItem {
-    const activePath = this.wsConfig.activeSetupState?.setupPath;
-    const active = !!activePath && canonicalizePath(activePath) === canonicalizePath(installPath);
-    const version = this.globalConfig.setupStateDictionary?.[installPath].zephyrVersion;
-    const row = (icon: string, context: string, description: string) =>
-      new SidebarItem(path.basename(installPath), icon, installPath, { id: installPath, tooltip: installPath, active, context, description });
-
-    if (!fs.pathExistsSync(installPath)) {
-      return row("error", "westWorkspace.invalid", vscode.l10n.t("Path no longer exists"));
-    }
-    return row(active ? "folder-opened" : "folder", active ? "westWorkspace.active" : "westWorkspace.inactive",
-      version ? `Zephyr ${formatZephyrVersion(version)}` : vscode.l10n.t("West workspace"));
+export function westWorkspaceItems(wsConfig: WorkspaceConfig, globalConfig: GlobalConfig): WestWorkspaceItem[] {
+  // The same folder can be registered twice, with and without a slash at the end.
+  const paths = new Map<string, string>();
+  for (const installPath in globalConfig.setupStateDictionary) {
+    const canonical = canonicalizePath(installPath);
+    if (!paths.has(canonical)) { paths.set(canonical, installPath); }
   }
+  const { rootPath } = wsConfig;
+  const sorted = [...paths.values()];
+  if (rootPath) { sorted.sort((a, b) => compareWorkspacePathsByLocality(rootPath, a, b)); }
+  return sorted.map(installPath => workspaceRow(wsConfig, globalConfig, installPath));
+}
+
+function workspaceRow(wsConfig: WorkspaceConfig, globalConfig: GlobalConfig, installPath: string): WestWorkspaceItem {
+  const activePath = wsConfig.activeSetupState?.setupPath;
+  const active = !!activePath && canonicalizePath(activePath) === canonicalizePath(installPath);
+  const version = globalConfig.setupStateDictionary?.[installPath].zephyrVersion;
+  const row = (icon: string, context: string, description: string) =>
+    new SidebarItem(path.basename(installPath), icon, installPath, { id: installPath, tooltip: installPath, active, context, description });
+
+  if (!fs.pathExistsSync(installPath)) {
+    return row("error", "westWorkspace.invalid", vscode.l10n.t("Path no longer exists"));
+  }
+  return row(active ? "folder-opened" : "folder", active ? "westWorkspace.active" : "westWorkspace.inactive",
+    version ? `Zephyr ${formatZephyrVersion(version)}` : vscode.l10n.t("West workspace"));
 }

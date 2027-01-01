@@ -26,6 +26,26 @@ After each build, run `Zephyr IDE: Zephyr Dashboard Report` to refresh the dashb
 
 ![Build Dashboard — Kconfig](https://raw.githubusercontent.com/mylonics/zephyr-ide/develop/docs/media/kconfig_editor.png)
 
+## Build Files (Preview)
+
+Set `zephyr-ide.sidebarLayout` to `build-files` to see every file that went into the active build in the sidebar, and what came out of it. A click opens a file. `classic` brings the previous views back.
+
+**Build Files** takes the place of Project Details:
+
+- **Application**, **Zephyr**, **Modules** and **Generated** — the compiled source files, by where they come from
+- **Kconfig** and **Devicetree** — the files in the order they are applied, and the merged result (`.config` and `zephyr.dts`). Files that you added are marked with **This Build** or **Whole Project**. Use **+** to add a file, and the trash icon to remove one
+- **Outputs** — the firmware files. `.elf`, `.bin` and `.uf2` files are shown in the file manager
+- One group for each other image of a sysbuild project, such as MCUboot
+- **Build Arguments** — a click changes the west and CMake arguments
+
+The list follows every build, also builds in a terminal. Before the first build, it only shows the files that are already known. Header files are not listed.
+
+To find a file by name or folder, use the search button of the view or run `Zephyr IDE: Open Build File`. The command works in both layouts.
+
+**Setup** takes the place of Extension Setup and West Workspaces. It stays closed while everything is ready, and shows first what is left to do otherwise.
+
+The runners are not in Build Files: the Projects view shows the runner profile of each build, and the Active Project view the runner of each action.
+
 ## Kconfig Language Support
 
 Zephyr IDE includes a Kconfig language server for `Kconfig` / `Kconfig.*` files and for configuration fragments such as `prj.conf`, `boards/*.conf`, `*_defconfig` and the build's `zephyr/.config`. It runs in the workspace's Python virtual environment and reads the same Kconfig tree as the Build Dashboard, so it knows about the active build's board, SoC, modules and devicetree.

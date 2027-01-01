@@ -13,6 +13,7 @@ Most IDE for Zephyr actions are available from the command palette (`Ctrl+Shift+
 - `Zephyr IDE: Open Host Tools` - Open the Host Tools panel
 - `Zephyr IDE: Open Zephyr SDK` - Open the Zephyr SDK panel
 - `Zephyr IDE: Open Project Details` - Open the Project Details panel of the active build
+- `Zephyr IDE: Open Build File` - Search the files of the active build by name or folder, and open one. Works in every [sidebar layout](configuration.md#sidebar-layout)
 - `Zephyr IDE: Open Zephyr IDE Manager` - Open the manager panel for shared `zephyr-ide.json` requirements such as toolchains, blobs, pip packages, sample projects, and post-setup commands
 - `Zephyr IDE: Open Settings` - Open the extension settings panel
 - `Zephyr IDE: Show View Container` - Focus the IDE for Zephyr activity bar container

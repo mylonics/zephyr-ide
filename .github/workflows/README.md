@@ -87,7 +87,7 @@ The release process has been consolidated into a streamlined workflow that requi
 ### Other Workflows
 
 - **`workspace-setup-tests.yml`** - Runs all 5 workspace setup types as parallel jobs across Ubuntu, macOS, and Windows (15 jobs: 3 platforms x 5 types)
-  - **Trigger**: PRs to develop (bump PRs or `full_test` label)
+  - **Trigger**: PRs to develop (bump PRs, or when the `full_test` label is added and on every push after that). Other PRs show `test-workspace` as skipped
   - **Manual Trigger**: Can be triggered manually with optional `branch` input
   - **Actions**: Runs all workspace setup test suites (standard, west-git, zephyr-ide-git, local-west, external-zephyr), each as its own job with its own PR check status
   - **Caching**: Zephyr SDK toolchain download is cached per OS + SDK version (`~/.zephyr_ide/toolchains`); west/git module checkouts are not cached (see comments in the workflow file for why)

@@ -192,6 +192,17 @@ const SETTINGS: SettingDefinition[] = [
     defaultValue: true,
   },
   {
+    key: "zephyr-ide.sidebarLayout",
+    label: vscode.l10n.t("Sidebar Layout"),
+    description: vscode.l10n.t("Which views the sidebar has. \"Build Files\" is a preview: it lists every file of the active build, and its Setup view stays closed while nothing is left to set up."),
+    type: "enum",
+    defaultValue: "classic",
+    options: [
+      { value: "classic", label: vscode.l10n.t("Classic") },
+      { value: "build-files", label: vscode.l10n.t("Build Files") },
+    ],
+  },
+  {
     key: "zephyr-ide.activeProjectPanel.showBuild",
     label: vscode.l10n.t("Active Project Panel: Show Build"),
     description: vscode.l10n.t("Show the 'Build' button in the Active Project panel."),

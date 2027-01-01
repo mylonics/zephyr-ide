@@ -25,9 +25,11 @@ import { ensureActiveProject, findProjectOfFile, resolveActiveProjectBuild } fro
 import { GlobalConfig, WorkspaceConfig } from "../setup_utilities/types";
 import { deactivateWorkspace, removeWorkspaceFromRegistry } from "../setup_utilities/workspace-setup";
 import { ActiveProjectView } from "../tree_views/ActiveProjectView";
+import { BuildFilesView } from "../tree_views/BuildFilesView";
 import { ExtensionSetupView } from "../tree_views/ExtensionSetupView";
 import { ProjectConfigView } from "../tree_views/ProjectConfigView";
 import { ProjectTreeView } from "../tree_views/ProjectTreeView";
+import { getSetupStatus, SetupView } from "../tree_views/SetupView";
 import { SidebarItem, SidebarView } from "../tree_views/SidebarView";
 import { WestWorkspaceView } from "../tree_views/WestWorkspaceView";
 
@@ -44,7 +46,7 @@ suite("Sidebar views", () => {
 
   setup(() => {
     rootPath = path.toUnix(fs.mkdtempSync(path.join(os.tmpdir(), "zide-sidebar-")));
-    for (const file of ["blinky/src/main.cpp", "blinky/CMakeLists.txt", ".west/config"]) {
+    for (const file of ["blinky/src/main.cpp", "blinky/CMakeLists.txt", ".west/config", "zephyr/boards/nordic/nrf52840dk/nrf52840dk_nrf52840.dts"]) {
       fs.mkdirSync(path.dirname(path.join(rootPath, file)), { recursive: true });
       fs.writeFileSync(path.join(rootPath, file), "");
     }
@@ -88,7 +90,9 @@ suite("Sidebar views", () => {
         blinky: { activeBuildConfig: "debug", activeTwisterConfig: "smoke", buildStates: { debug: { localActiveProfile: "bench" }, release: {} } },
         "sensor-hub": { buildStates: {} },
       },
-      activeSetupState: { setupPath: `${rootPath}/` },
+      activeSetupState: {
+        setupPath: `${rootPath}/`, zephyrDir: `${rootPath}/zephyr`, zephyrVersion: { major: 4, minor: 4, patch: 1 }, initialized: true, westUpdated: true,
+      },
     } as unknown as WorkspaceConfig;
 
     globalConfig = {
@@ -108,8 +112,11 @@ suite("Sidebar views", () => {
   const views = (): Record<string, SidebarView<any>> => ({
     zephyrIdeExtensionSetup: new ExtensionSetupView(context, wsConfig, globalConfig),
     zephyrIdeWestWorkspaces: new WestWorkspaceView(context, wsConfig, globalConfig),
+    zephyrIdeSetupReady: new SetupView("ready", context, wsConfig, globalConfig),
+    zephyrIdeSetupIncomplete: new SetupView("incomplete", context, wsConfig, globalConfig),
     zephyrIdeProjects: new ProjectTreeView(context, wsConfig),
     zephyrIdeProjectStatus: new ProjectConfigView(context, wsConfig),
+    zephyrIdeBuildFiles: new BuildFilesView(context, wsConfig),
     zephyrIdeActiveProject: new ActiveProjectView(context, wsConfig),
   });
   const rows = <D>(view: SidebarView<D>, parent?: SidebarItem<D>): SidebarItem<D>[] =>
@@ -231,10 +238,13 @@ suite("Sidebar views", () => {
 
     const menus: { command: string; when: string }[] = contributes.menus["view/item/context"];
     for (const { command, when } of menus) {
-      const [, view, equal, pattern] = /^view == (\w+) && viewItem (?:== (\S+)|=~ \/(.+)\/)$/.exec(when) ?? [];
-      assert.ok(view, when);
-      const matches = [...contexts[view] ?? []].filter(value => equal ? value === equal : new RegExp(pattern).test(value));
-      assert.ok(matches.length > 0, `${command} has no row: ${when}`);
+      const [, view, viewPattern, equal, pattern] = /^view (?:== (\w+)|=~ \/(.+?)\/) && viewItem (?:== (\S+)|=~ \/(.+)\/)$/.exec(when) ?? [];
+      const shownIn = Object.keys(contexts).filter(id => view ? id === view : new RegExp(viewPattern).test(id));
+      assert.ok(shownIn.length > 0, when);
+      for (const id of shownIn) {
+        const matches = [...contexts[id]].filter(value => equal ? value === equal : new RegExp(pattern).test(value));
+        assert.ok(matches.length > 0, `${command} has no row in ${id}: ${when}`);
+      }
     }
 
     const source = fs.readFileSync(path.join(extensionRoot, "src/tree_views/sidebar.ts"), "utf8");
@@ -251,6 +261,53 @@ suite("Sidebar views", () => {
     assert.strictEqual(find(view, "blinky").collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
     assert.strictEqual(find(view, "debug").collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
     assert.strictEqual(find(view, "smoke").collapsibleState, vscode.TreeItemCollapsibleState.None);
+  });
+
+  test("a row that starts closed stays open after the user opened it", () => {
+    void context.workspaceState.update("zephyr-ide.closed-rows.zephyrIdeBuildFiles", ["config", "application"]);
+    const states = () => views().zephyrIdeBuildFiles.getChildren().slice(0, 3).map(item => item.collapsibleState);
+    const { Collapsed, Expanded } = vscode.TreeItemCollapsibleState;
+    assert.deepStrictEqual(states(), [Collapsed, Expanded, Collapsed]);
+  });
+
+  test("the layout decides which views there are", () => {
+    const shown = (layout: string, setupStatus: string) => contributes.views["zephyr-ide-main"]
+      .filter(({ when }: { when?: string }) => (when?.split(" && ") ?? []).every(condition => {
+        const [, key, operator, value] = /^(\S+) ([!=]=) '(.+)'$/.exec(condition)!;
+        const actual = { "config.zephyr-ide.sidebarLayout": layout, "zephyr-ide.setupStatus": setupStatus }[key];
+        assert.ok(actual, condition);
+        return (actual === value) === (operator === "==");
+      }))
+      .map(({ id }: { id: string }) => id);
+    const classic = ["zephyrIdeExtensionSetup", "zephyrIdeWestWorkspaces", "zephyrIdeProjects", "zephyrIdeProjectStatus", "zephyrIdeActiveProject"];
+    const { default: layout, enum: layouts } = contributes.configuration.properties["zephyr-ide.sidebarLayout"];
+    assert.deepStrictEqual([layout, ...layouts], ["classic", "classic", "build-files"]);
+    for (const status of ["ready", "incomplete"]) { assert.deepStrictEqual(shown("classic", status), classic); }
+    assert.deepStrictEqual(shown("build-files", "ready"), ["zephyrIdeSetupReady", "zephyrIdeProjects", "zephyrIdeBuildFiles", "zephyrIdeActiveProject"]);
+    assert.deepStrictEqual(shown("build-files", "incomplete"), ["zephyrIdeSetupIncomplete", "zephyrIdeProjects", "zephyrIdeBuildFiles", "zephyrIdeActiveProject"]);
+  });
+
+  test("the setup view puts what is left to do first", () => {
+    const name = path.basename(rootPath);
+    const workspaces = [`  ${name} | West workspace`, "  blinky | West workspace", "  gone | Path no longer exists"];
+    assert.strictEqual(getSetupStatus(wsConfig, globalConfig), "ready");
+    assert.deepStrictEqual(outline(views().zephyrIdeSetupReady), [
+      `${name} | West workspace`, ...workspaces,
+      "Tools and Setup | Ready", "  Overview", "  Host Tools | Ready", "  Zephyr SDK | v1.0.1", "  Workspace Setup | Initialized", "  West Update | Updated", "  Runner Profiles",
+    ]);
+
+    globalConfig.sdkInstalled = false;
+    wsConfig.activeSetupState!.westUpdated = false;
+    assert.strictEqual(getSetupStatus(wsConfig, globalConfig), "incomplete");
+    assert.deepStrictEqual(outline(views().zephyrIdeSetupIncomplete), [
+      `${name} | West workspace`, ...workspaces, "Zephyr SDK | Not Installed", "West Update | Not Updated",
+      "Tools and Setup", "  Overview", "  Host Tools | Ready", "  Workspace Setup | Initialized", "  Runner Profiles",
+    ]);
+
+    wsConfig.activeSetupState = undefined;
+    assert.deepStrictEqual(outline(views().zephyrIdeSetupIncomplete).slice(0, 5), ["West Workspaces", ...workspaces, "Zephyr SDK | Not Installed"]);
+    globalConfig.setupStateDictionary = undefined;
+    assert.strictEqual(views().zephyrIdeSetupIncomplete.getChildren()[0].label, "Zephyr SDK");
   });
 
   test("a workspace is listed once, and marked when its folder is gone", () => {

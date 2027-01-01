@@ -58,7 +58,7 @@ export class ProjectConfigView extends SidebarView<DetailsRow> {
     return [
       this.projectItem(project),
       ...(build ? [this.buildItem(build), this.runnerItem(build)] : []),
-      ...(test ? [this.testItem(project.projectName, test)] : []),
+      ...(test ? [testItem(project.projectName, test)] : []),
     ];
   }
 
@@ -142,26 +142,6 @@ export class ProjectConfigView extends SidebarView<DetailsRow> {
     });
   }
 
-  private testItem(project: string, test: TwisterConfig): ConfigItem {
-    const row: DetailsRow = { project };
-    const item = (label: string, icon: string, description?: string, command?: string) =>
-      new SidebarItem(label, icon, row, { description, command });
-    const reconfigure = "zephyr-ide.reconfigure-active-test";
-    return new SidebarItem(test.name, "beaker", row, {
-      id: "test",
-      children: [
-        item(vscode.l10n.t("Platform"), "server-environment", test.platform),
-        item(vscode.l10n.t("Tests"), "beaker", test.tests.join(", ")),
-        item(vscode.l10n.t("Arguments"), "terminal", test.args, reconfigure),
-        ...(test.boardConfig ? [
-          item(vscode.l10n.t("Board"), "circuit-board", formatBoard(test.boardConfig)),
-          item(vscode.l10n.t("Serial Port"), "plug", test.serialPort, reconfigure),
-          item(vscode.l10n.t("Baud Rate"), "pulse", test.serialBaud, reconfigure),
-        ] : []),
-      ],
-    });
-  }
-
   async openFile({ data }: ConfigItem): Promise<void> {
     if (data.file) { await openFile(path.resolve(this.wsConfig.rootPath, data.file)); }
   }
@@ -169,18 +149,13 @@ export class ProjectConfigView extends SidebarView<DetailsRow> {
   async openBoardDevicetree({ data }: ConfigItem): Promise<void> {
     const board = await this.getBoard(data);
     if (!board) { return; }
-    // For example "apex/stm32f411xe": apex_stm32f411xe.dts, apex/stm32f411xe.dts, stm32f411xe.dts or apex.dts.
-    const { name, folder } = board;
-    const files = [name.replace(/\//g, "_"), name, path.basename(name), name.split("/")[0]]
-      .map(file => path.join(folder, `${file}.dts`));
-    await openFile(files.find(file => fs.existsSync(file)) ?? files[0]);
+    await openFile(boardDevicetreeFile(board.folder, board.name));
   }
 
   async openBoardDirectory({ data }: ConfigItem): Promise<void> {
     const board = await this.getBoard(data);
     if (!board) { return; }
-    // The folder of a remote window can't be shown on this computer.
-    await vscode.commands.executeCommand(vscode.env.remoteName ? "revealInExplorer" : "revealFileInOS", vscode.Uri.file(board.folder));
+    await showInFileManager(board.folder);
   }
 
   private async getBoard({ project, build: buildName }: DetailsRow): Promise<{ name: string; folder: string } | undefined> {
@@ -196,10 +171,47 @@ export class ProjectConfigView extends SidebarView<DetailsRow> {
   }
 }
 
-async function openFile(file: string): Promise<void> {
+/** Opens a file in the editor, or shows where it is when it is not a text. */
+export async function openFile(file: string): Promise<void> {
   if (!fs.existsSync(file)) {
     notifyError("Project Details", vscode.l10n.t("{0} not found: {1}", path.basename(file), file));
-    return;
+  } else if ([".elf", ".bin", ".uf2"].includes(path.extname(file))) {
+    await showInFileManager(file);
+  } else {
+    await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
   }
-  await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+}
+
+async function showInFileManager(file: string): Promise<void> {
+  // The files of a remote window can't be shown on this computer.
+  await vscode.commands.executeCommand(vscode.env.remoteName ? "revealInExplorer" : "revealFileInOS", vscode.Uri.file(file));
+}
+
+/** The devicetree of a board, such as "apex/stm32f411xe": apex_stm32f411xe.dts, apex/stm32f411xe.dts, stm32f411xe.dts or apex.dts. */
+export function boardDevicetreeFile(folder: string, board: string): string {
+  const files = [board.replace(/\//g, "_"), board, path.basename(board), board.split("/")[0]]
+    .map(file => path.join(folder, `${file}.dts`));
+  return files.find(file => fs.existsSync(file)) ?? files[0];
+}
+
+/** The settings of a Twister test. */
+export function testItem(project: string, test: TwisterConfig, startsClosed = false): ConfigItem {
+  const row: DetailsRow = { project };
+  const item = (label: string, icon: string, description?: string, command?: string) =>
+    new SidebarItem(label, icon, row, { description, command });
+  const reconfigure = "zephyr-ide.reconfigure-active-test";
+  return new SidebarItem(test.name, "beaker", row, {
+    id: "test",
+    startsClosed,
+    children: [
+      item(vscode.l10n.t("Platform"), "server-environment", test.platform),
+      item(vscode.l10n.t("Tests"), "beaker", test.tests.join(", ")),
+      item(vscode.l10n.t("Arguments"), "terminal", test.args, reconfigure),
+      ...(test.boardConfig ? [
+        item(vscode.l10n.t("Board"), "circuit-board", formatBoard(test.boardConfig)),
+        item(vscode.l10n.t("Serial Port"), "plug", test.serialPort, reconfigure),
+        item(vscode.l10n.t("Baud Rate"), "pulse", test.serialBaud, reconfigure),
+      ] : []),
+    ],
+  });
 }

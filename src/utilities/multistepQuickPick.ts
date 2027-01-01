@@ -211,16 +211,17 @@ export class MultiStepInput {
 
 /** Lets the user pick one item. Returns undefined when the user cancels. */
 export async function showQuickPick<T extends QuickPickItem>(
-  { title, placeholder, items, activeItem }: SingleQuickPickParameters<T>,
+  { title, placeholder, items, activeItem, matchOnDescription }: SingleQuickPickParameters<T> & { matchOnDescription?: boolean },
 ): Promise<T | undefined> {
   if (!activeItem) {
-    return window.showQuickPick(items, { title, placeHolder: placeholder, ignoreFocusOut: true });
+    return window.showQuickPick(items, { title, placeHolder: placeholder, ignoreFocusOut: true, matchOnDescription });
   }
   // window.showQuickPick can't start on an item.
   const input = window.createQuickPick<T>();
   input.title = title;
   input.placeholder = placeholder;
   input.ignoreFocusOut = true;
+  input.matchOnDescription = !!matchOnDescription;
   input.items = items;
   input.activeItems = [activeItem];
   return new Promise<T | undefined>(resolve => {

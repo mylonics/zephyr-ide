@@ -135,6 +135,22 @@
           "default": true,
           "description": "%settings.zephyr-ide.statusBar.showBuildDebug.description%"
         },
+        "zephyr-ide.sidebarLayout": {
+          "type": "string",
+          "enum": [
+            "classic",
+            "build-files"
+          ],
+          "enumDescriptions": [
+            "%settings.zephyr-ide.sidebarLayout.enumDescriptions.0%",
+            "%settings.zephyr-ide.sidebarLayout.enumDescriptions.1%"
+          ],
+          "default": "classic",
+          "description": "%settings.zephyr-ide.sidebarLayout.description%",
+          "tags": [
+            "preview"
+          ]
+        },
         "zephyr-ide.activeProjectPanel.showBuild": {
           "type": "boolean",
           "default": true,
@@ -538,6 +554,10 @@
         "contents": "%zephyrIdeProjectStatus.welcome%"
       },
       {
+        "view": "zephyrIdeBuildFiles",
+        "contents": "%zephyrIdeBuildFiles.welcome%"
+      },
+      {
         "view": "zephyrIdeActiveProject",
         "contents": "%zephyrIdeActiveProject.welcome%"
       }
@@ -598,11 +618,19 @@
           "when": "false"
         },
         {
+          "command": "zephyr-ide.build-files.add-file",
+          "when": "false"
+        },
+        {
           "command": "zephyr-ide.config-view.add-file",
           "when": "false"
         },
         {
           "command": "zephyr-ide.config-view.delete-file",
+          "when": "false"
+        },
+        {
+          "command": "zephyr-ide.config-view.open-board-dir",
           "when": "false"
         },
         {
@@ -699,17 +727,22 @@
         {
           "command": "zephyr-ide.create-new-west-workspace",
           "group": "navigation",
-          "when": "view == zephyrIdeWestWorkspaces"
+          "when": "view =~ /^zephyrIde(WestWorkspaces|Setup)/"
         },
         {
           "command": "zephyr-ide.refresh-west-workspaces",
           "group": "navigation",
-          "when": "view == zephyrIdeWestWorkspaces"
+          "when": "view =~ /^zephyrIde(WestWorkspaces|Setup)/"
+        },
+        {
+          "command": "zephyr-ide.open-build-file",
+          "group": "navigation@0",
+          "when": "view == zephyrIdeBuildFiles"
         },
         {
           "command": "zephyr-ide.config-view.open-project-details",
           "group": "navigation",
-          "when": "view == zephyrIdeProjectStatus"
+          "when": "view =~ /^zephyrIde(ProjectStatus|BuildFiles)$/"
         },
         {
           "command": "zephyr-ide.disable-automatic-project-target",
@@ -725,7 +758,7 @@
       "view/item/context": [
         {
           "command": "zephyr-ide.west-update-modules",
-          "when": "view == zephyrIdeExtensionSetup && viewItem == westUpdate",
+          "when": "view =~ /^zephyrIde(ExtensionSetup|Setup)/ && viewItem == westUpdate",
           "group": "inline"
         },
         {
@@ -770,17 +803,17 @@
         },
         {
           "command": "zephyr-ide.west-workspace.activate",
-          "when": "view == zephyrIdeWestWorkspaces && viewItem == westWorkspace.inactive",
+          "when": "view =~ /^zephyrIde(WestWorkspaces|Setup)/ && viewItem == westWorkspace.inactive",
           "group": "inline@1"
         },
         {
           "command": "zephyr-ide.west-workspace.deselect",
-          "when": "view == zephyrIdeWestWorkspaces && viewItem == westWorkspace.active",
+          "when": "view =~ /^zephyrIde(WestWorkspaces|Setup)/ && viewItem == westWorkspace.active",
           "group": "inline"
         },
         {
           "command": "zephyr-ide.west-workspace.delete",
-          "when": "view == zephyrIdeWestWorkspaces && viewItem =~ /westWorkspace\\.(inactive|invalid)$/",
+          "when": "view =~ /^zephyrIde(WestWorkspaces|Setup)/ && viewItem =~ /westWorkspace\\.(inactive|invalid)$/",
           "group": "inline@2"
         },
         {
@@ -789,8 +822,18 @@
           "group": "inline"
         },
         {
+          "command": "zephyr-ide.build-files.add-file",
+          "when": "view == zephyrIdeBuildFiles && viewItem == configFileGroup",
+          "group": "inline"
+        },
+        {
           "command": "zephyr-ide.config-view.delete-file",
-          "when": "view == zephyrIdeProjectStatus && viewItem == configFile",
+          "when": "view =~ /^zephyrIde(ProjectStatus|BuildFiles)$/ && viewItem == configFile",
+          "group": "inline"
+        },
+        {
+          "command": "zephyr-ide.config-view.open-board-dir",
+          "when": "view == zephyrIdeBuildFiles && viewItem == boardFile",
           "group": "inline"
         },
         {
@@ -866,14 +909,31 @@
           "id": "zephyrIdeExtensionSetup",
           "name": "%zephyrIdeExtensionSetup.name%",
           "icon": "media/icon.svg",
-          "initialSize": 185
+          "initialSize": 185,
+          "when": "config.zephyr-ide.sidebarLayout != 'build-files'"
         },
         {
           "id": "zephyrIdeWestWorkspaces",
           "name": "%zephyrIdeWestWorkspaces.name%",
           "icon": "media/icon.svg",
           "initialSize": 80,
-          "visibility": "collapsed"
+          "visibility": "collapsed",
+          "when": "config.zephyr-ide.sidebarLayout != 'build-files'"
+        },
+        {
+          "id": "zephyrIdeSetupReady",
+          "name": "%zephyrIdeSetup.name%",
+          "icon": "media/icon.svg",
+          "initialSize": 28,
+          "visibility": "collapsed",
+          "when": "config.zephyr-ide.sidebarLayout == 'build-files' && zephyr-ide.setupStatus == 'ready'"
+        },
+        {
+          "id": "zephyrIdeSetupIncomplete",
+          "name": "%zephyrIdeSetup.name%",
+          "icon": "media/icon.svg",
+          "initialSize": 140,
+          "when": "config.zephyr-ide.sidebarLayout == 'build-files' && zephyr-ide.setupStatus == 'incomplete'"
         },
         {
           "id": "zephyrIdeProjects",
@@ -885,7 +945,15 @@
           "id": "zephyrIdeProjectStatus",
           "name": "%zephyrIdeProjectStatus.name%",
           "icon": "media/icon.svg",
-          "initialSize": 160
+          "initialSize": 160,
+          "when": "config.zephyr-ide.sidebarLayout != 'build-files'"
+        },
+        {
+          "id": "zephyrIdeBuildFiles",
+          "name": "%zephyrIdeBuildFiles.name%",
+          "icon": "media/icon.svg",
+          "initialSize": 200,
+          "when": "config.zephyr-ide.sidebarLayout == 'build-files'"
         },
         {
           "id": "zephyrIdeActiveProject",
@@ -1313,6 +1381,12 @@
         "title": "%zephyr-ide.open-setup-panel-sdk.title%"
       },
       {
+        "command": "zephyr-ide.open-build-file",
+        "title": "%zephyr-ide.open-build-file.title%",
+        "category": "Zephyr IDE",
+        "icon": "$(search)"
+      },
+      {
         "command": "zephyr-ide.open-project-build-panel",
         "title": "%zephyr-ide.open-project-build-panel.title%"
       },
@@ -1487,6 +1561,11 @@
         "icon": "$(trash)"
       },
       {
+        "command": "zephyr-ide.build-files.add-file",
+        "title": "%zephyr-ide.build-files.add-file.title%",
+        "icon": "$(add)"
+      },
+      {
         "command": "zephyr-ide.config-view.add-file",
         "title": "%zephyr-ide.config-view.add-file.title%",
         "icon": "$(add)"
@@ -1495,6 +1574,11 @@
         "command": "zephyr-ide.config-view.delete-file",
         "title": "%zephyr-ide.config-view.delete-file.title%",
         "icon": "$(trash)"
+      },
+      {
+        "command": "zephyr-ide.config-view.open-board-dir",
+        "title": "%zephyr-ide.config-view.open-board-dir.title%",
+        "icon": "$(file-submodule)"
       },
       {
         "command": "zephyr-ide.config-view.open-project-details",
