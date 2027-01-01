@@ -88,9 +88,10 @@ suite("Build files", () => {
     } as unknown as WorkspaceConfig;
   });
 
-  teardown(() => {
+  teardown(async () => {
     (vscode.window as any).showQuickPick = originalQuickPick;
-    fs.rmSync(root, { recursive: true, force: true });
+    // VS Code lets go of the folder of a closed file a bit later, and Windows can't delete it before.
+    await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   const newView = () => new BuildFilesView({ workspaceState: { get: () => undefined } } as unknown as vscode.ExtensionContext, wsConfig);
