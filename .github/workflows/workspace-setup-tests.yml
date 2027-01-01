@@ -27,7 +27,9 @@
 #
 # Trigger behavior:
 # - PRs to develop from bump-version branches: Always runs
-# - PRs to develop with 'full_test' label: Runs
+# - PRs to develop with 'full_test' label: Runs when the label is added, and on
+#   every push after that
+# - Other PRs to develop: Skipped
 # - Manual dispatch: Always runs
 #
 # For fast single-workspace CI (all 3 platforms), see basic-tests.yml.
@@ -37,6 +39,7 @@ name: Workspace Setup Tests
 on:
   pull_request:
     branches: [develop]
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       branch:
@@ -55,68 +58,26 @@ env:
   ZEPHYR_IDE_TEST_SDK_VERSION: v4.5.0
 
 jobs:
-  # Determine if this workflow should run now.
-  check-should-run:
-    runs-on: ubuntu-latest
-    outputs:
-      should_run: ${{ steps.check.outputs.should_run }}
-    steps:
-      - name: Check if should run
-        id: check
-        run: |
-          # Always run for manual triggers
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "Manual trigger - running tests"
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # For PRs: run if bump PR or has full_test label
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            HEAD_REF="${{ github.event.pull_request.head.ref }}"
-            HAS_LABEL="${{ contains(github.event.pull_request.labels.*.name, 'full_test') }}"
-
-            if echo "$HEAD_REF" | grep -q '^bump-version-'; then
-              echo "Bump version PR detected ($HEAD_REF) - running tests"
-              echo "should_run=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            elif [ "$HAS_LABEL" = "true" ]; then
-              echo "full_test label detected - running tests"
-              echo "should_run=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            else
-              echo "PR ($HEAD_REF) without full_test label - skipping"
-              echo "should_run=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-
-          echo "should_run=false" >> "$GITHUB_OUTPUT"
-
-  test-with-zephyr:
-    needs: check-should-run
-    if: needs.check-should-run.outputs.should_run == 'true'
+  # No `name` with matrix values: GitHub doesn't fill them in when the job is
+  # skipped. Without one, the checks are "test-workspace (ubuntu, standard)" and
+  # so on, or just "test-workspace" when skipped. Keep the matrix to these two
+  # values, because all of them end up in the name.
+  test-workspace:
+    # Adding another label doesn't start the tests again. A label chosen while
+    # opening the PR also sends "labeled", so "opened" doesn't look at labels.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'full_test') ||
+      (github.event.action != 'labeled' && startsWith(github.head_ref, 'bump-version-')) ||
+      (contains(fromJSON('["synchronize", "reopened"]'), github.event.action) &&
+      contains(github.event.pull_request.labels.*.name, 'full_test'))
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         platform: [ubuntu, macos, windows]
         test_type: [standard, external-zephyr, west-git, zephyr-ide-git, local-west]
-        include:
-          - platform: ubuntu
-            os: ubuntu-latest
-            xvfb: "xvfb-run -a "
-            zephyr_base: /tmp/zephyr
-          - platform: macos
-            os: macos-26
-            xvfb: ""
-            zephyr_base: /tmp/zephyr
-          - platform: windows
-            os: windows-latest
-            xvfb: ""
-            zephyr_base: D:\\zephyr
-    runs-on: ${{ matrix.os }}
-    name: test-workspace-${{ matrix.platform }}-${{ matrix.test_type }}
+    runs-on: ${{ matrix.platform == 'macos' && 'macos-26' || format('{0}-latest', matrix.platform) }}
 
     # HOMEBREW_NO_AUTO_UPDATE / HOMEBREW_NO_INSTALL_CLEANUP: without these,
     # "Install system dependencies (macOS)" below (and any package the test
@@ -207,10 +168,10 @@ jobs:
 
       - name: Run ${{ matrix.test_type }} workspace tests
         run: |
-          ${{ matrix.xvfb }}node scripts/run-integration-tests.js ${{ matrix.test_type }}
+          ${{ matrix.platform == 'ubuntu' && 'xvfb-run -a ' || '' }}node scripts/run-integration-tests.js ${{ matrix.test_type }}
         env:
           NODE_ENV: test
-          ZEPHYR_BASE: ${{ matrix.zephyr_base }}
+          ZEPHYR_BASE: ${{ matrix.platform == 'windows' && 'D:\\zephyr' || '/tmp/zephyr' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SKIP_COMPILE: true
 
